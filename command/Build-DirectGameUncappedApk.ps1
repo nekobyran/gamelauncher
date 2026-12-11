@@ -8,11 +8,15 @@ param(
     [Parameter(Mandatory)][string]$Python,
     [Parameter(Mandatory)][string]$VersionName,
     [Parameter(Mandatory)][ValidateRange(2, 2100000000)][int]$VersionCode,
+    [string]$GameFileMap,
+    [string]$RuntimeEnvMap,
+    [string]$SigningReferenceApk,
     [switch]$ResumeSigning
 )
 
 $ErrorActionPreference = 'Stop'
 $BaseApk = (Resolve-Path -LiteralPath $BaseApk).Path
+$SigningReferenceApk = if ($SigningReferenceApk) { (Resolve-Path -LiteralPath $SigningReferenceApk).Path } else { $BaseApk }
 $OutputApk = [IO.Path]::GetFullPath($OutputApk)
 $WorkDirectory = [IO.Path]::GetFullPath($WorkDirectory)
 if ((Test-Path -LiteralPath $OutputApk) -or (-not $ResumeSigning -and (Test-Path -LiteralPath $WorkDirectory))) {
@@ -38,7 +42,12 @@ $signer = Join-Path $AndroidBuildTools 'apksigner.bat'
 $zipalign = Join-Path $AndroidBuildTools 'zipalign.exe'
 $prepare = Join-Path $PSScriptRoot 'Prepare-DirectGameUncappedApk.py'
 $prepareArguments = @($prepare, '--base', $BaseApk, '--version', $VersionName, '--code', $VersionCode)
-$entries = @('AndroidManifest.xml', 'assets/gamelaucher_packed_game/manifest.json')
+if ($GameFileMap) {
+    $prepareArguments += @('--game-file-map', (Resolve-Path -LiteralPath $GameFileMap).Path)
+}
+if ($RuntimeEnvMap) {
+    $prepareArguments += @('--runtime-env-map', (Resolve-Path -LiteralPath $RuntimeEnvMap).Path)
+}
 $patch = Join-Path $WorkDirectory 'entries'
 $patched = Join-Path $WorkDirectory 'patched.apk'
 $aligned = Join-Path $WorkDirectory 'aligned.apk'
@@ -47,6 +56,9 @@ $signed = Join-Path $WorkDirectory 'signed.apk'
 if (-not $ResumeSigning) {
     & $Python @prepareArguments --patch-directory $patch
     if ($LASTEXITCODE) { throw 'Could not prepare APK metadata.' }
+    $entries = @(Get-ChildItem -LiteralPath $patch -Recurse -File | ForEach-Object {
+        [IO.Path]::GetRelativePath($patch, $_.FullName).Replace('\', '/')
+    })
     Copy-Item -LiteralPath $BaseApk -Destination $patched
     Push-Location -LiteralPath $patch
     try {
@@ -65,13 +77,13 @@ $null = Invoke-DirectApkSigning -ApkSignerPath $signer -InputApkPath $aligned -O
     -StorePasswordEnvironmentVariable $signing.StorePasswordEnvironmentVariable `
     -KeyPasswordEnvironmentVariable $signing.KeyPasswordEnvironmentVariable -EffectiveMinSdk $minSdk
 $signature = Assert-DirectApkSignatureContract -ApkSignerPath $signer -ApkPath $signed -EffectiveMinSdk $minSdk
-$certificates = foreach ($apk in @($BaseApk, $signed)) {
+$certificates = foreach ($apk in @($SigningReferenceApk, $signed)) {
     $info = Invoke-CapturedAndroidTool -FilePath $signer -Arguments @('verify', '--print-certs', $apk)
     $certificate = [regex]::Match($info.Lines -join "`n", '(?im)^Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})$')
     if ($info.ExitCode -ne 0 -or -not $certificate.Success) { throw 'Could not verify the APK signing identity.' }
     $certificate.Groups[1].Value
 }
-if ($certificates[0] -cne $certificates[1]) { throw 'The release signing identity differs from the base APK.' }
+if ($certificates[0] -cne $certificates[1]) { throw 'The signing identity differs from the reference APK.' }
 
 & $Python @prepareArguments --verify-apk $signed
 if ($LASTEXITCODE) { throw 'The APK did not match the unchanged-payload release contract.' }

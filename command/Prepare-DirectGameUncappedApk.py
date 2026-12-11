@@ -1,9 +1,11 @@
 """Prepare or verify a metadata-only uncapped release of a direct game APK."""
 
 import argparse
+import hashlib
 import json
+import runpy
 import struct
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 
@@ -86,6 +88,31 @@ def entries(archive):
     return {entry.filename: (entry.CRC, entry.file_size) for entry in archive.infolist()}
 
 
+def game_replacements(source, packed, file_map):
+    if file_map is None:
+        return {}
+    files = {entry['path']: entry for entry in packed['files']}
+    canonical_media = {entry['aliasOf'] for entry in packed['files'] if 'aliasOf' in entry}
+    updated = {}
+    replacements = json.loads(file_map.read_text(encoding='utf-8-sig'))
+    for relative, local in replacements.items():
+        path = PurePosixPath(relative)
+        if (path.is_absolute() or '..' in path.parts or '\\' in relative or ':' in relative
+                or path.as_posix() != relative or relative not in files):
+            raise ValueError(f'Not a canonical packed game path: {relative}')
+        record = files[relative]
+        if 'aliasOf' in record or relative in canonical_media:
+            raise ValueError(f'Changing an aliased file requires the full game packager: {relative}')
+        name = 'assets/' + packed['gameAssetRoot'] + '/' + relative
+        value = Path(local).read_bytes()
+        if source.read(name) == value:
+            raise ValueError(f'Game file is unchanged: {relative}')
+        packed['totalSizeBytes'] += len(value) - record['sizeBytes']
+        record.update(sizeBytes=len(value), sha256=hashlib.sha256(value).hexdigest())
+        updated[name] = value
+    return updated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', required=True, type=Path)
@@ -94,24 +121,41 @@ def main():
     action.add_argument('--verify-apk', type=Path)
     parser.add_argument('--version', required=True)
     parser.add_argument('--code', required=True, type=int)
+    parser.add_argument('--game-file-map', type=Path)
+    parser.add_argument('--runtime-env-map', type=Path)
     args = parser.parse_args()
     with ZipFile(args.base) as source:
         binary = update_android_version(source.read(ANDROID), args.version, args.code)
-        packed = json.loads(source.read(PACKED))
+        prior_metadata = source.read(PACKED)
+        packed = json.loads(prior_metadata)
         packed['launcherPackageMetadata']['runtimeSettingsSnapshot'].update(POLICY)
+        if args.runtime_env_map:
+            env_tool = runpy.run_path(str(Path(__file__).with_name('Prepare-PackedGameRuntimeEnvironment.py')))
+            requested = json.loads(args.runtime_env_map.read_text(encoding='utf-8-sig'))
+            env_tool['update_runtime_environment'](packed['runtime'], requested)
+        updated = game_replacements(source, packed, args.game_file_map)
+        metadata = json.dumps(packed, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         if args.patch_directory:
             asset = args.patch_directory / PACKED
             asset.parent.mkdir(parents=True, exist_ok=True)
-            asset.write_text(json.dumps(packed, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+            asset.write_bytes(metadata)
             (args.patch_directory / ANDROID).write_bytes(binary)
+            for name, value in updated.items():
+                target = args.patch_directory / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(value)
         else:
             with ZipFile(args.verify_apk) as result:
                 before, after = entries(source), entries(result)
                 changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
-                if (changed != {ANDROID, PACKED} or result.read(ANDROID) != binary
-                        or json.loads(result.read(PACKED)) != packed):
+                expected = {ANDROID, *updated}
+                if prior_metadata != metadata:
+                    expected.add(PACKED)
+                if (changed != expected or result.read(ANDROID) != binary
+                        or result.read(PACKED) != metadata
+                        or any(result.read(name) != value for name, value in updated.items())):
                     raise ValueError(f'Unexpected APK changes: {sorted(changed)}')
-            print('Uncapped, versioned, game and runtime assets unchanged.')
+            print(f'Uncapped, versioned, {len(updated)} specified game files changed.')
 
 
 if __name__ == '__main__':

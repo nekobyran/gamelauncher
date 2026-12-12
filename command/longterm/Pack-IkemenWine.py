@@ -1,0 +1,71 @@
+"""Package a fresh Windows game directory with our signed GameNative format 3 runtime."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import struct
+import sys
+import zipfile
+import zlib
+
+# ZIP32 offsets are unsigned. Keep ZIP64 disabled for Android.
+zipfile.ZIP64_LIMIT = 0xfffffffe
+
+base, root, output = map(Path, sys.argv[1:])
+tools = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Prepare-DirectGameUncappedApk.py'))
+packed = tools['PACKED']
+old = 'app.gamelauncher.touhu.vore'
+app = 'app.gamelauncher.touhu.wine'
+title = 'THGO Wine'
+entry = 'Ikemen_GO.exe'
+if not (root / entry).is_file():
+    raise FileNotFoundError(entry)
+
+def package_identity(name, data):
+    if name == 'AndroidManifest.xml':
+        data = bytes(tools['update_android_version'](data, '1.0.16', 116))
+    if name in ('AndroidManifest.xml', 'resources.arsc'):
+        data = data.replace(old.encode('utf-16-le'), app.encode('utf-16-le'))
+        return data.replace(b'touhuvore', title.encode())
+    if name.endswith('.dex') and old.encode() in data:
+        data = bytearray(data.replace(old.encode(), app.encode()))
+        # DEX header integrity fields are mandatory after updating application paths.
+        data[12:32] = hashlib.sha1(data[32:]).digest()
+        struct.pack_into('<I', data, 8, zlib.adler32(data[12:]))
+    return data
+
+with zipfile.ZipFile(base) as src, zipfile.ZipFile(output, 'x', allowZip64=False) as dst:
+    manifest = json.loads(src.read(packed))
+    prefix = 'assets/' + manifest['gameAssetRoot'] + '/'
+    for item in src.infolist():
+        name = item.filename
+        if name.startswith('assets/gamelaucher_packed_game/') or re.fullmatch(r'META-INF/(?:[^/]+\.(?:RSA|DSA|EC|SF)|MANIFEST\.MF)', name, re.I):
+            continue
+        dst.writestr(name, package_identity(name, src.read(item)), compress_type=item.compress_type)
+    files = []
+    canonical = {}
+    total = 0
+    for path in sorted(root.rglob('*')):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        content = path.read_bytes()
+        total += len(content)
+        # The bundled extractor requires a per-file digest in its manifest.
+        digest = hashlib.sha256(content).hexdigest()
+        record = dict(path=rel, sizeBytes=len(content), sha256=digest)
+        files.append(record)
+        if path.suffix.lower() in ('.sff', '.snd', '.png'):
+            if digest in canonical:
+                record['aliasOf'] = canonical[digest]
+                continue
+            canonical[digest] = rel
+        stored = path.suffix.lower().lstrip('.') in manifest['gameAssetCompression']['mandatoryStoredExtensions']
+        dst.writestr(prefix + rel, content, compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED, compresslevel=9)
+    identity = f'{app}|{title}|{entry}|{total}'.encode()
+    game_id = int.from_bytes(hashlib.sha256(identity).digest()[:4], 'little') & 0x7fffffff
+    manifest.update(title=title, safeName=title, gameId=game_id or 1, startFile=entry,
+                    totalSizeBytes=total, files=files, gameIdentitySizeBytes=total)
+    dst.writestr(packed, json.dumps(manifest, ensure_ascii=False, separators=(',', ':')).encode(), compress_type=zipfile.ZIP_DEFLATED)
+    print(entry, len(files), total)

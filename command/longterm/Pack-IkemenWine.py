@@ -12,7 +12,7 @@ import zlib
 # ZIP32 offsets are unsigned. Keep ZIP64 disabled for Android.
 zipfile.ZIP64_LIMIT = 0xfffffffe
 
-base, root, output, branding = map(Path, sys.argv[1:])
+base, root, output, branding, box64 = map(Path, sys.argv[1:6])
 tools = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Prepare-DirectGameUncappedApk.py'))
 packed = tools['PACKED']
 old = 'app.gamelauncher.touhu.vore'
@@ -25,7 +25,7 @@ if not (root / entry).is_file():
 
 def package_identity(name, data):
     if name == 'AndroidManifest.xml':
-        data = bytes(tools['update_android_version'](data, '1.0.16', 117))
+        data = bytes(tools['update_android_version'](data, '1.0.16', 119))
     if name in ('AndroidManifest.xml', 'resources.arsc'):
         data = data.replace(old.encode('utf-16-le'), app.encode('utf-16-le'))
         return data
@@ -38,12 +38,16 @@ def package_identity(name, data):
 
 with zipfile.ZipFile(base) as src, zipfile.ZipFile(branding) as legacy, zipfile.ZipFile(output, 'x', allowZip64=False) as dst:
     manifest = json.loads(src.read(packed))
+    manifest['runtime']['envVars'] = sys.argv[6]
     prefix = 'assets/' + manifest['gameAssetRoot'] + '/'
     for item in src.infolist():
         name = item.filename
         if name.startswith('assets/gamelaucher_packed_game/') or re.fullmatch(r'META-INF/(?:[^/]+\.(?:RSA|DSA|EC|SF)|MANIFEST\.MF)', name, re.I):
             continue
-        data = legacy.read(name) if name in icons else package_identity(name, src.read(item))
+        if name == 'lib/arm64-v8a/libbox64.so':
+            data = box64.read_bytes()
+        else:
+            data = legacy.read(name) if name in icons else package_identity(name, src.read(item))
         dst.writestr(name, data, compress_type=item.compress_type)
     files = []
     canonical = {}

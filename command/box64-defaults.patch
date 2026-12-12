@@ -1,0 +1,45 @@
+--- a/project/gamelaucher_flutter/lib/services/android_on_device_apk_packager.dart
++++ b/project/gamelaucher_flutter/lib/services/android_on_device_apk_packager.dart
+@@ -25,6 +25,7 @@
+ import 'package_game_source_evidence.dart';
+ import 'package_start_file_evidence.dart';
+ import 'windows_package_language_resolver.dart';
++import 'windows_box64_defaults.dart';
+ 
+ class AndroidOnDeviceApkPackageResult {
+   const AndroidOnDeviceApkPackageResult({
+@@ -2801,8 +2802,20 @@
+         'android_packaging_dinput_mode_unsupported：requested=$dinputMode。',
+       );
+     }
++    var baseEnvironment = runtime['envVars']?.toString() ?? '';
++    if (selectedAbi == 'arm64-v8a') {
++      for (final file in files) {
++        if (file.relativePath != genericManifest['startFile']) continue;
++        final defaults = windowsBox64Defaults(
++          file.file,
++          virgl: graphicsDriver == launcherOwnedWindowsGraphicsVirgl,
++        );
++        baseEnvironment = _mergeLauncherOwnedWindowsEnvironment(baseEnvironment, defaults);
++        break;
++      }
++    }
+     final mergedEnvironment = _mergeLauncherOwnedWindowsEnvironment(
+-      runtime['envVars']?.toString() ?? '',
++      baseEnvironment,
+       setting('runtimeWineExtraEnv', ''),
+     );
+     final explicitLanguage = snapshot['runtimeWineLanguage']?.toString().trim();
+--- a/resource/code/windows-compat/GameNative/tools/Build-DirectGameApk.ps1
++++ b/resource/code/windows-compat/GameNative/tools/Build-DirectGameApk.ps1
+@@ -1840,6 +1840,10 @@
+ } else {
+     'WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=1 TU_DEBUG=noconform VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144'
+ }
++if ($isArm64) {
++    . "$workspaceRoot/command/longterm/Resolve-Box64GameEnvironment.ps1"
++    $effectiveEnvironmentVariables = Resolve-Box64GameEnvironment $startPath $effectiveEnvironmentVariables $effectiveGraphicsDriver
++}
+ $requestedMesaModes = [regex]::Matches(
+     $effectiveEnvironmentVariables,
+     '(?:^|\s)MESA_VK_WSI_PRESENT_MODE=([^\s]+)',

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Compact,[Parameter(Mandatory)][string]$BaseApk,[Parameter(Mandatory)][string]$Work,[switch]$ResumeSigning)
+param([Parameter(Mandatory)][string]$Compact,[Parameter(Mandatory)][string]$BaseApk,[Parameter(Mandatory)][string]$Work,[Parameter(Mandatory)][string]$BrandingApk,[switch]$ResumeSigning)
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot)
 $env:JAVA_HOME='D:/vibecoding/sdk/gamelaucher-android-jdk21'
@@ -18,7 +18,7 @@ $aligned="$Work/aligned.apk"
 $signed="$Work/signed.apk"
 if(!$ResumeSigning){
 New-Item -ItemType Directory $Work|Out-Null
-& D:/vibecoding/sdk/python312/python.exe -X utf8 "$PSScriptRoot/Pack-IkemenWine.py" $BaseApk $Compact $unsigned
+& D:/vibecoding/sdk/python312/python.exe -X utf8 "$PSScriptRoot/Pack-IkemenWine.py" $BaseApk $Compact $unsigned $BrandingApk
 if($LASTEXITCODE){throw 'Wine payload failed'}
 $align = Invoke-CapturedAndroidTool -FilePath $zipalign -Arguments @('-f', '-P', '16', '4', $unsigned, $aligned)
 if ($align.ExitCode -ne 0) { throw "APK 对齐失败。$($align.Lines -join ' ')" }

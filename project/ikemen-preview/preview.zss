@@ -1,0 +1,66 @@
+# Ikemen GO 1.0.0 common state, enabled only in the preview game mode.
+# Lua writes the _mvp_* maps on the corresponding root player.
+[StateDef -4]
+
+if gameMode = "mvp_preview" && !isHelper {
+	assertSpecial{flag: skipRoundDisplay; flag2: skipFightDisplay; flag3: roundNotOver}
+	# Slow motion produces render frames without the Lua toolbar tick.
+	assertSpecial{flag: noKOSlow; flag2: skipKODisplay; flag3: skipWinDisplay}
+	# The toolbar confirm key must not also skip the end of the round.
+	if roundState >= 2 {
+		assertSpecial{flag: roundNotSkip}
+	}
+	if playerNo = 1 || playerNo = 2 {
+		mapSet{map: "_mvp_seen"; value: 1}
+		if map(_mvp_place) {
+			posAdd{x: map(_mvp_shift)}
+			posSet{y: 0}
+			velSet{x: 0; y: 0}
+			mapSet{map: "_mvp_place"; value: 0}
+			mapSet{map: "_mvp_placed"; value: 1}
+		}
+		if map(_mvp_close) {
+			if p2BodyDist x > const240p(10) {
+				posAdd{x: p2BodyDist x - const240p(10)}
+			}
+			mapSet{map: "_mvp_close"; value: 0}
+		}
+		# noInput also clears AssertInput in Ikemen 1.0.0. Release it only
+		# for the player and frames that actually need a simulated input.
+		if roundState < 2 {
+			# Accept the default in character-specific introduction menus.
+			if gameTime % 12 = 1 { assertInput{flag: a} }
+		} else if map(_mvp_chord) {
+			if map(_mvp_chord) & 1 { assertInput{flag: a} }
+			if map(_mvp_chord) & 2 { assertInput{flag: b} }
+			if map(_mvp_chord) & 4 { assertInput{flag: c} }
+			if map(_mvp_chord) & 8 { assertInput{flag: x} }
+			if map(_mvp_chord) & 16 { assertInput{flag: y} }
+			if map(_mvp_chord) & 32 { assertInput{flag: z} }
+			if map(_mvp_chord) & 64 { assertInput{flag: s} }
+			if map(_mvp_chord) & 128 { assertInput{flag: d} }
+			if map(_mvp_chord) & 256 { assertInput{flag: w} }
+			if map(_mvp_chord) & 512 { assertInput{flag: U} }
+			if map(_mvp_chord) & 1024 { assertInput{flag: D} }
+			if map(_mvp_chord) & 2048 { assertInput{flag: F} }
+			if map(_mvp_chord) & 4096 { assertInput{flag: B} }
+		} else {
+		switch map(_mvp_input) {
+		case 1:
+			assertInput{flag: L}
+		case 2:
+			assertInput{flag: R}
+		case 3:
+			assertInput{flag: U}
+		case 4:
+			assertInput{flag: D}
+		case 5:
+			assertInput{flag: a}
+		case 6:
+			assertInput{flag: y}
+		default:
+			assertSpecial{flag: noInput}
+		}
+		}
+	}
+}

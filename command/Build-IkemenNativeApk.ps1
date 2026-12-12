@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][string]$AndroidBuildTools,
     [Parameter(Mandatory)][string]$Python,
     [string]$ScopedDex,
+    [string]$WindowsResources,
     [ValidateRange(2, 2100000000)][int]$VersionCode,
     [switch]$ReviseExisting,
     [switch]$Debuggable
@@ -38,6 +39,7 @@ $prepare = Join-Path $PSScriptRoot 'Prepare-IkemenNativeApk.py'
 $prepareArguments = @($prepare, '--upstream', $UpstreamApk, '--app-id', $ApplicationId)
 foreach ($root in $overlays) { $prepareArguments += @('--overlay', (Resolve-Path -LiteralPath $root).Path) }
 if ($ScopedDex) { $prepareArguments += @('--scoped-dex', (Resolve-Path -LiteralPath $ScopedDex).Path) }
+if ($WindowsResources) { $prepareArguments += @('--windows-resources', (Resolve-Path -LiteralPath $WindowsResources).Path) }
 if ($Debuggable) { $prepareArguments += '--debuggable' }
 if ($PSBoundParameters.ContainsKey('VersionCode')) { $prepareArguments += @('--version-code', $VersionCode) }
 if ($ReviseExisting) {

@@ -12,6 +12,9 @@ with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
     archive.write(guide.with_name("split-portraits.exe"), "split-portraits.exe")
     archive.write(release / "lib/SDL2.dll", "lib/SDL2.dll")
     archive.write(release / "lib/SDL2-LICENSE.txt", "lib/SDL2-LICENSE.txt")
+    for module in sorted((project / "project/ikemen-preview").iterdir()):
+        if module.suffix in (".lua", ".zss"):
+            archive.write(module, module.relative_to(project))
     archive.writestr("README.txt", """Windows build tools for the Ikemen GO 1.0.0 migration
 The engine and game assets are not included.
 The modified SDL 2.32.10 library disables IME composition for this game.

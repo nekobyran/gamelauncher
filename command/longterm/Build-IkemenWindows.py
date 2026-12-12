@@ -63,6 +63,10 @@ menu.boxbg.visible = 0
 menu.boxbg.col = 24, 15, 35
 menu.boxbg.alpha = 218, 37""", 1)
 theme = theme.replace("[Select Info]", """[Select Info]
+teammenu.itemname.single = 单人
+teammenu.itemname.simul = 同时上场
+teammenu.itemname.turns = 轮流上场
+teammenu.itemname.tag = 换人对战
 title.arcade.text = 单人闯关
 title.teamarcade.text = 组队闯关
 title.teamcoop.text = 合作闯关
@@ -103,16 +107,6 @@ system.write_text(theme, encoding="utf-8")
 layout = r'''
 -- Ikemen GO v1.0.0 menu interfaces
 -- https://github.com/ikemen-engine/Ikemen-GO/blob/v1.0.0/external/script/main.lua
-local menu = motif[main.group].menu
-local item = menu.item
-local labels = {item, item.active, item.selected, item.selected.active}
-local regular = fontNew('font/zh-ui-small.def', 36)
-local large = fontNew('font/zh-ui-large.def', 48)
-local original = {spacing = item.spacing[2], count = menu.window.visibleitems,
-    cursor = menu.boxcursor.coords, margins = menu.window.margins.y}
-local current
-local draw = main.f_menuCommonDraw
-
 local function wrapLabel(sprite, name, width)
     name = name:gsub('\n', '')
     local line, lines = '', {}
@@ -127,41 +121,6 @@ local function wrapLabel(sprite, name, width)
     return table.concat(lines, '\n'), #lines
 end
 
-local function layout(rows, preview)
-    local height = 1
-    for _, style in ipairs(labels) do
-        textImgSetFont(style.TextSpriteData, preview and large or regular)
-    end
-    if preview then
-        for _, row in ipairs(rows) do
-            local name, lines = wrapLabel(item.TextSpriteData, row.displayname)
-            row.displayname = name
-            height = math.max(height, lines)
-        end
-    end
-    local step = 60 + (height - 1) * 49
-    item.spacing[2] = preview and step or original.spacing
-    menu.window.visibleitems = preview and math.floor(590 / step) or original.count
-    menu.window.margins.y = preview and {44, step - 44} or original.margins
-    menu.boxcursor.coords = preview and {-485, -44, 485, step - 45} or original.cursor
-    menu.boxbg.visible = preview
-    local w = main.f_menuWindow(menu)
-    for _, style in ipairs(labels) do
-        textImgSetWindow(style.TextSpriteData, w[1], w[2], w[3], w[4])
-    end
-end
-
-function main.f_menuCommonDraw(rows, index, cursor, scroll, section, bg, skip, opts)
-    if section.menu == menu then
-        local preview = rows[1] ~= nil and rows[1].itemname:match('^mvp[as]%d+$') ~= nil
-        if current ~= rows then
-            layout(rows, preview)
-            current = rows
-        end
-        if preview then opts = {offx = 640 - menu.pos[1]} end
-    end
-    return draw(rows, index, cursor, scroll, section, bg, skip, opts)
-end
 -- Use each player's own command guide on the selection screen.
 local guideFont = fontNew('font/zh-guide.def', 21)
 local panels = {}
@@ -230,15 +189,20 @@ hook.add('start.f_selectScreen', 'character_guides', function()
 end)
 
 '''
+preview = Path(__file__).resolve().parents[2] / "project/ikemen-preview"
 module = dest / "external/mods/mvp_showcase.lua"
-source_lua = module.read_text(encoding="utf-8")
-source_lua = source_lua.replace("local byCell = {}", "local byCell, names = {}, {}")
-source_lua = source_lua.replace("byCell[entry.oldCell] = normalizedDef(entry.def)",
-    "byCell[entry.oldCell] = normalizedDef(entry.def)\n        names[entry.oldCell] = entry.label")
-source_lua = source_lua.replace("actor.ref = path and refs[path] or nil",
-    "actor.ref = path and refs[path] or nil\n        actor.name = names[actor.cell] or actor.name")
-module.write_text(source_lua + layout, encoding="utf-8")
-
+parts = ["catalog.lua", "followups.lua", "toolbar.lua", "playback.lua", "session.lua"]
+module.write_text("\n".join((preview / part).read_text(encoding="utf-8") for part in parts)
+                  + layout, encoding="utf-8")
+shutil.copy2(preview / "preview.zss", dest / "data/preview.zss")
+config = dest / "save/config.ini"
+ini = config.read_text(encoding="utf-8")
+ini, count = re.subn(r"(?im)^(States[ \t]*=[^\n;]*)",
+                     lambda m: m[1] if "data/preview.zss" in m[1] else m[1] + ", data/preview.zss",
+                     ini, count=1)
+if not count:
+    raise ValueError("Missing Common.States in config.ini")
+config.write_text(ini, encoding="utf-8")
 subprocess.run([sys.argv[4], dest / "data/big/touhu-vore-fullheight.sff"], check=True)
 for script in ("Label-IkemenRoster.py", "Localize-IkemenSettings.py"):
     subprocess.run([sys.executable, Path(__file__).with_name(script), dest], check=True)

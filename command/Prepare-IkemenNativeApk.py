@@ -193,6 +193,16 @@ def prepare_asset_revision(args):
         json.dumps({'add': additions, 'remove': removals}, ensure_ascii=False), encoding='utf-8')
 
 
+def windows_resources(root):
+    # The Android package owns the runtime, platform defaults and shaders.
+    for folder in ('chars', 'data', 'font', 'sound', 'stages', 'video', 'external/mods'):
+        for path in (root / folder).rglob('*'):
+            if path.is_file() and path.name != '.keep':
+                yield path
+    for name in ('menu.lua', 'options.lua'):
+        yield root / 'external/script' / name
+
+
 def assemble(args):
     if not args.app_id.isascii() or not re.fullmatch(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+', args.app_id):
         raise ValueError('Invalid Android application ID')
@@ -203,6 +213,17 @@ def assemble(args):
         raise ValueError('No game assets were supplied')
     with zipfile.ZipFile(args.upstream, 'r') as source:
         changes = identify_entries(source, args.app_id, args.label, args.debuggable, args.scoped_dex, args.version_code)
+        if args.windows_resources:
+            root = args.windows_resources.resolve(strict=True)
+            for path in windows_resources(root):
+                overlay['assets/' + path.relative_to(root).as_posix()] = path
+            desktop = (root / 'save/config.ini').read_text(encoding='utf-8-sig')
+            states = re.search(r'(?im)^States\s*=\s*(.+)$', desktop)[1].strip()
+            if 'data/preview.zss' not in states:
+                raise ValueError('The embedded preview needs its common state')
+            config = overlay.pop('assets/save/config.ini').read_text(encoding='utf-8-sig')
+            config = config.replace('[Config]', '[Config]\nLanguage = zh\nVsScreenLoading = 1', 1)
+            changes['assets/save/config.ini'] = (config + '\n[Common]\nStates = ' + states + '\n').encode()
         if args.version_code is not None:
             changes[ASSET_REVISION] = f'return {args.version_code}\n'.encode()
         changes[ASSET_LIST] = asset_list(source, (*overlay, *(name for name in changes if name.startswith('assets/'))))
@@ -219,7 +240,7 @@ def assemble(args):
             for name, path in overlay.items():
                 method = (zipfile.ZIP_STORED if path.suffix.lower() in {'.ogg', '.mp3', '.webm', '.zip'}
                           else zipfile.ZIP_DEFLATED)
-                target.write(path, arcname=name, compress_type=method, compresslevel=6)
+                target.write(path, arcname=name, compress_type=method, compresslevel=9 if args.windows_resources else 6)
     print(f'APK prepared with {len(overlay)} game assets for {args.app_id}')
 
 
@@ -227,6 +248,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--upstream', type=Path, required=True)
     parser.add_argument('--overlay', type=Path, action='append', required=True)
+    parser.add_argument('--windows-resources', type=Path)
     parser.add_argument('--app-id', required=True)
     parser.add_argument('--label', default='TouhuVore (GO)')
     parser.add_argument('--debuggable', action='store_true')

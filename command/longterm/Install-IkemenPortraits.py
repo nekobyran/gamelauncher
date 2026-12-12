@@ -1,7 +1,7 @@
 """Install separately stored selection and versus portraits in an Ikemen GO bundle.
 
 Run with Python and Pillow, passing the prepared bundle root and the directory
-containing roster.json and tiles. Zero selects the unmodified game portrait.
+containing roster.json, tiles and individual source or approved replacement images.
 Existing portrait-installation paths are not
 overwritten.  Apply this to a build staging directory, not a published release.
 
@@ -214,14 +214,17 @@ def main():
         raise FileNotFoundError(f"Missing Ikemen module directory: {module.parent}")
 
     tiles = json.loads((source / "roster.json").read_text(encoding="utf-8-sig"))
+    if len(tiles) != PORTRAIT_COUNT or not all(tiles):
+        raise ValueError("All selectable slots must have an explicit portrait")
     assets = {}
     sizes = []
     for cell in range(PORTRAIT_COUNT):
         tile = tiles[cell]
-        if not tile:
-            continue
         if tile not in assets:
-            assets[tile] = build_sprite(source / "tiles" / f"{tile:03d}.png")
+            image_path = source / "individual" / f"{tile:03d}.png"
+            if not image_path.is_file():
+                image_path = source / "tiles" / image_path.name
+            assets[tile] = build_sprite(image_path)
         data, screen_sizes = assets[tile]
         dimensions = ", ".join(f"{{{width}, {height}}}" for width, height in screen_sizes)
         sizes.append(f"    [{cell}] = {{{dimensions}}},")
@@ -234,7 +237,7 @@ def main():
     lua = lua.replace("__TILES__", ", ".join(map(str, tiles)))
     with module.open("x", encoding="utf-8", newline="\n") as output:
         output.write(lua)
-    print(f"Installed {len(assets)} portraits for {len(sizes)} slots, {tiles.count(0)} native")
+    print(f"Installed {len(assets)} portraits for {len(sizes)} slots")
 
 
 if __name__ == "__main__":

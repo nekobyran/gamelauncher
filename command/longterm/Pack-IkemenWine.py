@@ -25,7 +25,7 @@ if not (root / entry).is_file():
 
 def package_identity(name, data):
     if name == 'AndroidManifest.xml':
-        data = bytes(tools['update_android_version'](data, '1.0.16', 119))
+        data = bytes(tools['update_android_version'](data, '1.0.17', 121))
     if name in ('AndroidManifest.xml', 'resources.arsc'):
         data = data.replace(old.encode('utf-16-le'), app.encode('utf-16-le'))
         return data
@@ -36,9 +36,33 @@ def package_identity(name, data):
         struct.pack_into('<I', data, 8, zlib.adler32(data[12:]))
     return data
 
+def mobile_asset(path, rel):
+    if rel == 'stages/silver.sff':
+        return Path(sys.argv[8]).read_bytes()
+    content = path.read_bytes()
+    if rel == 'stages/silver.def':
+        content, count = re.subn(rb'(?im)^actionno\s*=\s*100[ \t]*', rb'\g<0>\r\nscalestart = 2,2', content)
+        if count != 1:
+            raise ValueError('Expected one full-screen background')
+    if rel == 'save/config.ini':
+        options = dict(BootLoadingMode=0, TickInterpolation=0, Framerate=60,
+                       GameWidth=960, GameHeight=540)
+        for key, value in options.items():
+            pattern = rb'(?im)^(' + key.encode() + rb'[ \t]*=[ \t]*)\d+'
+            content, count = re.subn(pattern, lambda m: m[1] + str(value).encode(), content)
+            if count != 1:
+                raise ValueError(key)
+    return content
+
+
+with zipfile.ZipFile(sys.argv[7]) as previous:
+    prior_bytes = previous.read(packed)
+    prior = json.loads(prior_bytes)
+
 with zipfile.ZipFile(base) as src, zipfile.ZipFile(branding) as legacy, zipfile.ZipFile(output, 'x', allowZip64=False) as dst:
     manifest = json.loads(src.read(packed))
     manifest['runtime']['envVars'] = sys.argv[6]
+    manifest['runtime']['screenSize'] = '960x540'
     prefix = 'assets/' + manifest['gameAssetRoot'] + '/'
     for item in src.infolist():
         name = item.filename
@@ -56,7 +80,7 @@ with zipfile.ZipFile(base) as src, zipfile.ZipFile(branding) as legacy, zipfile.
         if not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
-        content = path.read_bytes()
+        content = mobile_asset(path, rel)
         total += len(content)
         # The bundled extractor requires a per-file digest in its manifest.
         digest = hashlib.sha256(content).hexdigest()
@@ -69,9 +93,13 @@ with zipfile.ZipFile(base) as src, zipfile.ZipFile(branding) as legacy, zipfile.
             canonical[digest] = rel
         stored = path.suffix.lower().lstrip('.') in manifest['gameAssetCompression']['mandatoryStoredExtensions']
         dst.writestr(prefix + rel, content, compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED, compresslevel=9)
-    identity = f'{app}|{title}|{entry}|{total}'.encode()
+    identity_size = prior.get('gameIdentitySizeBytes', prior['totalSizeBytes'])
+    identity = f'{app}|{title}|{entry}|{identity_size}'.encode()
     game_id = int.from_bytes(hashlib.sha256(identity).digest()[:4], 'little') & 0x7fffffff
+    if prior['gameId'] != (game_id or 1) or prior['startFile'] != entry:
+        raise ValueError('Different application identity')
+    dst.writestr('assets/gamelaucher_packed_game/previous-manifest.json', prior_bytes, compress_type=zipfile.ZIP_DEFLATED)
     manifest.update(title=title, safeName=title, gameId=game_id or 1, startFile=entry,
-                    totalSizeBytes=total, files=files, gameIdentitySizeBytes=total)
+                    totalSizeBytes=total, files=files, gameIdentitySizeBytes=identity_size)
     dst.writestr(packed, json.dumps(manifest, ensure_ascii=False, separators=(',', ':')).encode(), compress_type=zipfile.ZIP_DEFLATED)
     print(entry, len(files), total)

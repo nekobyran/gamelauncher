@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import runpy
 import struct
+import subprocess
 import sys
 import zipfile
 import zlib
@@ -25,7 +26,7 @@ if not (root / entry).is_file():
 
 def package_identity(name, data):
     if name == 'AndroidManifest.xml':
-        data = bytes(tools['update_android_version'](data, '1.0.17', 121))
+        data = bytes(tools['update_android_version'](data, '1.0.18', 124))
     if name in ('AndroidManifest.xml', 'resources.arsc'):
         data = data.replace(old.encode('utf-16-le'), app.encode('utf-16-le'))
         return data
@@ -36,10 +37,45 @@ def package_identity(name, data):
         struct.pack_into('<I', data, 8, zlib.adler32(data[12:]))
     return data
 
+# Ikemen GO v1.0.0 src/sound.go opens by extension and may decode a second
+# copy of looping BGM in a background goroutine. Ship seekable PCM instead.
+music_ref = re.compile(rb'(?im)^([ \t]*(?:bgmusic|(?:[\w.]+\.)?bgm)[ \t]*=[ \t]*)([^;\r\n]+?\.mp3)(?=[ \t]*(?:;|\r?$))')
+music = {}
+
+
+def prepare_music(work):
+    def convert(match):
+        source = match[2].decode('utf-8').replace('\\', '/')
+        track = root / source
+        if not track.resolve().is_relative_to(root.resolve()) or not track.is_file():
+            return match[0]
+        target = track.with_suffix('.wav').relative_to(root).as_posix()
+        if (root / target).exists():
+            return match[0]
+        if target not in music:
+            pcm = work / f'bgm-{len(music)}.wav'
+            subprocess.run([sys.argv[9], '-nostdin', '-v', 'error', '-i', track,
+                            '-vn', '-c:a', 'pcm_s16le', pcm], check=True)
+            music[target] = pcm
+        return match[1] + target.encode('utf-8')
+
+    overrides = {}
+    for folder in ('data', 'stages'):
+        for definition in (root / folder).rglob('*.def'):
+            raw = definition.read_bytes()
+            updated = music_ref.sub(convert, raw)
+            if updated != raw:
+                overrides[definition] = updated
+    return overrides
+
+
+definitions = prepare_music(output.parent)
+
+
 def mobile_asset(path, rel):
     if rel == 'stages/silver.sff':
         return Path(sys.argv[8]).read_bytes()
-    content = path.read_bytes()
+    content = definitions[path] if path in definitions else path.read_bytes()
     if rel == 'stages/silver.def':
         content, count = re.subn(rb'(?im)^actionno\s*=\s*100[ \t]*', rb'\g<0>\r\nscalestart = 2,2', content)
         if count != 1:
@@ -47,6 +83,8 @@ def mobile_asset(path, rel):
     if rel == 'save/config.ini':
         options = dict(BootLoadingMode=0, TickInterpolation=0, Framerate=60,
                        GameWidth=960, GameHeight=540)
+        if music and not any(root.rglob('*.flac')):
+            options['BGMRAMBuffer'] = 0
         for key, value in options.items():
             pattern = rb'(?im)^(' + key.encode() + rb'[ \t]*=[ \t]*)\d+'
             content, count = re.subn(pattern, lambda m: m[1] + str(value).encode(), content)
@@ -76,10 +114,9 @@ with zipfile.ZipFile(base) as src, zipfile.ZipFile(branding) as legacy, zipfile.
     files = []
     canonical = {}
     total = 0
-    for path in sorted(root.rglob('*')):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root).as_posix()
+    assets = {p.relative_to(root).as_posix(): p for p in root.rglob('*') if p.is_file()}
+    assets.update(music)
+    for rel, path in sorted(assets.items()):
         content = mobile_asset(path, rel)
         total += len(content)
         # The bundled extractor requires a per-file digest in its manifest.

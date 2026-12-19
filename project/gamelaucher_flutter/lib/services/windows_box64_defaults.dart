@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Keep Box64 translation enabled for x64 Go executables. Native flag reuse
-/// can corrupt comparisons in Go's Windows callback initialization.
+/// Keep Box64 translation enabled for x64 Go executables with full flag
+/// preservation. Larger blocks and direct call/return linkage trade extra
+/// translation work for throughput; StrongMem barriers are omitted in this
+/// aggressive profile while Box64 atomics remain locked.
 String windowsBox64Defaults(File executable, {required bool virgl}) {
   final stream = executable.openSync();
   try {
@@ -34,8 +36,8 @@ String windowsBox64Defaults(File executable, {required bool virgl}) {
     if (!go) return '';
     return [
       'BOX64_DYNAREC_NATIVEFLAGS=0 BOX64_DYNAREC_SAFEFLAGS=2',
-      'BOX64_DYNAREC_BIGBLOCK=1 BOX64_DYNAREC_CALLRET=0',
-      'BOX64_DYNAREC_STRONGMEM=3 BOX64_DYNAREC_DF=0 BOX64_DYNAREC_PAUSE=0',
+      'BOX64_DYNAREC_BIGBLOCK=3 BOX64_DYNAREC_CALLRET=1',
+      'BOX64_DYNAREC_STRONGMEM=0 BOX64_DYNAREC_DF=1 BOX64_DYNAREC_PAUSE=0',
       'GOMAXPROCS=4 GODEBUG=asyncpreemptoff=1 BOX64_AVX=0 BOX64_MMAP32=1',
       if (openGl) 'MESA_GL_VERSION_OVERRIDE=3.3 MESA_GLSL_VERSION_OVERRIDE=330',
     ].join(' ');

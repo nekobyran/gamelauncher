@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][string]$PreviousApk,
     [Parameter(Mandatory)][string]$StageTool,
     [string]$Ffmpeg='H:/vibecoding/sdk/ffmpeg/bin/ffmpeg.exe',
+    [string]$Box64Executable='H:/vibecoding/gamelauchertarget/gamenative-box64-glibc/box64-pie-stripped',
     [switch]$ResumeSigning
 )
 $ErrorActionPreference='Stop'
@@ -28,11 +29,7 @@ $aligned="$Work/aligned.apk"
 $signed="$Work/signed.apk"
 if(!$ResumeSigning){
 New-Item -ItemType Directory $Work|Out-Null
-$archive=[IO.Compression.ZipFile]::OpenRead($BaseApk)
-try {
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('lib/arm64-v8a/libbox64.so'),"$Work/base-box64.so")
-} finally { $archive.Dispose() }
-Write-GlibcBox64ForApplication -Box64Executable "$Work/base-box64.so" -ApplicationId app.gamelauncher.touhu.wine -OutputPath "$Work/libbox64.so"
+Write-GlibcBox64ForApplication -Box64Executable $Box64Executable -ApplicationId app.gamelauncher.touhu.wine -OutputPath "$Work/libbox64.so"
 . "$PSScriptRoot/Resolve-Box64GameEnvironment.ps1"
 $runtimeEnv=Resolve-Box64GameEnvironment "$Compact/Ikemen_GO.exe" 'WINEESYNC=0 PULSE_LATENCY_MSEC=144' 'virgl'
 $stage="$Work/mobile.sff"
@@ -54,4 +51,4 @@ $meta = Invoke-CapturedAndroidTool -FilePath $aapt -Arguments @('dump', 'badging
 if($meta.ExitCode -or $meta.StdOut -notmatch "package: name='app.gamelauncher.touhu.wine'" -or $meta.StdOut -notmatch "native-code: 'arm64-v8a'"){throw 'Wine package metadata failed'}
 $meta.Lines|Where-Object {$_ -match '^(package:|native-code:|application-label:)'}
 $signature|Select-Object V1Verified,V2Verified,V3Verified
-Copy-Item -LiteralPath $signed -Destination (Join-Path $env:CODEXMAX_RELEASE_DIR 'TouhuVore-Ikemen-Wine-ARM64-1.0.0-r18.apk')
+Copy-Item -LiteralPath $signed -Destination (Join-Path $env:CODEXMAX_RELEASE_DIR 'TouhuVore-Ikemen-Wine-ARM64-1.0.0-r20.apk')

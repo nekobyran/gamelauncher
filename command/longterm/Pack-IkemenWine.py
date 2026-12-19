@@ -26,7 +26,7 @@ if not (root / entry).is_file():
 
 def package_identity(name, data):
     if name == 'AndroidManifest.xml':
-        data = bytes(tools['update_android_version'](data, '1.0.18', 124))
+        data = bytes(tools['update_android_version'](data, '1.0.19', 126))
     if name in ('AndroidManifest.xml', 'resources.arsc'):
         data = data.replace(old.encode('utf-16-le'), app.encode('utf-16-le'))
         return data

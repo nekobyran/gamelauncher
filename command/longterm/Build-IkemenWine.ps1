@@ -51,4 +51,4 @@ $meta = Invoke-CapturedAndroidTool -FilePath $aapt -Arguments @('dump', 'badging
 if($meta.ExitCode -or $meta.StdOut -notmatch "package: name='app.gamelauncher.touhu.wine'" -or $meta.StdOut -notmatch "native-code: 'arm64-v8a'"){throw 'Wine package metadata failed'}
 $meta.Lines|Where-Object {$_ -match '^(package:|native-code:|application-label:)'}
 $signature|Select-Object V1Verified,V2Verified,V3Verified
-Copy-Item -LiteralPath $signed -Destination (Join-Path $env:CODEXMAX_RELEASE_DIR 'TouhuVore-Ikemen-Wine-ARM64-1.0.0-r20.apk')
+Copy-Item -LiteralPath $signed -Destination (Join-Path $env:CODEXMAX_RELEASE_DIR 'TouhuVore-Ikemen-Wine-ARM64-1.0.0-r21.apk')

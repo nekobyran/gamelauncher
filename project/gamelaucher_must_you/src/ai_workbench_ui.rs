@@ -7,11 +7,7 @@ use std::path::{Path, PathBuf};
 use rustui::{
     core::{ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, View, Widget},
     flutterdesign::{
-        controls::AppTextButtonIcon,
-        settings::{
-            AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
-            AppSettingsSectionCard,
-        },
+        settings::{AppPageHeader, AppSettingsSectionCard},
         settings_tiles::AppSettingsTile,
     },
     material::{AppExpressiveButton, Theme},
@@ -19,6 +15,7 @@ use rustui::{
 };
 use serde_json::{Value, json};
 
+use crate::game_launcher_layout::{MaterialButton, MaterialIconButton};
 use crate::{
     ai_workbench::{
         AiWorkbenchClient, AiWorkbenchConfig, AiWorkbenchGame, AiWorkbenchSecretStore,
@@ -234,6 +231,10 @@ impl AiWorkbenchUi {
             }
             return AiWorkbenchOutcome::Changed;
         }
+        if key == "ai-dismiss-status" {
+            self.message = None;
+            return AiWorkbenchOutcome::Changed;
+        }
         if key == "ai-analyze" {
             self.analyze_project();
             return AiWorkbenchOutcome::Changed;
@@ -245,18 +246,18 @@ impl AiWorkbenchUi {
         }
         if key == "ai-prompt-virtual-controls" {
             self.send_prompt(
-                "请先检查当前游戏工程，再根据游戏类型一键添加合适的虚拟键位布局；写入前请暂存供我审核。",
+                "先检查当前游戏工程和引擎结构，然后为常用操作生成一套可触屏使用的键位布局，调用键位工具并保存工程说明。",
             );
             return AiWorkbenchOutcome::Changed;
         }
         if key == "ai-prompt-translation" {
             self.send_prompt(
-                "请先检查当前游戏工程，找出可翻译的文本文件，生成准确的翻译替换并暂存供我审核；不要破坏占位符和文件结构。",
+                "检查工程中的可翻译 UTF-8 文本文件，选择一个最适合的文件，把可见剧情文本翻译为简体中文并暂存修改；保留代码、变量和占位符。",
             );
             return AiWorkbenchOutcome::Changed;
         }
         if key == "ai-prompt-save" {
-            self.send_prompt("请检查当前工程并暂存游戏工程保存修改，供我审核后应用。");
+            self.send_prompt("汇总当前工作，并调用保存工程工具写入简洁说明。");
             return AiWorkbenchOutcome::Changed;
         }
         if key == "ai-apply-all" {
@@ -445,54 +446,75 @@ impl AiWorkbenchUi {
         font: &mut CpuRenderer,
         reduce_motion: bool,
     ) -> View {
-        let _ = (theme, font, reduce_motion);
+        let _ = (theme, font);
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let header = AppPageHeader::new("AI 工作台").view("ai-workbench-header", true, 0.0, true);
-        let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
-        let inner = (width - horizontal * 2.0).max(300.0).min(1040.0);
+        let mut header = AppPageHeader::new("AI 工作台");
+        header.actions = vec![
+            View::group(
+                "ai-workbench-test-api",
+                [MaterialIconButton::new(
+                    "ai-test-connection",
+                    "测试 API",
+                    MaterialIcon::NetworkCheckOutlined,
+                )
+                .view()],
+            ),
+            View::group(
+                "ai-workbench-configure",
+                [MaterialIconButton::new(
+                    "ai-config-open",
+                    "API 配置",
+                    MaterialIcon::Tune,
+                )
+                .view()],
+            ),
+        ];
+        let header = header.view("ai-workbench-header", true, 0.0, true);
         let body = if self.show_config {
-            self.config_view(inner)
-        } else {
-            self.workbench_view(inner, reduce_motion)
-        };
-        let mut children = Vec::new();
-        if let Some(message) = &self.message {
-            children.push(message_banner("ai-workbench-message", message));
-        }
-        children.push(body);
-        let content = View::group("ai-workbench-content", children).with_layout(Layout {
-            width: Some(inner),
-            gap: 12.0,
-            padding: 8.0,
-            ..Layout::default()
-        });
-        let side = ((width - inner) * 0.5).max(0.0);
-        let spacer = |id: &str| {
-            View::group(id, []).with_layout(Layout {
-                width: Some(side),
+            let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
+            let inner = (width - horizontal * 2.0).max(300.0).min(1040.0);
+            let mut children = Vec::new();
+            if let Some(message) = &self.message {
+                children.push(message_banner("ai-workbench-message", message));
+            }
+            children.push(self.config_view(inner));
+            let content = View::group("ai-workbench-content", children).with_layout(Layout {
+                width: Some(inner),
+                gap: 12.0,
+                padding: 8.0,
                 ..Layout::default()
-            })
-        };
-        let centered = View::group(
-            "ai-workbench-centered",
-            [
-                spacer("ai-workbench-side-start"),
-                content,
-                spacer("ai-workbench-side-end"),
-            ],
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            direction: Direction::Row,
-            ..Layout::default()
-        });
-        let scroll = View::new("ai-workbench-scroll", Widget::Scroll)
+            });
+            let side = ((width - inner) * 0.5).max(0.0);
+            let spacer = |id: &str| {
+                View::group(id, []).with_layout(Layout {
+                    width: Some(side),
+                    ..Layout::default()
+                })
+            };
+            let centered = View::group(
+                "ai-workbench-centered",
+                [
+                    spacer("ai-workbench-side-start"),
+                    content,
+                    spacer("ai-workbench-side-end"),
+                ],
+            )
             .with_layout(Layout {
-                grow: 1.0,
+                width: Some(width),
+                direction: Direction::Row,
                 ..Layout::default()
-            })
-            .with_children([centered]);
+            });
+            View::new("ai-workbench-scroll", Widget::Scroll)
+                .with_layout(Layout {
+                    width: Some(width),
+                    grow: 1.0,
+                    ..Layout::default()
+                })
+                .with_children([centered])
+        } else {
+            self.workbench_view(width, reduce_motion)
+        };
         View::new(
             "ai-workbench",
             Widget::Surface {
@@ -506,7 +528,7 @@ impl AiWorkbenchUi {
             gap: 0.0,
             ..Layout::default()
         })
-        .with_children([header, scroll])
+        .with_children([header, body])
     }
 
     fn config_view(&self, width: f32) -> View {
@@ -587,31 +609,72 @@ impl AiWorkbenchUi {
     }
 
     fn workbench_view(&self, width: f32, reduce_motion: bool) -> View {
-        let game = self.workspace.as_ref().map(|workspace| workspace.game());
-        let mut children = vec![
+        if width >= 920.0 {
+            let divider = View::new(
+                "ai-workbench-divider",
+                Widget::Surface {
+                    color: ColorRole::OutlineVariant,
+                    radius: 0.0,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(1.0),
+                ..Layout::default()
+            });
             View::group(
-                "ai-workbench-toolbar",
+                "ai-workbench-body",
                 [
-                    outline_action(
-                        "ai-test-connection",
-                        "测试连接",
-                        MaterialIcon::NetworkCheckOutlined,
-                        game.is_some(),
-                    ),
-                    outline_action(
-                        "ai-config-open",
-                        "配置",
-                        MaterialIcon::Tune,
-                        true,
-                    ),
+                    self.side_panel(340.0, None, reduce_motion),
+                    divider,
+                    self.conversation_panel((width - 341.0).max(1.0), reduce_motion),
                 ],
             )
             .with_layout(Layout {
+                width: Some(width),
+                grow: 1.0,
                 direction: Direction::Row,
-                gap: 8.0,
+                gap: 0.0,
+                stretch_children: true,
                 ..Layout::default()
-            }),
-        ];
+            })
+        } else {
+            let divider = View::new(
+                "ai-workbench-divider",
+                Widget::Surface {
+                    color: ColorRole::OutlineVariant,
+                    radius: 0.0,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(width),
+                height: Some(1.0),
+                ..Layout::default()
+            });
+            View::group(
+                "ai-workbench-body",
+                [
+                    self.side_panel(width, Some(300.0), reduce_motion),
+                    divider,
+                    self.conversation_panel(width, reduce_motion),
+                ],
+            )
+            .with_layout(Layout {
+                width: Some(width),
+                grow: 1.0,
+                direction: Direction::Column,
+                gap: 0.0,
+                ..Layout::default()
+            })
+        }
+    }
+
+    fn side_panel(&self, width: f32, height: Option<f32>, reduce_motion: bool) -> View {
+        let _ = reduce_motion;
+        let inner_width = (width - 40.0).max(1.0);
+        let row_width = (inner_width - 24.0).max(1.0);
+        let game = self.workspace.as_ref().map(|workspace| workspace.game());
+        let mut content = Vec::new();
+
         let game_rows = if let Some(game) = game {
             vec![
                 text(
@@ -639,98 +702,192 @@ impl AiWorkbenchUi {
                 "请先在主页选择或添加一个本地游戏。",
             )]
         };
-        children.push(
+        content.push(
             AppSettingsSectionCard::new("当前游戏", game_rows).view("ai-current-game-section"),
         );
 
-        let tool_names = AiWorkbenchToolCatalog::names();
-        let descriptions = [
+        let (credential_icon, credential_color) = if self.credential_saved {
+            (MaterialIcon::VerifiedUserOutlined, ColorRole::Primary)
+        } else {
+            (MaterialIcon::KeyOffOutlined, ColorRole::Error)
+        };
+        content.push(
+            View::group(
+                "ai-credential-status",
+                [
+                    View::new(
+                        "ai-credential-icon",
+                        Widget::Icon {
+                            icon: credential_icon,
+                            size: 20.0,
+                            color: credential_color,
+                        },
+                    )
+                    .with_layout(Layout {
+                        width: Some(20.0),
+                        height: Some(20.0),
+                        ..Layout::default()
+                    })
+                    .with_semantics_excluded(),
+                    text(
+                        "ai-credential-text",
+                        &format!(
+                            "{} · {}",
+                            self.config.model,
+                            if self.credential_saved {
+                                "凭据已保存"
+                            } else {
+                                "等待 API 凭据"
+                            }
+                        ),
+                        14.0,
+                        ColorRole::OnSurface,
+                        false,
+                    )
+                    .with_layout(Layout {
+                        grow: 1.0,
+                        ..Layout::default()
+                    }),
+                ],
+            )
+            .with_layout(Layout {
+                width: Some(inner_width),
+                direction: Direction::Row,
+                gap: 10.0,
+                ..Layout::default()
+            }),
+        );
+
+        let tool_entries = [
             (
                 "inspect_game_project",
-                "只读检查当前工程文件，不修改任何内容",
+                "检查工程",
+                MaterialIcon::FolderOpenOutlined,
             ),
             (
                 "stage_virtual_controls",
-                "生成虚拟键位方案并暂存，等待人工应用",
+                "生成键位",
+                MaterialIcon::GamepadOutlined,
             ),
-            ("stage_translation", "生成严格校验的翻译替换并暂存"),
-            ("save_game_project", "保存工程说明，等待人工应用"),
+            (
+                "stage_translation",
+                "写入翻译",
+                MaterialIcon::TranslateOutlined,
+            ),
+            ("save_game_project", "保存工程", MaterialIcon::SaveOutlined),
         ];
-        let tool_rows = descriptions
+        let tool_rows = tool_entries
             .iter()
-            .take(tool_names.len())
             .enumerate()
-            .map(|(index, (name, detail))| {
+            .map(|(index, (name, label, icon))| {
                 View::group(
                     format!("ai-tool-{name}"),
                     [
-                        text(
-                            &format!("ai-tool-{index}-name"),
-                            name,
-                            14.0,
-                            ColorRole::OnSurface,
-                            false,
-                        ),
-                        text(
-                            &format!("ai-tool-{index}-detail"),
-                            detail,
-                            12.0,
-                            ColorRole::OnSurfaceVariant,
-                            false,
-                        ),
+                        View::new(
+                            format!("ai-tool-{index}-icon"),
+                            Widget::Icon {
+                                icon: *icon,
+                                size: 21.0,
+                                color: ColorRole::OnSurface,
+                            },
+                        )
+                        .with_layout(Layout {
+                            width: Some(21.0),
+                            height: Some(21.0),
+                            ..Layout::default()
+                        })
+                        .with_semantics_excluded(),
+                        View::group(
+                            format!("ai-tool-{index}-labels"),
+                            [
+                                text(
+                                    &format!("ai-tool-{index}-name"),
+                                    label,
+                                    14.0,
+                                    ColorRole::OnSurface,
+                                    false,
+                                ),
+                                text(
+                                    &format!("ai-tool-{index}-detail"),
+                                    name,
+                                    12.0,
+                                    ColorRole::OnSurfaceVariant,
+                                    false,
+                                ),
+                            ],
+                        )
+                        .with_layout(Layout {
+                            grow: 1.0,
+                            gap: 0.0,
+                            ..Layout::default()
+                        }),
                     ],
                 )
                 .with_layout(Layout {
-                    gap: 2.0,
-                    padding: 6.0,
-                    width: Some(width - 24.0),
+                    width: Some(row_width),
+                    direction: Direction::Row,
+                    gap: 12.0,
+                    padding: 4.0,
                     ..Layout::default()
                 })
             })
             .collect::<Vec<_>>();
-        children
-            .push(AppSettingsSectionCard::new("官方函数工具", tool_rows).view("ai-tool-catalog"));
+        if AiWorkbenchToolCatalog::names().is_empty() {
+            content.push(hint("ai-tool-catalog-empty", "没有可用的官方函数工具。"));
+        } else {
+            content.push(
+                AppSettingsSectionCard::new("官方函数工具", tool_rows).view("ai-tool-catalog"),
+            );
+        }
 
         let pending = self
             .workspace
             .as_ref()
             .map(|workspace| workspace.staged_changes())
             .unwrap_or(&[]);
-        let mut change_rows = Vec::new();
         if pending.is_empty() {
-            change_rows.push(hint("ai-changes-empty", "暂无待应用的 AI 修改。"));
+            content.push(View::group("ai-changes", []));
         } else {
-            change_rows.push(
+            let mut change_rows = vec![
                 View::group(
                     "ai-changes-summary",
                     [
                         text(
                             "ai-changes-count",
-                            &format!("{} 项待审核修改", pending.len()),
-                            13.0,
-                            ColorRole::OnSurfaceVariant,
+                            &format!("待应用修改 {}", pending.len()),
+                            14.0,
+                            ColorRole::OnSurface,
                             false,
-                        ),
-                        outline_action(
-                            "ai-discard-all",
-                            "全部放弃",
-                            MaterialIcon::DeleteOutline,
-                            true,
-                        ),
-                        filled_action(
-                            "ai-apply-all",
-                            "应用并保存工程",
-                            MaterialIcon::SaveOutlined,
-                            true,
-                        ),
+                        )
+                        .with_layout(Layout {
+                            grow: 1.0,
+                            ..Layout::default()
+                        }),
+                        MaterialButton::new("ai-discard-all", "全部放弃", ButtonStyle::Text).view(),
                     ],
                 )
                 .with_layout(Layout {
+                    width: Some(row_width),
                     direction: Direction::Row,
                     gap: 8.0,
                     ..Layout::default()
                 }),
-            );
+                View::group(
+                    "ai-workbench-apply-changes",
+                    [MaterialButton::new(
+                        "ai-apply-all",
+                        "应用并保存工程",
+                        ButtonStyle::Filled,
+                    )
+                    .icon(MaterialIcon::SaveOutlined)
+                    .view()],
+                )
+                .with_layout(Layout {
+                    width: Some(row_width),
+                    direction: Direction::Row,
+                    ..Layout::default()
+                }),
+            ];
             if self.confirm_apply_all {
                 change_rows.push(
                     View::new(
@@ -743,7 +900,7 @@ impl AiWorkbenchUi {
                     .with_layout(Layout {
                         gap: 8.0,
                         padding: 12.0,
-                        width: Some(width - 24.0),
+                        width: Some(row_width),
                         ..Layout::default()
                     })
                     .with_children([
@@ -760,12 +917,7 @@ impl AiWorkbenchUi {
                         View::group(
                             "ai-apply-all-buttons",
                             [
-                                outline_action(
-                                    "ai-apply-all-cancel",
-                                    "取消",
-                                    MaterialIcon::Close,
-                                    true,
-                                ),
+                                outline_action("ai-apply-all-cancel", "取消", MaterialIcon::Close, true),
                                 filled_action(
                                     "ai-apply-all-confirm",
                                     "应用并保存工程",
@@ -783,71 +935,109 @@ impl AiWorkbenchUi {
                 );
             }
             for change in pending {
-                change_rows.push(change_row(change, width - 24.0));
+                change_rows.push(change_row(change, row_width));
             }
+            content.push(AppSettingsSectionCard::new("待应用修改", change_rows).view("ai-changes"));
         }
-        children.push(
-            AppSettingsSectionCard::new("待应用修改（暂存，不直接写入游戏）", change_rows)
-                .view("ai-changes"),
-        );
 
-        let quick_actions = View::group(
-            "ai-workbench-quick-actions",
-            [
-                outline_action(
-                    "ai-analyze",
-                    "先分析当前游戏",
-                    MaterialIcon::FolderOpenOutlined,
-                    game.is_some(),
-                ),
-                outline_action(
-                    "ai-prompt-virtual-controls",
-                    "一键添加键位",
-                    MaterialIcon::GamepadOutlined,
-                    game.is_some(),
-                ),
-                outline_action(
-                    "ai-prompt-translation",
-                    "翻译游戏文本",
-                    MaterialIcon::TranslateOutlined,
-                    game.is_some(),
-                ),
-                outline_action(
-                    "ai-prompt-save",
-                    "保存 AI 工程",
-                    MaterialIcon::SaveOutlined,
-                    game.is_some(),
-                ),
-            ],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            gap: 6.0,
+        let scroll = View::new("ai-workbench-side-scroll", Widget::Scroll)
+            .with_layout(Layout {
+                width: Some(width),
+                grow: 1.0,
+                ..Layout::default()
+            })
+            .with_children([View::group("ai-workbench-side-content", content).with_layout(
+                Layout {
+                    width: Some(width),
+                    padding: 20.0,
+                    gap: 16.0,
+                    stretch_children: true,
+                    ..Layout::default()
+                },
+            )]);
+        let mut layout = Layout {
+            width: Some(width),
+            direction: Direction::Column,
+            gap: 0.0,
             ..Layout::default()
-        });
-        children.push(
-            AppSettingsSectionCard::new(
-                "直接改造已添加游戏",
-                vec![
-                    hint(
-                        "ai-workbench-description",
-                        "AI 只能通过受控工具检查工程、生成虚拟键位、翻译文本和保存工程。所有写入先暂存，由你审核后应用并自动备份。",
-                    ),
-                    quick_actions,
-                ],
-            )
-            .view("ai-workbench-quick"),
-        );
-
-        let mut chat_rows = Vec::new();
-        if self.transcript.is_empty() {
-            chat_rows.push(hint(
-                "ai-chat-empty",
-                "尚未开始对话。可先点击“先分析当前游戏”，或输入具体任务。",
-            ));
+        };
+        if let Some(height) = height {
+            layout.height = Some(height);
         } else {
+            layout.grow = 1.0;
+        }
+        View::new(
+            "ai-workbench-side",
+            Widget::Surface {
+                color: ColorRole::Surface,
+                radius: 0.0,
+            },
+        )
+        .with_layout(layout)
+        .with_children([scroll])
+    }
+
+    fn conversation_panel(&self, width: f32, reduce_motion: bool) -> View {
+        let _ = reduce_motion;
+        let enabled = self.workspace.is_some();
+        let mut children = Vec::new();
+        if let Some(message) = &self.message {
+            children.push(
+                View::group(
+                    "ai-workbench-message",
+                    [View::new(
+                        "ai-workbench-status",
+                        Widget::Surface {
+                            color: ColorRole::SecondaryContainer,
+                            radius: 0.0,
+                        },
+                    )
+                    .with_layout(Layout {
+                        width: Some(width),
+                        direction: Direction::Row,
+                        gap: 12.0,
+                        padding: 16.0,
+                        ..Layout::default()
+                    })
+                    .with_children([
+                    View::new(
+                        "ai-workbench-status-icon",
+                        Widget::Icon {
+                            icon: MaterialIcon::InfoOutline,
+                            size: 24.0,
+                            color: ColorRole::OnSecondaryContainer,
+                        },
+                    )
+                    .with_layout(Layout {
+                        width: Some(24.0),
+                        height: Some(24.0),
+                        ..Layout::default()
+                    })
+                    .with_semantics_excluded(),
+                    text(
+                        "ai-workbench-status-text",
+                        message,
+                        14.0,
+                        ColorRole::OnSecondaryContainer,
+                        false,
+                    )
+                    .with_layout(Layout {
+                        grow: 1.0,
+                        ..Layout::default()
+                    }),
+                        MaterialIconButton::new("ai-dismiss-status", "关闭状态", MaterialIcon::Close)
+                            .view(),
+                    ])],
+                ),
+            );
+        }
+
+        let messages = if self.transcript.is_empty() {
+            self.welcome_view(width, enabled)
+        } else {
+            let mut rows = Vec::new();
             for (index, entry) in self.transcript.iter().enumerate() {
-                chat_rows.push(
+                rows.push(
                     View::new(
                         format!("ai-chat-message-{index}"),
                         Widget::Surface {
@@ -860,8 +1050,8 @@ impl AiWorkbenchUi {
                         },
                     )
                     .with_layout(Layout {
-                        width: Some(width - 24.0),
-                        padding: 10.0,
+                        width: Some((width - 48.0).max(1.0)),
+                        padding: 12.0,
                         gap: 4.0,
                         ..Layout::default()
                     })
@@ -876,46 +1066,191 @@ impl AiWorkbenchUi {
                         text(
                             &format!("ai-chat-text-{index}"),
                             &entry.text,
-                            13.0,
+                            14.0,
                             ColorRole::OnSurface,
                             false,
                         ),
                     ]),
                 );
             }
-        }
-        children.push(AppSettingsSectionCard::new("对话", chat_rows).view("ai-chat"));
+            View::new("ai-workbench-messages-scroll", Widget::Scroll)
+                .with_layout(Layout {
+                    width: Some(width),
+                    grow: 1.0,
+                    ..Layout::default()
+                })
+                .with_children([View::group("ai-workbench-messages", rows).with_layout(Layout {
+                    width: Some(width),
+                    padding: 24.0,
+                    gap: 14.0,
+                    ..Layout::default()
+                })])
+        };
         children.push(
-            AppSettingsSectionCard::new(
-                "任务输入",
-                vec![
-                    input(
-                        "ai-prompt",
-                        "描述要对当前游戏执行的修改",
-                        &self.prompt,
-                        width - 24.0,
-                    ),
-                    View::group(
-                        "ai-send-row",
-                        [filled_action(
-                            "ai-send",
-                            "发送",
-                            MaterialIcon::ArrowUpward,
-                            game.is_some(),
-                        )],
-                    ),
-                ],
-            )
-            .view("ai-prompt-section"),
+            View::group("ai-chat", [messages]).with_layout(Layout {
+                width: Some(width),
+                grow: 1.0,
+                direction: Direction::Column,
+                ..Layout::default()
+            }),
         );
-        let _ = reduce_motion;
-        View::group("ai-workbench-body", children).with_layout(Layout {
+
+        let quick_actions = View::group(
+            "ai-workbench-quick-actions",
+            [
+                MaterialButton::new(
+                    "ai-prompt-virtual-controls",
+                    "一键添加键位",
+                    ButtonStyle::Outlined,
+                )
+                .icon(MaterialIcon::GamepadOutlined)
+                .disabled(!enabled)
+                .view(),
+                MaterialButton::new(
+                    "ai-prompt-translation",
+                    "翻译游戏文本",
+                    ButtonStyle::Outlined,
+                )
+                .icon(MaterialIcon::TranslateOutlined)
+                .disabled(!enabled)
+                .view(),
+                MaterialButton::new("ai-prompt-save", "保存 AI 工程", ButtonStyle::Outlined)
+                    .icon(MaterialIcon::SaveOutlined)
+                    .disabled(!enabled)
+                    .view(),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some((width - 32.0).max(1.0)),
+            direction: Direction::Wrap,
+            gap: 8.0,
+            ..Layout::default()
+        });
+        let prompt_input = View::group(
+            "ai-workbench-prompt",
+            [View::new(
+                "ai-prompt",
+                Widget::Input {
+                    label: "描述要对当前游戏执行的修改".into(),
+                    value: self.prompt.clone(),
+                    hint: "告诉 AI 要为当前游戏添加什么能力…".into(),
+                    multiline: true,
+                },
+            )
+            .with_layout(Layout {
+                grow: 1.0,
+                height: Some(56.0),
+                ..Layout::default()
+            })
+            .disabled(!enabled)],
+        )
+        .with_layout(Layout {
+            grow: 1.0,
+            height: Some(56.0),
+            direction: Direction::Row,
+            ..Layout::default()
+        });
+        let input_row = View::group(
+            "ai-send-row",
+            [
+                prompt_input,
+                View::group(
+                    "ai-workbench-send",
+                    [MaterialButton::new("ai-send", "发送", ButtonStyle::Filled)
+                        .icon(MaterialIcon::ArrowUpward)
+                        .disabled(!enabled)
+                        .view()],
+                ),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some((width - 32.0).max(1.0)),
+            direction: Direction::Row,
+            gap: 10.0,
+            ..Layout::default()
+        });
+        children.push(
+            View::new(
+                "ai-prompt-section",
+                Widget::Surface {
+                    color: ColorRole::SurfaceContainer,
+                    radius: 0.0,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(width),
+                padding: 16.0,
+                gap: 10.0,
+                ..Layout::default()
+            })
+            .with_children([quick_actions, input_row]),
+        );
+
+        View::group("ai-workbench-conversation", children).with_layout(Layout {
             width: Some(width),
-            gap: 12.0,
+            grow: 1.0,
+            direction: Direction::Column,
+            gap: 0.0,
             ..Layout::default()
         })
     }
-}
+
+    fn welcome_view(&self, width: f32, enabled: bool) -> View {
+        let welcome_width = (width - 56.0).clamp(1.0, 620.0);
+        let content = View::group(
+            "ai-workbench-welcome",
+            [
+                View::new(
+                    "ai-workbench-welcome-icon",
+                    Widget::Icon {
+                        icon: MaterialIcon::AutoAwesomeOutlined,
+                        size: 58.0,
+                        color: ColorRole::Primary,
+                    },
+                )
+                .with_layout(Layout {
+                    width: Some(58.0),
+                    height: Some(58.0),
+                    ..Layout::default()
+                })
+                .with_semantics_excluded(),
+                text(
+                    "ai-workbench-welcome-title",
+                    "直接改造已添加游戏",
+                    24.0,
+                    ColorRole::OnSurface,
+                    true,
+                ),
+                text(
+                    "ai-workbench-welcome-description",
+                    "AI 只能通过页面列出的受控工具读取当前游戏；键位、翻译与工程文件先生成预览，确认后原子写入并保留备份。",
+                    16.0,
+                    ColorRole::OnSurfaceVariant,
+                    false,
+                )
+                .with_layout(Layout {
+                    width: Some(welcome_width),
+                    ..Layout::default()
+                }),
+                MaterialButton::new("ai-analyze", "先分析当前游戏", ButtonStyle::Filled)
+                    .icon(MaterialIcon::Search)
+                    .disabled(!enabled)
+                    .view(),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some(welcome_width),
+            gap: 16.0,
+            ..Layout::default()
+        });
+        View::group("ai-workbench-welcome-area", [content]).with_layout(Layout {
+            width: Some(width),
+            grow: 1.0,
+            direction: Direction::Column,
+            padding: 28.0,
+            ..Layout::default()
+        })
+    }}
 
 fn selected_game(state: &AppState) -> Option<&GameEntry> {
     state
@@ -1164,6 +1499,13 @@ mod tests {
         let view = ui.view(1280.0, 900.0, &theme, &mut font, true);
         for key in [
             "ai-workbench-header",
+            "ai-workbench-test-api",
+            "ai-workbench-configure",
+            "ai-workbench-side",
+            "ai-workbench-conversation",
+            "ai-workbench-welcome",
+            "ai-workbench-prompt",
+            "ai-workbench-send",
             "ai-test-connection",
             "ai-config-open",
             "ai-current-game-section",

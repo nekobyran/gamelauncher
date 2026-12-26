@@ -20,7 +20,10 @@ use rustui::{
             DialogPresentation, show_app_material_dialog_with_motion,
         },
         feedback::AppEmptyState,
-        settings::{AppPageHeader, AppSettingsSectionCard, settings_info_row},
+        settings::{
+            AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
+            AppSettingsSectionCard, settings_info_row,
+        },
         settings_tiles::AppSettingsTile,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
@@ -28,6 +31,7 @@ use rustui::{
     render::{CpuRenderer, Rect, Size as DrawSize},
 };
 
+use crate::game_launcher_layout::{GameLauncherStateView, MaterialButton, MaterialIconButton};
 use crate::virtual_control_macro_editor_ui::{MacroEditorOutcome, VirtualControlMacroEditorUi};
 use crate::virtual_controls::{
     VirtualControlElement, VirtualControlElementType, VirtualControlMacro, VirtualControlProfile,
@@ -114,6 +118,7 @@ pub struct VirtualControlsUi {
     canvas_rect: Option<Rect>,
     element_rects: Vec<(String, Rect)>,
     dragging: Option<(String, f64, f64)>,
+    selected_profile: Option<String>,
 }
 
 enum Screen {
@@ -139,9 +144,27 @@ impl VirtualControlsUi {
             canvas_rect: None,
             element_rects: Vec::new(),
             dragging: None,
+            selected_profile: None,
         };
         ui.reload();
+        ui.sync_selected_profile();
         ui
+    }
+
+    fn sync_selected_profile(&mut self) {
+        if self
+            .selected_profile
+            .as_ref()
+            .is_some_and(|id| self.profiles.iter().any(|profile| &profile.id == id))
+        {
+            return;
+        }
+        self.selected_profile = self
+            .profiles
+            .iter()
+            .find(|profile| profile.is_applied)
+            .or_else(|| self.profiles.first())
+            .map(|profile| profile.id.clone());
     }
 
     fn reload(&mut self) {
@@ -163,6 +186,7 @@ impl VirtualControlsUi {
         if message.is_some() {
             self.message = message;
         }
+        self.sync_selected_profile();
     }
 
     pub fn has_dialog(&self) -> bool {
@@ -375,6 +399,12 @@ impl VirtualControlsUi {
             }
             return VirtualControlsOutcome::Changed;
         }
+        if let Some(id) = key.strip_prefix("virtual-controls.select.") {
+            if self.profiles.iter().any(|profile| profile.id == id) {
+                self.selected_profile = Some(id.to_owned());
+                return VirtualControlsOutcome::Changed;
+            }
+        }
         if let Some(id) = key.strip_prefix("virtual-controls.edit.") {
             if let Some(profile) = self
                 .profiles
@@ -394,6 +424,9 @@ impl VirtualControlsUi {
                         .find(|profile| profile.id == id)
                         .map(|profile| profile.name.clone());
                     self.refresh_profiles(profiles, name.map(|name| format!("已应用“{name}”")));
+                    if self.profiles.iter().any(|profile| profile.id == id) {
+                        self.selected_profile = Some(id.to_owned());
+                    }
                 }
                 Err(error) => self.message = Some(format!("应用失败：{error}")),
             }
@@ -401,7 +434,11 @@ impl VirtualControlsUi {
         }
         if let Some(id) = key.strip_prefix("virtual-controls.duplicate.") {
             match self.store.duplicate(id) {
-                Ok(profiles) => self.refresh_profiles(profiles, Some("已复制方案".into())),
+                Ok(profiles) => {
+                    let duplicate_id = profiles.last().map(|profile| profile.id.clone());
+                    self.refresh_profiles(profiles, Some("已复制方案".into()));
+                    self.selected_profile = duplicate_id;
+                }
                 Err(error) => self.message = Some(format!("复制失败：{error}")),
             }
             return VirtualControlsOutcome::Changed;
@@ -491,7 +528,11 @@ impl VirtualControlsUi {
                 if matches!(command, Command::Click { key } if key == "virtual-controls.delete.confirm")
                 {
                     match self.store.delete(&id) {
-                        Ok(profiles) => self.refresh_profiles(profiles, Some("已删除方案".into())),
+                        Ok(profiles) => {
+                            self.refresh_profiles(profiles, Some("已删除方案".into()));
+                            self.selected_profile =
+                                self.profiles.first().map(|profile| profile.id.clone());
+                        }
                         Err(error) => self.message = Some(format!("删除失败：{error}")),
                     }
                     self.dismiss_dialog(false);
@@ -791,18 +832,38 @@ impl VirtualControlsUi {
         if let Some(editor) = self.macro_editor.as_mut() {
             editor.set_viewport(width, height);
         }
-        let (header_title, header_key, body) = match &self.screen {
-            Screen::Profiles => (
-                "虚拟控制方案",
-                PROFILE_HEADER_KEY,
-                self.profiles_view(width, height),
-            ),
-            Screen::Editor(editor) => {
-                let body = self.editor_view(editor, width, height, font);
-                (editor.profile.name.as_str(), EDITOR_HEADER_KEY, body)
+        let (header, body) = match &self.screen {
+            Screen::Profiles => {
+                let mut header = AppPageHeader::new("虚拟控制方案");
+                header.actions = vec![
+                    MaterialIconButton::new(
+                        "virtual-controls.import",
+                        "导入方案",
+                        MaterialIcon::FileDownloadOutlined,
+                    )
+                    .view(),
+                    MaterialIconButton::new(
+                        "virtual-controls.create",
+                        "新建方案",
+                        MaterialIcon::Add,
+                    )
+                    .view(),
+                ];
+                (
+                    header.view(PROFILE_HEADER_KEY, true, 0.0, true),
+                    self.profiles_view(width, height, theme, font, reduce_motion),
+                )
             }
+            Screen::Editor(editor) => (
+                AppPageHeader::new(editor.profile.name.clone()).view(
+                    EDITOR_HEADER_KEY,
+                    true,
+                    0.0,
+                    true,
+                ),
+                self.editor_view(editor, width, height, font),
+            ),
         };
-        let header = AppPageHeader::new(header_title).view(header_key, true, 0.0, true);
         let scroll = View::new("virtual-controls.scroll", Widget::Scroll)
             .with_layout(Layout {
                 grow: 1.0,
@@ -825,61 +886,84 @@ impl VirtualControlsUi {
         .with_children([header, scroll])
     }
 
-    fn profiles_view(&self, width: f32, height: f32) -> View {
-        let horizontal = if width < 600.0 { 16.0 } else { 32.0 };
-        let content_width = (width - horizontal * 2.0).max(280.0).min(960.0);
-        let side = ((width - content_width) * 0.5).max(0.0);
-        let mut children = vec![
-            View::group(
-                "virtual-controls.toolbar",
-                [
-                    AppTextButtonIcon {
-                        label: "导入".into(),
-                        icon: MaterialIcon::FileDownloadOutlined,
-                        icon_size: 18.0,
-                        font_size: 14.0,
-                        line_height: 20.0 / 14.0,
-                        weight: 500.0,
-                        color: ColorRole::Primary,
-                        icon_gap: 8.0,
-                        horizontal_padding: 12.0,
-                        min_height: 40.0,
-                        rtl: false,
-                    }
-                    .view("virtual-controls.import"),
-                    AppTextButtonIcon {
-                        label: "新建".into(),
-                        icon: MaterialIcon::Add,
-                        icon_size: 18.0,
-                        font_size: 14.0,
-                        line_height: 20.0 / 14.0,
-                        weight: 500.0,
-                        color: ColorRole::Primary,
-                        icon_gap: 8.0,
-                        horizontal_padding: 12.0,
-                        min_height: 40.0,
-                        rtl: false,
-                    }
-                    .view("virtual-controls.create"),
-                ],
-            )
-            .with_layout(Layout {
-                direction: Direction::Row,
-                gap: 8.0,
-                ..Layout::default()
-            }),
-        ];
+    fn profiles_view(
+        &self,
+        width: f32,
+        height: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+        reduce_motion: bool,
+    ) -> View {
+        let horizontal = if width < 600.0 {
+            16.0
+        } else if width < 840.0 {
+            24.0
+        } else if width < 1200.0 {
+            32.0
+        } else {
+            40.0
+        };
+        let content_width = (width - horizontal * 2.0).max(280.0).min(1200.0);
+        let mut children = Vec::new();
         if let Some(message) = &self.message {
             children.push(message_banner("virtual-controls.message", message));
         }
-        if self.profiles.is_empty() {
-            let mut empty =
-                AppEmptyState::new("没有可用方案", "新建或导入一个虚拟控制方案后即可编辑布局。")
-                    .icon(MaterialIcon::GamepadOutlined)
-                    .view("virtual-controls.empty");
-            empty.layout.width = Some(content_width);
-            empty.layout.min_height = (height - 160.0).max(240.0);
-            children.push(empty);
+        if width >= 840.0 {
+            let selected = self
+                .profiles
+                .iter()
+                .find(|profile| Some(profile.id.as_str()) == self.selected_profile.as_deref())
+                .or_else(|| self.profiles.first());
+            let mut tiles = Vec::new();
+            for profile in &self.profiles {
+                let active = selected.is_some_and(|item| item.id == profile.id);
+                tiles.push(profile_tile(profile, active, reduce_motion));
+            }
+            let list = View::new(
+                "virtual-profiles-landscape-list",
+                Widget::Surface {
+                    color: ColorRole::SurfaceContainerLow,
+                    radius: 16.0,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(340.0),
+                padding: 8.0,
+                gap: 4.0,
+                ..Layout::default()
+            })
+            .with_children(tiles);
+            let detail_width = (content_width - 340.0 - 24.0).max(1.0);
+            let detail = match selected {
+                Some(profile) => self.profile_detail(profile, detail_width),
+                None => {
+                    let empty = GameLauncherStateView::new(
+                        "virtual-profiles-empty",
+                        MaterialIcon::GamepadOutlined,
+                        "没有可用方案",
+                        "创建或导入一个虚拟控制方案后，可在这里预览并应用。",
+                    )
+                    .view(detail_width, (height - 160.0).max(240.0), theme, font);
+                    empty
+                }
+            };
+            children.push(
+                View::group("virtual-profiles-landscape", [list, detail]).with_layout(Layout {
+                    width: Some(content_width),
+                    direction: Direction::Row,
+                    gap: 24.0,
+                    stretch_children: true,
+                    ..Layout::default()
+                }),
+            );
+        } else if self.profiles.is_empty() {
+            children.push(GameLauncherStateView::new(
+                "virtual-profiles-empty",
+                MaterialIcon::GamepadOutlined,
+                "没有可用方案",
+                "创建或导入一个虚拟控制方案后，可在这里预览并应用。",
+            )
+            .view(content_width, (height - 160.0).max(240.0), theme, font));
         } else {
             for profile in &self.profiles {
                 children.push(profile_card(profile, &self.profiles, content_width));
@@ -891,6 +975,7 @@ impl VirtualControlsUi {
             padding: 8.0,
             ..Layout::default()
         });
+        let side = ((width - content_width) * 0.5).max(0.0);
         View::group(
             "virtual-controls.centered",
             [
@@ -909,6 +994,118 @@ impl VirtualControlsUi {
             direction: Direction::Row,
             gap: 0.0,
             padding: 8.0,
+            ..Layout::default()
+        })
+    }
+
+    fn profile_detail(&self, profile: &VirtualControlProfile, width: f32) -> View {
+        let inner_width = (width - 48.0).max(1.0);
+        let title_column = View::group(
+            format!("virtual-controls.profile.{}.summary", profile.id),
+            [
+                text(
+                    &format!("virtual-controls.profile.{}.title", profile.id),
+                    &profile.name,
+                    24.0,
+                    ColorRole::OnSurface,
+                    true,
+                )
+                .with_text_format(TextFormat {
+                    weight: 400.0,
+                    line_height: Some(32.0 / 24.0),
+                    platform_even_leading: true,
+                    ..TextFormat::default()
+                }),
+                text(
+                    &format!("virtual-controls.profile.{}.status", profile.id),
+                    if profile.is_applied {
+                        "当前运行方案"
+                    } else {
+                        "未应用"
+                    },
+                    14.0,
+                    ColorRole::OnSurfaceVariant,
+                    false,
+                ),
+            ],
+        )
+        .with_layout(Layout {
+            grow: 1.0,
+            gap: 4.0,
+            ..Layout::default()
+        });
+        let edit = MaterialButton::new(
+            format!("virtual-controls.edit.{}", profile.id),
+            "编辑布局",
+            ButtonStyle::Filled,
+        )
+        .icon(MaterialIcon::EditOutlined)
+        .view();
+        let header_row = View::group(
+            format!("virtual-controls.profile.{}.header", profile.id),
+            [title_column, edit],
+        )
+        .with_layout(Layout {
+            width: Some(inner_width),
+            direction: Direction::Row,
+            gap: 8.0,
+            ..Layout::default()
+        });
+        let preview = profile_preview(profile, inner_width);
+        let actions = View::group(
+            format!("virtual-controls.profile.{}.actions", profile.id),
+            [
+                MaterialButton::new(
+                    format!("virtual-controls.apply.{}", profile.id),
+                    if profile.is_applied {
+                        "已应用"
+                    } else {
+                        "应用"
+                    },
+                    ButtonStyle::Tonal,
+                )
+                .icon(MaterialIcon::DownloadDone)
+                .disabled(profile.is_applied)
+                .view(),
+                MaterialButton::new(
+                    format!("virtual-controls.duplicate.{}", profile.id),
+                    "复制",
+                    ButtonStyle::Outlined,
+                )
+                .icon(MaterialIcon::CopyOutlined)
+                .view(),
+                MaterialButton::new(
+                    format!("virtual-controls.export.{}", profile.id),
+                    "导出",
+                    ButtonStyle::Outlined,
+                )
+                .icon(MaterialIcon::IosShareOutlined)
+                .view(),
+                MaterialButton::new(
+                    format!("virtual-controls.delete.{}", profile.id),
+                    "删除",
+                    ButtonStyle::Text,
+                )
+                .icon(MaterialIcon::DeleteOutline)
+                .disabled(self.profiles.len() <= 1)
+                .view(),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some(inner_width),
+            direction: Direction::Wrap,
+            gap: 8.0,
+            ..Layout::default()
+        });
+        View::group(
+            format!("virtual-controls.profile.{}", profile.id),
+            [header_row, preview, actions],
+        )
+        .with_layout(Layout {
+            width: Some(width),
+            grow: 1.0,
+            padding: 24.0,
+            gap: 20.0,
             ..Layout::default()
         })
     }
@@ -1548,6 +1745,124 @@ impl VirtualControlsUi {
             f64::from(width),
         )
     }
+}
+
+fn profile_tile(profile: &VirtualControlProfile, selected: bool, reduce_motion: bool) -> View {
+    let icon = if profile.is_applied {
+        MaterialIcon::CheckCircle
+    } else {
+        MaterialIcon::GamepadOutlined
+    };
+    let leading = View::new(
+        format!("virtual-controls.profile.{}.leading", profile.id),
+        Widget::Icon {
+            icon,
+            size: 24.0,
+            color: if selected {
+                ColorRole::Primary
+            } else {
+                ColorRole::OnSurfaceVariant
+            },
+        },
+    )
+    .with_layout(Layout {
+        width: Some(24.0),
+        height: Some(24.0),
+        ..Layout::default()
+    })
+    .with_semantics_excluded();
+    let trailing = View::new(
+        format!("virtual-controls.profile.{}.chevron", profile.id),
+        Widget::Icon {
+            icon: MaterialIcon::ChevronRight,
+            size: 24.0,
+            color: ColorRole::OnSurfaceVariant,
+        },
+    )
+    .with_layout(Layout {
+        width: Some(24.0),
+        height: Some(24.0),
+        ..Layout::default()
+    })
+    .with_semantics_excluded();
+    let subtitle = format!(
+        "{} 个控件{}",
+        profile.elements.len(),
+        if profile.is_applied { " · 应用中" } else { "" }
+    );
+    AppMasterDetailSelectionTile::new(profile.name.clone())
+        .subtitle(subtitle)
+        .leading(leading)
+        .trailing(trailing)
+        .view(
+            &format!("virtual-controls.select.{}", profile.id),
+            &AppMasterDetailSelectionTransition::new(selected, reduce_motion),
+            true,
+        )
+}
+
+fn profile_preview(profile: &VirtualControlProfile, width: f32) -> View {
+    let preview_width = width.max(1.0);
+    let preview_height = (preview_width * 9.0 / 16.0).max(1.0);
+    let mut children = Vec::new();
+    for element in &profile.elements {
+        let element_width = (element.width as f32 * preview_width).max(1.0);
+        let element_height = (element.height as f32 * preview_height).max(1.0);
+        let left = element.x as f32 * preview_width;
+        let top = element.y as f32 * preview_height;
+        let radius = (element.corner_radius_ratio as f32
+            * element_width.min(element_height)
+            * 0.5)
+            .max(4.0);
+        let surface = View::new(
+            format!("virtual-profile-preview-{}.{}", profile.id, element.id),
+            Widget::Surface {
+                color: ColorRole::SecondaryContainer,
+                radius,
+            },
+        )
+        .with_surface_border(ColorRole::OutlineVariant, 1.0, 0.8)
+        .with_layout(Layout {
+            width: Some(element_width),
+            height: Some(element_height),
+            absolute: Some(AbsolutePosition { left, top }),
+            ..Layout::default()
+        })
+        .with_children([View::new(
+            format!(
+                "virtual-profile-preview-{}.{}.text",
+                profile.id, element.id
+            ),
+            Widget::Text {
+                text: element.label.clone(),
+                size: 12.0,
+                color: ColorRole::OnSecondaryContainer,
+                heading: false,
+            },
+        )
+        .with_semantics_excluded()])
+        .with_opacity(element.opacity.clamp(0.0, 1.0) as f32);
+        children.push(surface);
+    }
+    View::new(
+        format!("virtual-profile-preview-{}", profile.id),
+        Widget::Surface {
+            color: ColorRole::SurfaceContainerHigh,
+            radius: 18.0,
+        },
+    )
+    .with_clip_radii(CornerRadii {
+        top_left: 18.0,
+        top_right: 18.0,
+        bottom_right: 18.0,
+        bottom_left: 18.0,
+    })
+    .with_layout(Layout {
+        width: Some(preview_width),
+        height: Some(preview_height),
+        ..Layout::default()
+    })
+    .with_children(children)
 }
 
 fn profile_card(
@@ -2207,6 +2522,45 @@ mod tests {
             .unwrap();
         let macro_ = element.r#macro.as_ref().expect("macro updated");
         assert_eq!(macro_.steps[0].keys, vec!["enter", "a"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn landscape_profiles_master_detail_selects_and_previews_profiles() {
+        let (store, root) = temp_store("landscape");
+        let profiles = store.create("第二方案").unwrap();
+        let second_id = profiles.last().unwrap().id.clone();
+        let mut ui = VirtualControlsUi::with_store(store);
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+
+        let view = ui.view(1280.0, 820.0, &theme(), &mut font, true);
+        let second_select = format!("virtual-controls.select.{second_id}");
+        let second_preview = format!("virtual-profile-preview-{second_id}");
+        for key in [
+            "virtual-profiles-landscape",
+            "virtual-controls.select.default",
+            second_select.as_str(),
+            "virtual-profile-preview-default",
+        ] {
+            assert!(has_key(&view, key), "missing landscape key {key}");
+        }
+        assert_eq!(
+            ui.update(
+                &Command::Click {
+                    key: second_select.clone(),
+                },
+                true,
+                AppMaterialDialogMotion::default(),
+            ),
+            VirtualControlsOutcome::Changed
+        );
+        assert_eq!(ui.selected_profile.as_deref(), Some(second_id.as_str()));
+        let selected = ui.view(1280.0, 820.0, &theme(), &mut font, true);
+        assert!(has_key(&selected, &second_preview));
+
+        let compact = ui.view(700.0, 820.0, &theme(), &mut font, true);
+        assert!(!has_key(&compact, "virtual-profiles-landscape"));
+        assert!(has_key(&compact, "virtual-controls.profile.default.summary"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

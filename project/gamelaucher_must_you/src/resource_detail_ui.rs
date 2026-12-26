@@ -10,7 +10,6 @@ use std::time::Duration;
 use rustui::{
     core::{
         ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
-        model::HitTargetStyle,
     },
     flutterdesign::{
         layouts::{AppResponsiveGrid, AppResponsiveGridConfig},
@@ -22,6 +21,7 @@ use rustui::{
 
 use crate::{
     cover_loader::CoverLoader,
+    game_launcher_layout::{MaterialButton, MaterialIconButton},
     resource_catalog_service::{
         CatalogRecord, CatalogService, ResourceCharacter, ResourceSourceCatalog,
     },
@@ -35,6 +35,8 @@ pub enum ResourceDetailOutcome {
     Unchanged,
     Changed,
     Close,
+    ScrollTop,
+    ScrollToSearch,
     SelectTag { label: String, id: String },
     OpenUrl(String),
 }
@@ -101,6 +103,18 @@ impl ResourceDetailUi {
             Command::Click { key } if key == "resource-detail-close" => {
                 self.controller.shutdown();
                 return ResourceDetailOutcome::Close;
+            }
+            Command::Click { key } if key == "resource-detail-back-top" => {
+                return ResourceDetailOutcome::ScrollTop;
+            }
+            Command::Click { key } if key == "resource-detail-search-jump" => {
+                return ResourceDetailOutcome::ScrollToSearch;
+            }
+            Command::Click { key } if key == "resource-detail-characters-load" => {
+                if self.controller.characters_open {
+                    self.controller.load_characters();
+                    return ResourceDetailOutcome::Changed;
+                }
             }
             Command::Click { key } if key == "resource-detail-source" => {
                 let url = self.controller.record().source_url.clone();
@@ -379,6 +393,12 @@ impl ResourceDetailUi {
                     MaterialIcon::Refresh,
                     search.is_searching(),
                 ),
+                icon_action(
+                    "resource-detail-back-top",
+                    "回到顶部",
+                    MaterialIcon::VerticalAlignTop,
+                    false,
+                ),
             ],
         )
         .with_layout(Layout {
@@ -531,18 +551,38 @@ impl ResourceDetailUi {
         );
         let right_width = (width - 92.0 - 16.0).max(1.0);
         let mut right = vec![
-            text(
-                "resource-detail-title",
-                &record.title,
-                24.0,
-                ColorRole::OnSurface,
-                true,
+            View::group(
+                "resource-detail-title-row",
+                [
+                    text(
+                        "resource-detail-title",
+                        &record.title,
+                        24.0,
+                        ColorRole::OnSurface,
+                        true,
+                    )
+                    .with_text_format(TextFormat {
+                        weight: 400.0,
+                        line_height: Some(32.0 / 24.0),
+                        platform_even_leading: true,
+                        ..TextFormat::default()
+                    })
+                    .with_layout(Layout {
+                        grow: 1.0,
+                        ..Layout::default()
+                    }),
+                    icon_action(
+                        "resource-detail-search-jump",
+                        "跳到资源搜索",
+                        MaterialIcon::Search,
+                        false,
+                    ),
+                ],
             )
-            .with_text_format(TextFormat {
-                weight: 400.0,
-                line_height: Some(32.0 / 24.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
+            .with_layout(Layout {
+                width: Some(right_width),
+                direction: Direction::Row,
+                ..Layout::default()
             }),
             text(
                 "resource-detail-provider",
@@ -554,16 +594,17 @@ impl ResourceDetailUi {
         ];
         let mut tag_children = Vec::new();
         if let Some(developer) = &record.developer {
-            tag_children.push(chip("resource-detail-chip-developer", developer, false));
+            tag_children.push(chip("resource-detail-chip-developer", developer, false, None));
         }
         if let Some(released) = &record.released {
-            tag_children.push(chip("resource-detail-chip-released", released, false));
+            tag_children.push(chip("resource-detail-chip-released", released, false, None));
         }
         if let Some(rating) = &record.rating {
             tag_children.push(chip(
                 "resource-detail-chip-rating",
                 &format!("评分 {rating}"),
                 false,
+                None,
             ));
         }
         let tag_limit = if self.controller.show_all_tags {
@@ -576,6 +617,7 @@ impl ResourceDetailUi {
                 &format!("resource-detail-tag-{index}"),
                 tag,
                 record.tag_ids.contains_key(tag),
+                None,
             ));
         }
         if !tag_children.is_empty() {
@@ -685,7 +727,7 @@ impl ResourceDetailUi {
             frame.with_children([View::new(
                 format!("{key}.placeholder"),
                 Widget::Icon {
-                    icon: MaterialIcon::ImageOutlined,
+                    icon: MaterialIcon::ImageNotSupportedOutlined,
                     size: 24.0,
                     color: ColorRole::OnSurfaceVariant,
                 },
@@ -888,7 +930,20 @@ impl ResourceDetailUi {
         scale_factor: f64,
     ) -> View {
         match self.controller.characters() {
-            CharactersState::NotRequested => View::group("resource-characters-empty", []),
+            CharactersState::NotRequested => {
+                let button = MaterialButton::new(
+                    "resource-detail-characters-load",
+                    "加载角色",
+                    ButtonStyle::Text,
+                )
+                .icon(MaterialIcon::PeopleOutline)
+                .view();
+                View::group("resource-characters-load-row", [button]).with_layout(Layout {
+                    width: Some(width),
+                    direction: Direction::Row,
+                    ..Layout::default()
+                })
+            }
             CharactersState::Loading(_) => View::new(
                 "resource-characters-progress",
                 Widget::ProgressBar {
@@ -1104,7 +1159,12 @@ fn identity_row(record: &CatalogRecord, width: f32) -> View {
                 reference.provider, reference.id
             );
             let label = format!("{} {}", provider_label(&reference.provider), reference.id);
-            chip(&key, &label, !reference.source_url.is_empty())
+            chip(
+                &key,
+                &label,
+                !reference.source_url.is_empty(),
+                Some(MaterialIcon::Link),
+            )
         })
         .collect::<Vec<_>>();
     let labels_width = (width - 32.0 - 24.0 - 16.0).max(1.0);
@@ -1158,7 +1218,40 @@ fn identity_row(record: &CatalogRecord, width: f32) -> View {
     })
 }
 
-fn chip(key: &str, label: &str, interactive: bool) -> View {
+fn chip(key: &str, label: &str, interactive: bool, icon: Option<MaterialIcon>) -> View {
+    let mut content = Vec::new();
+    if let Some(icon) = icon {
+        content.push(
+            View::new(
+                format!("{key}.icon"),
+                Widget::Icon {
+                    icon,
+                    size: 16.0,
+                    color: ColorRole::OnSurfaceVariant,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(16.0),
+                height: Some(16.0),
+                ..Layout::default()
+            })
+            .with_semantics_excluded(),
+        );
+    }
+    content.push(
+        text(
+            &format!("{key}.label"),
+            label,
+            12.0,
+            ColorRole::OnSurfaceVariant,
+            false,
+        ),
+    );
+    let content = View::group(format!("{key}.content"), content).with_layout(Layout {
+        direction: Direction::Row,
+        gap: 8.0,
+        ..Layout::default()
+    });
     let surface = View::new(
         if interactive {
             format!("{key}.surface")
@@ -1174,13 +1267,7 @@ fn chip(key: &str, label: &str, interactive: bool) -> View {
         padding: 8.0,
         ..Layout::default()
     })
-    .with_children([text(
-        &format!("{key}.label"),
-        label,
-        12.0,
-        ColorRole::OnSurfaceVariant,
-        false,
-    )]);
+    .with_children([content]);
     if interactive {
         View::new(
             key,
@@ -1301,7 +1388,7 @@ fn character_card(
         frame.with_children([View::new(
             format!("{key}.cover-placeholder"),
             Widget::Icon {
-                icon: MaterialIcon::ImageOutlined,
+                icon: MaterialIcon::ImageNotSupportedOutlined,
                 size: 24.0,
                 color: ColorRole::OnSurfaceVariant,
             },
@@ -1441,39 +1528,9 @@ fn link_button(key: &str, label: &str, icon: MaterialIcon) -> View {
 }
 
 fn icon_action(key: &str, label: &str, icon: MaterialIcon, disabled: bool) -> View {
-    View::new(
-        key,
-        Widget::HitTarget {
-            label: label.into(),
-        },
-    )
-    .with_layout(Layout {
-        width: Some(32.0),
-        height: Some(32.0),
-        ..Layout::default()
-    })
-    .with_hit_target_style(HitTargetStyle::new(
-        ColorRole::OnSurface,
-        16.0,
-        0.08,
-        0.10,
-        0.10,
-    ))
-    .disabled(disabled)
-    .with_children([View::new(
-        format!("{key}.icon"),
-        Widget::Icon {
-            icon,
-            size: 18.0,
-            color: ColorRole::OnSurfaceVariant,
-        },
-    )
-    .with_layout(Layout {
-        width: Some(32.0),
-        height: Some(32.0),
-        ..Layout::default()
-    })
-    .with_semantics_excluded()])
+    MaterialIconButton::new(key, label, icon)
+        .disabled(disabled)
+        .view()
 }
 
 fn search_source_card(
@@ -1861,6 +1918,7 @@ mod tests {
             "resource-detail-page",
             "resource-detail-close",
             "resource-detail-title",
+            "resource-detail-search-jump",
             "resource-detail-names",
             "resource-detail-developer",
             "resource-detail-released",
@@ -1879,6 +1937,7 @@ mod tests {
         }));
         for key in [
             "resource-detail-search",
+            "resource-detail-back-top",
             "resource-source-source-one",
             "resource-item-source-one-0",
             "resource-open-https://results.example/1",
@@ -1910,6 +1969,18 @@ mod tests {
                 key: "resource-detail-source".into()
             }),
             ResourceDetailOutcome::OpenUrl(ref url) if url == "https://www.kungal.com/86"
+        ));
+        assert!(matches!(
+            ui.handle_command(&Command::Click {
+                key: "resource-detail-search-jump".into()
+            }),
+            ResourceDetailOutcome::ScrollToSearch
+        ));
+        assert!(matches!(
+            ui.handle_command(&Command::Click {
+                key: "resource-detail-back-top".into()
+            }),
+            ResourceDetailOutcome::ScrollTop
         ));
         assert!(matches!(
             ui.handle_command(&Command::Click {
@@ -2014,6 +2085,36 @@ mod tests {
         assert!(matches!(
             ui.handle_command(&Command::Back),
             ResourceDetailOutcome::Close
+        ));
+    }
+
+    #[test]
+    fn character_load_button_requests_characters() {
+        let record = initial_record();
+        let mut ui = ResourceDetailUi::new(record.clone(), false, service(record));
+        ui.activate();
+        settle(&mut ui);
+        ui.controller.characters_open = true;
+        let theme = Theme::new(ThemeConfig::default());
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        let view = ui.view_page(1280.0, 820.0, &theme, &mut font, 1.0);
+        let tree = layout(view, 1280.0, 820.0, &theme, &mut font);
+        let snapshot = tree.snapshot(1);
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == "resource-detail-characters-load")
+        );
+        assert!(matches!(
+            ui.handle_command(&Command::Click {
+                key: "resource-detail-characters-load".into()
+            }),
+            ResourceDetailOutcome::Changed
+        ));
+        assert!(matches!(
+            ui.controller.characters(),
+            CharactersState::Loading(_)
         ));
     }
 }

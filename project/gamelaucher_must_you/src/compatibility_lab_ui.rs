@@ -24,8 +24,8 @@ use rustui::{
         },
         feedback::AppEmptyState,
         settings::{
-            AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
-            AppSettingsSectionCard,
+            AppMasterDetailPaneHeader, AppMasterDetailSelectionTile,
+            AppMasterDetailSelectionTransition, AppPageHeader, AppSettingsSectionCard,
         },
         settings_tiles::AppSettingsTile,
     },
@@ -33,7 +33,7 @@ use rustui::{
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
 };
 
-use crate::game_launcher_layout::MaterialButton;
+use crate::game_launcher_layout::{MaterialButton, MaterialIconButton};
 use crate::{
     compatibility_lab::{
         CompatibilityLabAutomatedSignal, CompatibilityLabEngine, CompatibilityLabError,
@@ -60,6 +60,8 @@ pub enum CompatibilityLabOutcome {
     Changed,
     Close,
     LaunchGame { path: String },
+    AddGame,
+    ScanGames,
 }
 
 struct LabDropdown {
@@ -442,10 +444,16 @@ impl CompatibilityLabUi {
                 self.record_observation(CompatibilityLabStageStatus::Failed);
                 CompatibilityLabOutcome::Changed
             }
-            "compatibility-lab-export" => {
+            "compatibility-lab-export" | "compatibility-lab-export-section-button" => {
                 self.export();
                 CompatibilityLabOutcome::Changed
             }
+            "compatibility-lab-refresh" => {
+                self.reload_runs();
+                CompatibilityLabOutcome::Changed
+            }
+            "compatibility-lab-add-game" => CompatibilityLabOutcome::AddGame,
+            "compatibility-lab-scan-games" => CompatibilityLabOutcome::ScanGames,
             _ => CompatibilityLabOutcome::Unchanged,
         }
     }
@@ -845,7 +853,34 @@ impl CompatibilityLabUi {
         let width = width.max(1.0);
         let height = height.max(1.0);
         self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        let header = AppPageHeader::new("兼容性测试中心").view(HEADER_KEY, true, 0.0, true);
+        let current_run = self.current_run();
+        let subtitle = match current_run {
+            Some(run) => format!(
+                "{} · {} · {}",
+                run.game_title,
+                run.engine_label,
+                run.outcome().label()
+            ),
+            None => "选择游戏与引擎后走生产启动路径并记录真实证据".to_owned(),
+        };
+        let mut header = AppPageHeader::new("兼容性测试中心");
+        header.subtitle = Some(subtitle);
+        header.actions = vec![
+            MaterialIconButton::new(
+                "compatibility-lab-export",
+                "导出审计证据",
+                MaterialIcon::FileDownloadOutlined,
+            )
+            .disabled(current_run.is_none())
+            .view(),
+            MaterialIconButton::new(
+                "compatibility-lab-refresh",
+                "刷新历史运行",
+                MaterialIcon::Refresh,
+            )
+            .view(),
+        ];
+        let header = header.view(HEADER_KEY, true, 0.0, true);
         let wide = width >= 1040.0;
         let horizontal = if width < 600.0 { 12.0 } else { 20.0 };
         let inner_width = (width - horizontal * 2.0).max(280.0);
@@ -918,22 +953,27 @@ impl CompatibilityLabUi {
         font: &mut CpuRenderer,
         reduce_motion: bool,
     ) -> View {
-        let mut children = vec![
-            text(
-                "compatibility-lab-sidebar-title",
-                "测试上下文",
-                18.0,
-                ColorRole::OnSurface,
-                true,
-            ),
-            text(
-                "compatibility-lab-sidebar-subtitle",
-                "游戏 · 引擎 · 启动入口 · 运行组件",
-                13.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ),
-        ];
+        let sidebar_header = AppMasterDetailPaneHeader {
+            title: "测试上下文".into(),
+            subtitle: Some("游戏 · 引擎 · 启动入口 · 运行组件".into()),
+            leading: None,
+            actions: vec![
+                MaterialIconButton::new(
+                    "compatibility-lab-add-game",
+                    "添加游戏",
+                    MaterialIcon::AddCircleOutline,
+                )
+                .view(),
+                MaterialIconButton::new(
+                    "compatibility-lab-scan-games",
+                    "扫描本地游戏",
+                    MaterialIcon::ManageSearch,
+                )
+                .view(),
+            ],
+        }
+        .view("compatibility-lab-sidebar-header", 0.0);
+        let mut children = vec![sidebar_header];
         let mut game_rows = Vec::new();
         for game in &state.games {
             let selected = self.selected_game_path.as_deref() == Some(game.path.as_str());
@@ -950,7 +990,7 @@ impl CompatibilityLabUi {
         if game_rows.is_empty() {
             game_rows.push(hint(
                 "compatibility-lab-games-empty",
-                "游戏库为空，请先在主页添加本地游戏。",
+                "游戏库为空，请先添加或扫描本地游戏。",
             ));
         }
         let mut game_children = vec![text(
@@ -1506,7 +1546,7 @@ impl CompatibilityLabUi {
             ));
         }
         export_rows.push(filled_action(
-            "compatibility-lab-export",
+            "compatibility-lab-export-section-button",
             "导出证据",
             MaterialIcon::FileDownloadOutlined,
             true,
@@ -2271,10 +2311,32 @@ mod tests {
             "compatibility-lab-manual",
             "compatibility-lab-record-pass",
             "compatibility-lab-export",
+            "compatibility-lab-add-game",
+            "compatibility-lab-scan-games",
         ] {
             assert!(has_key(&view, key), "missing shared component key {key}");
         }
         let before = snapshot(view, 1440.0, 1000.0);
+        assert_eq!(
+            ui.handle_command(
+                &Command::Click {
+                    key: "compatibility-lab-add-game".into(),
+                },
+                &mut state,
+                true,
+            ),
+            CompatibilityLabOutcome::AddGame
+        );
+        assert_eq!(
+            ui.handle_command(
+                &Command::Click {
+                    key: "compatibility-lab-scan-games".into(),
+                },
+                &mut state,
+                true,
+            ),
+            CompatibilityLabOutcome::ScanGames
+        );
         assert!(ui.sync_overlay_snapshot(&before));
         let opened = ui.handle_command(
             &Command::Click {

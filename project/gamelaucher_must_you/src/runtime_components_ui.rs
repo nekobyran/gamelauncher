@@ -40,7 +40,7 @@ use rustui::{
     render::{CpuRenderer, Size as DrawSize},
 };
 
-use crate::game_launcher_layout::MaterialButton;
+use crate::game_launcher_layout::{GameLauncherPageHeader, MaterialButton};
 use crate::runtime_component_manager::{
     InstallOutcome, InstallProgress, InstallRequest, VersionStatus, check_component_version,
     install_component, uninstall_component,
@@ -823,24 +823,17 @@ impl RuntimeComponentsUi {
         let inner_width = (page_width - horizontal * 2.0).max(1.0);
 
         let entries = settings_entries(inner_width);
-        let mut header = AppPageHeader::new("运行组件");
-        header.subtitle = Some("统一管理游戏引擎、本地视觉模型与打包壳的下载、导入和校验。".into());
-        header.leading = Some(View::new(
-            "runtime-page-icon",
-            Widget::Icon {
-                icon: MaterialIcon::ExtensionOutlined,
-                size: 24.0,
-                color: ColorRole::OnSurfaceVariant,
-            },
-        ));
-        header.automatically_imply_leading = false;
-        let header = header.view_with_options(
+        let header = AppPageHeader::new("引擎、模型与打包壳").view_with_options(
             "runtime-page-header",
             AppHeaderEnvironment {
                 desktop: true,
                 ..AppHeaderEnvironment::default()
             },
         );
+        let page_header = GameLauncherPageHeader::new("运行组件")
+            .description("统一管理游戏引擎、本地视觉模型与打包壳的下载、导入和校验。")
+            .icon(MaterialIcon::ExtensionOutlined)
+            .view("runtime-components.page-header");
 
         let mut body = vec![
             text(
@@ -909,7 +902,16 @@ impl RuntimeComponentsUi {
             stretch_children: true,
             ..Layout::default()
         });
-        let content = View::group("runtime-components.content", [entries, header, body])
+        let content = View::group(
+            "runtime-components.content",
+            [
+                entries,
+                spacer("runtime-components.page-header-gap-top", 0.0, 24.0),
+                page_header,
+                spacer("runtime-components.page-header-gap-bottom", 0.0, 24.0),
+                body,
+            ],
+        )
             .with_layout(Layout {
                 width: Some(page_width),
                 gap: 0.0,
@@ -935,7 +937,7 @@ impl RuntimeComponentsUi {
         let scroll = View::new("runtime-components.scroll", Widget::Scroll)
             .with_layout(Layout {
                 width: Some(width),
-                height: Some(height),
+                grow: 1.0,
                 ..Layout::default()
             })
             .with_children([centered]);
@@ -951,7 +953,7 @@ impl RuntimeComponentsUi {
             height: Some(height),
             ..Layout::default()
         })
-        .with_children([scroll])
+        .with_children([header, scroll])
     }
 
     fn engine_grid(

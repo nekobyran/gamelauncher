@@ -9,20 +9,17 @@ use std::{
 
 use rustui::{
     core::{
-        ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, Snapshot,
+        ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, TextFormat,
         View, Widget,
     },
     flutterdesign::{
-        feedback::AppEmptyState,
-        settings::{
-            AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
-            AppSettingsSectionCard,
-        },
+        settings::{AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader},
     },
     material::{AppExpressiveButton, Theme},
     render::CpuRenderer,
 };
 
+use crate::game_launcher_layout::{GameLauncherStateView, MaterialButton};
 use crate::{
     cover_loader::{CoverLoader, CoverPreview},
     local_cover::covers_directory_for_app_data,
@@ -293,33 +290,23 @@ impl ScrapeSelectUi {
                 ..Layout::default()
             })
         } else if self.candidates.is_empty() {
-            let mut empty = AppEmptyState::new(
+            GameLauncherStateView::new(
+                "scrape-select-empty",
+                MaterialIcon::SearchOffOutlined,
                 "未找到匹配作品",
                 &format!(
                     "没有找到与“{}”匹配的元数据，可返回后保留当前信息。",
                     self.game_title
                 ),
             )
-            .icon(MaterialIcon::SearchOffOutlined)
             .action(
-                crate::game_launcher_layout::MaterialButton::new(
-                    BACK_EMPTY_KEY,
-                    "返回",
-                    ButtonStyle::Filled,
-                )
-                .icon(MaterialIcon::ArrowBack)
-                .view(),
+                MaterialButton::new(BACK_EMPTY_KEY, "返回", ButtonStyle::Filled)
+                    .icon(MaterialIcon::ArrowBack)
+                    .view(),
             )
-            .view("scrape-select-empty");
-            empty.layout.width = Some(body_width);
-            empty.layout.min_height = body_height;
-            View::group("scrape-select-empty-region", [empty]).with_layout(Layout {
-                width: Some(body_width),
-                height: Some(body_height),
-                ..Layout::default()
-            })
+            .view(body_width, body_height, theme, font)
         } else if body_width >= 760.0 {
-            self.expanded_layout(body_width, body_height, scale_factor)
+            self.expanded_layout(body_width, body_height, scale_factor, theme, font)
         } else {
             self.compact_layout(body_width, body_height, scale_factor)
         };
@@ -410,7 +397,14 @@ impl ScrapeSelectUi {
         scroll_list(LIST_KEY, width, height, tiles)
     }
 
-    fn expanded_layout(&self, width: f32, height: f32, scale_factor: f64) -> View {
+    fn expanded_layout(
+        &self,
+        width: f32,
+        height: f32,
+        scale_factor: f64,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> View {
         let left_width = 420.0_f32.min((width * 0.45).max(320.0));
         let tiles: Vec<View> = self
             .candidates
@@ -422,7 +416,7 @@ impl ScrapeSelectUi {
             .collect();
         let list = scroll_list("scrape-select-expanded-list", left_width, height, tiles);
         let preview_width = (width - left_width - 24.0).max(240.0);
-        let preview = self.preview(preview_width, height, scale_factor);
+        let preview = self.preview(preview_width, height, scale_factor, theme, font);
         View::group("scrape-select-expanded-layout", [list, preview]).with_layout(Layout {
             direction: Direction::Row,
             width: Some(width),
@@ -442,11 +436,17 @@ impl ScrapeSelectUi {
         let selected = self.selected == Some(index);
         let image_url = candidate.display_image_url();
         let preview = self.covers.preview(image_url, 56.0, 56.0, scale_factor);
+        let placeholder_icon = if image_url.is_empty() {
+            MaterialIcon::ImageNotSupportedOutlined
+        } else {
+            MaterialIcon::BrokenImageOutlined
+        };
         let leading = cover_preview_view(
             &format!("{CANDIDATE_PREFIX}{index}.cover"),
             preview,
             56.0,
             56.0,
+            placeholder_icon,
         );
         let trailing = View::new(
             format!("{CANDIDATE_PREFIX}{index}.check"),
@@ -487,72 +487,183 @@ impl ScrapeSelectUi {
         view
     }
 
-    fn preview(&self, width: f32, height: f32, scale_factor: f64) -> View {
+    fn preview(
+        &self,
+        width: f32,
+        height: f32,
+        scale_factor: f64,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> View {
         let Some(candidate) = self.selected.and_then(|index| self.candidates.get(index)) else {
-            let mut empty = AppEmptyState::new(
+            return GameLauncherStateView::new(
+                PREVIEW_KEY,
+                MaterialIcon::TouchAppOutlined,
                 "选择一个结果",
                 "左侧选择后可在这里核对标题、来源和封面，再应用到游戏库。",
             )
-            .icon(MaterialIcon::TouchAppOutlined)
-            .view(PREVIEW_KEY);
-            empty.layout.width = Some(width);
-            empty.layout.min_height = height;
-            return empty;
+            .view(width, height, theme, font);
         };
         let image_url = if candidate.cover_image_url.is_empty() {
             candidate.display_image_url()
         } else {
             &candidate.cover_image_url
         };
-        let preview = self.covers.preview(image_url, 180.0, 250.0, scale_factor);
-        let mut rows = vec![
-            cover_preview_view(&format!("{PREVIEW_KEY}.cover"), preview, 180.0, 250.0),
-            text(
-                &format!("{PREVIEW_KEY}.title"),
-                &candidate.title,
-                20.0,
-                ColorRole::OnSurface,
-                true,
-            ),
-        ];
+        let inner_width = (width - 32.0).max(1.0);
+        let cover_width = (inner_width * 0.42).clamp(180.0, 320.0);
+        let cover_height = cover_width * 4.0 / 3.0;
+        let preview = self
+            .covers
+            .preview(image_url, cover_width, cover_height, scale_factor);
+        let placeholder_icon = if image_url.is_empty() {
+            MaterialIcon::ImageNotSupportedOutlined
+        } else {
+            MaterialIcon::BrokenImageOutlined
+        };
+        let cover = cover_preview_view(
+            &format!("{PREVIEW_KEY}.cover"),
+            preview,
+            cover_width,
+            cover_height,
+            placeholder_icon,
+        );
+        let mut details = vec![View::new(
+            format!("{PREVIEW_KEY}.title"),
+            Widget::Text {
+                text: candidate.title.clone(),
+                size: 20.0,
+                color: ColorRole::OnSurface,
+                heading: true,
+            },
+        )
+        .with_text_format(TextFormat {
+            weight: 600.0,
+            line_height: Some(28.0 / 20.0),
+            platform_even_leading: true,
+            ..TextFormat::default()
+        })];
         if let Some(developer) = candidate.developer.as_deref() {
-            rows.push(text(
-                &format!("{PREVIEW_KEY}.developer"),
-                &format!("开发商 {developer}"),
-                14.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ));
-        }
-        rows.push(text(
-            &format!("{PREVIEW_KEY}.source"),
-            &format!(
-                "来源 {} {}",
-                candidate.source_label.as_deref().unwrap_or("VNDB"),
-                candidate.source_id.as_deref().unwrap_or("")
-            ),
-            13.0,
-            ColorRole::OnSurfaceVariant,
-            false,
-        ));
-        let card = AppSettingsSectionCard::new("结果预览", rows).view(PREVIEW_KEY);
-        View::new("scrape-select-preview-scroll", Widget::Scroll)
+            details.push(View::new(
+                format!("{PREVIEW_KEY}.developer"),
+                Widget::Text {
+                    text: developer.into(),
+                    size: 14.0,
+                    color: ColorRole::OnSurfaceVariant,
+                    heading: false,
+                },
+            )
+            .with_text_format(TextFormat {
+                weight: 500.0,
+                line_height: Some(20.0 / 14.0),
+                platform_even_leading: true,
+                ..TextFormat::default()
+            })
             .with_layout(Layout {
-                width: Some(width),
-                height: Some(height),
-                grow: 1.0,
+                padding: 0.0,
+                ..Layout::default()
+            }));
+        }
+        let source_value = match (candidate.source_label.as_deref(), candidate.source_id.as_deref()) {
+            (Some(label), Some(id)) => format!("{label} · {id}"),
+            (Some(label), None) => label.to_owned(),
+            (None, Some(id)) => format!("VNDB · {id}"),
+            (None, None) => "未标注".to_owned(),
+        };
+        let cover_note = if image_url.is_empty() {
+            "无可用封面"
+        } else {
+            "确认后下载并保存到本地"
+        };
+        let info_row = |key: &str, icon: MaterialIcon, title: &str, subtitle: &str| {
+            View::group(
+                key.to_owned(),
+                [
+                    View::new(
+                        format!("{key}.icon"),
+                        Widget::Icon {
+                            icon,
+                            size: 24.0,
+                            color: ColorRole::OnSurfaceVariant,
+                        },
+                    ),
+                    View::group(
+                        format!("{key}.labels"),
+                        [
+                            text(&format!("{key}.title"), title, 14.0, ColorRole::OnSurface, false),
+                            text(
+                                &format!("{key}.subtitle"),
+                                subtitle,
+                                12.0,
+                                ColorRole::OnSurfaceVariant,
+                                false,
+                            ),
+                        ],
+                    )
+                    .with_layout(Layout {
+                        grow: 1.0,
+                        gap: 2.0,
+                        ..Layout::default()
+                    }),
+                ],
+            )
+            .with_layout(Layout {
+                direction: Direction::Row,
+                gap: 16.0,
+                height: Some(56.0),
                 ..Layout::default()
             })
-            .with_children([
-                View::group("scrape-select-preview-body", [card]).with_layout(Layout {
-                    width: Some(width),
-                    ..Layout::default()
-                }),
-            ])
+        };
+        let list = View::new(
+            format!("{PREVIEW_KEY}.info"),
+            Widget::Surface {
+                color: ColorRole::SurfaceContainerLow,
+                radius: 20.0,
+            },
+        )
+        .with_surface_border(ColorRole::OutlineVariant, 1.0, 1.0)
+        .with_layout(Layout {
+            width: Some((width - 32.0 - cover_width - 24.0).max(1.0)),
+            ..Layout::default()
+        })
+        .with_children([
+            info_row(
+                &format!("{PREVIEW_KEY}.source"),
+                MaterialIcon::SourceOutlined,
+                "数据来源",
+                &source_value,
+            ),
+            info_row(
+                &format!("{PREVIEW_KEY}.image"),
+                MaterialIcon::ImageOutlined,
+                "封面",
+                cover_note,
+            ),
+        ]);
+        let _ = height;
+        View::group(
+            PREVIEW_KEY,
+            [cover, View::group(format!("{PREVIEW_KEY}.details"), details).with_layout(Layout {
+                grow: 1.0,
+                gap: 12.0,
+                ..Layout::default()
+            })],
+        )
+        .with_layout(Layout {
+            width: Some(width),
+            gap: 24.0,
+            direction: Direction::Row,
+            ..Layout::default()
+        })
     }
 }
 
-fn cover_preview_view(key: &str, preview: Option<CoverPreview>, width: f32, height: f32) -> View {
+fn cover_preview_view(
+    key: &str,
+    preview: Option<CoverPreview>,
+    width: f32,
+    height: f32,
+    placeholder_icon: MaterialIcon,
+) -> View {
     if let Some(preview) = preview {
         let radius = 8.0_f32.min(width.min(height) * 0.15);
         return View::new(
@@ -590,7 +701,7 @@ fn cover_preview_view(key: &str, preview: Option<CoverPreview>, width: f32, heig
     .with_children([View::new(
         format!("{key}.placeholder-icon"),
         Widget::Icon {
-            icon: MaterialIcon::ImageNotSupportedOutlined,
+            icon: placeholder_icon,
             size: 28.0_f32.min(width * 0.5),
             color: ColorRole::OnSurfaceVariant,
         },

@@ -294,7 +294,7 @@ impl LauncherApp {
         }
         if self.compatibility_lab.is_some() {
             let (width, height) = (self.viewport.width, self.viewport.height);
-            if let Some(lab) = self.compatibility_lab.as_mut() {
+            let base = if let Some(lab) = self.compatibility_lab.as_mut() {
                 let view = lab.view(
                     &self.state,
                     width,
@@ -303,15 +303,31 @@ impl LauncherApp {
                     &mut self.font,
                     reduce_motion,
                 );
-                return lab.mount_overlay(
+                lab.mount_overlay(
                     view,
                     width,
                     height,
                     &theme,
                     &mut self.font,
                     reduce_motion,
+                )
+            } else {
+                unreachable!("compatibility lab presence checked")
+            };
+            if let Some(picker) = self.game_source_picker.as_ref() {
+                return picker.view(base, width, height, &theme, &mut self.font);
+            }
+            if self.home.has_dialog() {
+                return self.home.mount_overlays(
+                    base,
+                    width,
+                    height,
+                    &theme,
+                    &mut self.font,
+                    &self.state,
                 );
             }
+            return base;
         }
         if self.package_editor.is_some() {
             let (width, height) = (self.viewport.width, self.viewport.height);
@@ -745,7 +761,10 @@ impl WindowApp for LauncherApp {
                 GameSourcePickerOutcome::Selected { path, engine } => {
                     let added = self.state.add_game_from_source(&path, engine);
                     self.game_source_picker = None;
-                    if added && let Some(game_path) = self.state.selected_game_path.clone() {
+                    if added
+                        && self.compatibility_lab.is_none()
+                        && let Some(game_path) = self.state.selected_game_path.clone()
+                    {
                         self.scrape_select = ScrapeSelectUi::open(&self.state, &game_path);
                     }
                     Ok(Some(self.render()))
@@ -813,6 +832,22 @@ impl WindowApp for LauncherApp {
                 PackageEditorOutcome::Unchanged => Ok(None),
             };
         }
+        if self.compatibility_lab.is_some() && self.home.has_dialog() {
+            let reduce_motion = self.theme_config().reduce_motion;
+            let dialog_motion = self.dialog_motion.into();
+            if matches!(
+                self.home.handle_command(
+                    &command,
+                    &mut self.state,
+                    reduce_motion,
+                    dialog_motion,
+                ),
+                HomeOutcome::Changed
+            ) {
+                return Ok(Some(self.render()));
+            }
+            return Ok(None);
+        }
         if self.compatibility_lab.is_some() {
             let reduce_motion = self.theme_config().reduce_motion;
             let outcome = self
@@ -846,6 +881,26 @@ impl WindowApp for LauncherApp {
                     Ok(Some(self.render()))
                 }
                 CompatibilityLabOutcome::Changed => Ok(Some(self.render())),
+                CompatibilityLabOutcome::AddGame => {
+                    let reduce_motion = self.theme_config().reduce_motion;
+                    self.game_source_picker =
+                        Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion.into()));
+                    Ok(Some(self.render()))
+                }
+                CompatibilityLabOutcome::ScanGames => {
+                    let scanned = crate::game_scanner::scan_common_game_directories();
+                    let reduce_motion = self.theme_config().reduce_motion;
+                    let dialog_motion = self.dialog_motion.into();
+                    if !self.home.open_scan_dialog(
+                        scanned,
+                        &self.state,
+                        reduce_motion,
+                        dialog_motion,
+                    ) {
+                        self.state.status = "未发现尚未加入的游戏".into();
+                    }
+                    Ok(Some(self.render()))
+                }
                 CompatibilityLabOutcome::Unchanged => Ok(None),
             };
         }
@@ -1031,6 +1086,19 @@ impl WindowApp for LauncherApp {
                 ResourceDetailOutcome::Close => {
                     self.resource_detail = None;
                     return Ok(Some(self.render()));
+                }
+                ResourceDetailOutcome::ScrollTop => {
+                    ctx.scroll_to_top(window, "resource-detail-scroll");
+                    return Ok(None);
+                }
+                ResourceDetailOutcome::ScrollToSearch => {
+                    ctx.reveal_in_scroll(
+                        window,
+                        "resource-detail-scroll",
+                        "resource-detail-search",
+                        16.0,
+                    );
+                    return Ok(None);
                 }
                 ResourceDetailOutcome::Changed => return Ok(Some(self.render())),
                 ResourceDetailOutcome::SelectTag { label, id } => {

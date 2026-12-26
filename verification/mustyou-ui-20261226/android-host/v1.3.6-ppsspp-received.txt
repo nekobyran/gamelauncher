@@ -1,0 +1,5 @@
+uri=content://org.gamelauncher.mustyou.fileProvider/storage/emulated/0/Download/mustyou-test.iso
+clip=content://org.gamelauncher.mustyou.fileProvider/storage/emulated/0/Download/mustyou-test.iso
+type=application/octet-stream
+content=MUSTYOU-PPSSPP-ROM-TEST-20261226
+bytes=32

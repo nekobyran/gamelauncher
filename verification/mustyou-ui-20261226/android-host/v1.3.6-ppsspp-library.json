@@ -1,0 +1,13 @@
+{
+  "games": [
+    {
+      "title": "Lumines Test",
+      "path": "/storage/emulated/0/Download/mustyou-test.iso",
+      "engine": "ppsspp",
+      "platformLaunchTarget": {
+        "kind": "platformApplication",
+        "launcherId": "ppsspp"
+      }
+    }
+  ]
+}

@@ -1013,6 +1013,7 @@ mod tests {
                 std::env::temp_dir().join("must-you-ui-projects-test"),
             ),
             status: String::new(),
+            launch_notice: None,
             library_path: std::env::temp_dir()
                 .join("must-you-ui-projects-test")
                 .join("library.json"),

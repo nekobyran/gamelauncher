@@ -167,12 +167,12 @@ pub struct AndroidPackageProbe {
     pub version_code: Option<i64>,
 }
 
-struct AndroidLauncherSpec {
-    id: &'static str,
-    launch_packages: &'static [&'static str],
-    required_packages: &'static [&'static str],
-    required_version_names: &'static [(&'static str, &'static str)],
-    target_passing_verified: bool,
+pub(crate) struct AndroidLauncherSpec {
+    pub(crate) id: &'static str,
+    pub(crate) launch_packages: &'static [&'static str],
+    pub(crate) required_packages: &'static [&'static str],
+    pub(crate) required_version_names: &'static [(&'static str, &'static str)],
+    pub(crate) target_passing_verified: bool,
 }
 
 const ANDROID_LAUNCHER_SPECS: &[AndroidLauncherSpec] = &[
@@ -217,11 +217,11 @@ const ANDROID_LAUNCHER_SPECS: &[AndroidLauncherSpec] = &[
     },
 ];
 
-fn android_launcher_spec(id: &str) -> Option<&'static AndroidLauncherSpec> {
+pub(crate) fn android_launcher_spec(id: &str) -> Option<&'static AndroidLauncherSpec> {
     ANDROID_LAUNCHER_SPECS.iter().find(|spec| spec.id == id)
 }
 
-fn android_probe_packages(spec: &AndroidLauncherSpec) -> Vec<&'static str> {
+pub(crate) fn android_probe_packages(spec: &AndroidLauncherSpec) -> Vec<&'static str> {
     let mut packages = Vec::new();
     for package in spec
         .launch_packages

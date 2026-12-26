@@ -203,6 +203,8 @@ pub struct RuntimeComponentsUi {
     worker_rx: Receiver<WorkerMessage>,
     version_checks: HashMap<String, VersionCheck>,
     dialog: Option<(AppMaterialDialogModal, DialogKind)>,
+    all_files_access: Option<bool>,
+    all_files_error: Option<String>,
 }
 
 impl RuntimeComponentsUi {
@@ -241,11 +243,28 @@ impl RuntimeComponentsUi {
             worker_rx,
             version_checks: HashMap::new(),
             dialog: None,
+            all_files_access: None,
+            all_files_error: None,
         }
     }
 
     pub fn refresh_installs(&mut self) {
         self.installs = LocalInstallIndex::scan(self.installs.root().to_path_buf());
+        self.refresh_all_files_access();
+    }
+
+    fn refresh_all_files_access(&mut self) {
+        #[cfg(target_os = "android")]
+        match crate::android_host::has_all_files_access() {
+            Ok(granted) => {
+                self.all_files_access = Some(granted);
+                self.all_files_error = None;
+            }
+            Err(error) => {
+                self.all_files_access = None;
+                self.all_files_error = Some(error);
+            }
+        }
     }
 
     pub fn is_busy(&self) -> bool {
@@ -602,6 +621,19 @@ impl RuntimeComponentsUi {
                 self.section = RuntimeCatalogSection::Software;
                 RuntimeComponentsOutcome::Changed
             }
+            Command::Click { key } if key == "grant-all-files-access" => {
+                #[cfg(target_os = "android")]
+                match crate::android_host::open_all_files_access_settings() {
+                    Ok(granted) => {
+                        self.all_files_access = Some(granted);
+                        self.all_files_error = None;
+                    }
+                    Err(error) => {
+                        self.all_files_error = Some(format!("无法打开授权页面：{error}"));
+                    }
+                }
+                RuntimeComponentsOutcome::Changed
+            }
             Command::ChangeText { key, value } if key == "runtime-manifest-input" => {
                 self.manifest_input = value.clone();
                 self.input_error = None;
@@ -845,6 +877,11 @@ impl RuntimeComponentsUi {
             ),
             source_selector(self.source),
         ];
+        #[cfg(target_os = "android")]
+        body.insert(
+            0,
+            all_files_access_card(self.all_files_access, self.all_files_error.as_deref()),
+        );
         if self.source != RuntimeComponentSource::Project {
             let label = if self.source == RuntimeComponentSource::Official {
                 "官方 runtime-component-manifest.json"
@@ -1522,6 +1559,97 @@ fn card_icon_button(key: &str, label: &str, icon: MaterialIcon, disabled: bool) 
         },
     )
     .with_semantics_excluded()])
+}
+
+#[cfg(target_os = "android")]
+fn all_files_access_card(granted: Option<bool>, error: Option<&str>) -> View {
+    let detail = if let Some(error) = error {
+        format!("无法检查授权：{error}")
+    } else if granted == Some(true) {
+        "已授权，可直接识别和启动公共存储中的游戏。".into()
+    } else {
+        "用于识别和启动你选择的公共存储游戏目录。".into()
+    };
+    let labels = View::group(
+        "runtime-all-files.labels",
+        [
+            View::new(
+                "runtime-all-files.title",
+                Widget::Text {
+                    text: "所有文件访问".into(),
+                    size: 16.0,
+                    color: ColorRole::OnSurface,
+                    heading: false,
+                },
+            ),
+            text(
+                "runtime-all-files.detail",
+                &detail,
+                14.0,
+                ColorRole::OnSurfaceVariant,
+                false,
+            ),
+        ],
+    )
+    .with_layout(Layout {
+        grow: 1.0,
+        gap: 2.0,
+        ..Layout::default()
+    });
+    let granted_now = granted == Some(true);
+    let action = AppExpressiveButton::new(
+        if granted_now {
+            "已授权"
+        } else {
+            "去授权"
+        },
+        ButtonStyle::Filled,
+    )
+    .icon(if granted_now {
+        MaterialIcon::Check
+    } else {
+        MaterialIcon::OpenInNewOutlined
+    })
+    .disabled(granted_now)
+    .view("grant-all-files-access");
+    let row = View::group(
+        "runtime-all-files.row",
+        [
+            View::new(
+                "runtime-all-files.icon",
+                Widget::Icon {
+                    icon: MaterialIcon::FolderOpenOutlined,
+                    size: 24.0,
+                    color: ColorRole::OnSurfaceVariant,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(24.0),
+                height: Some(24.0),
+                ..Layout::default()
+            }),
+            labels,
+            action,
+        ],
+    )
+    .with_layout(Layout {
+        direction: Direction::Row,
+        gap: 12.0,
+        ..Layout::default()
+    });
+    View::new(
+        "runtime-all-files.card",
+        Widget::Surface {
+            color: ColorRole::SurfaceContainerLow,
+            radius: 16.0,
+        },
+    )
+    .with_layout(Layout {
+        padding: 16.0,
+        gap: 0.0,
+        ..Layout::default()
+    })
+    .with_children([row])
 }
 
 fn software_component_row(

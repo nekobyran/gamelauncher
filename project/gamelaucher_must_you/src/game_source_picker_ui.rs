@@ -40,6 +40,9 @@ const ENGINE_PREFIX: &str = "game-source-engine-";
 const ENTRY_PREFIX: &str = "game-source-picker-entry-";
 const ROOT_PREFIX: &str = "game-source-picker-root-";
 const CONTENT_HEIGHT: f32 = 420.0;
+#[cfg(target_os = "android")]
+const ANDROID_PERMISSION_ERROR: &str =
+    "需要授予“所有文件访问”权限；授权后返回并点按重试";
 
 const LAUNCH_EXTENSIONS: [&str; 30] = [
     "exe", "bat", "cmd", "com", "html", "htm", "xp3", "tjs", "iet", "nt2", "nt3", "nsa", "sar",
@@ -143,6 +146,12 @@ pub struct GameSourcePickerUi {
 impl GameSourcePickerUi {
     pub fn open(reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) -> Self {
         let roots = existing_roots();
+        #[cfg(target_os = "android")]
+        let current_dir = roots
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "/storage/emulated/0".into());
+        #[cfg(not(target_os = "android"))]
         let current_dir = std::env::current_dir()
             .ok()
             .map(|path| path.to_string_lossy().into_owned())
@@ -166,6 +175,12 @@ impl GameSourcePickerUi {
             error: None,
         };
         ui.reload();
+        #[cfg(target_os = "android")]
+        if !crate::android_host::has_all_files_access().unwrap_or(false) {
+            let _ = crate::android_host::open_all_files_access_settings();
+            ui.entries.clear();
+            ui.error = Some(ANDROID_PERMISSION_ERROR.into());
+        }
         ui
     }
 
@@ -173,6 +188,10 @@ impl GameSourcePickerUi {
         self.modal
             .as_ref()
             .is_some_and(AppMaterialDialogModal::is_animating)
+    }
+
+    pub fn refresh(&mut self) {
+        self.reload();
     }
 
     pub fn advance(&mut self, elapsed: Duration, reduce_motion: bool) -> bool {
@@ -278,6 +297,12 @@ impl GameSourcePickerUi {
     }
 
     fn reload(&mut self) {
+        #[cfg(target_os = "android")]
+        if !crate::android_host::has_all_files_access().unwrap_or(false) {
+            self.entries.clear();
+            self.error = Some(ANDROID_PERMISSION_ERROR.into());
+            return;
+        }
         match list_directory(&self.current_dir) {
             Ok(entries) => {
                 self.entries = entries;
@@ -740,6 +765,14 @@ fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> V
 
 fn existing_roots() -> Vec<String> {
     let mut roots = Vec::new();
+    #[cfg(target_os = "android")]
+    {
+        for candidate in ["/storage/emulated/0", "/sdcard", "/storage"] {
+            if Path::new(candidate).is_dir() {
+                roots.push(candidate.to_owned());
+            }
+        }
+    }
     #[cfg(windows)]
     {
         for letter in b'A'..=b'Z' {
@@ -749,6 +782,7 @@ fn existing_roots() -> Vec<String> {
             }
         }
     }
+    #[cfg(not(target_os = "android"))]
     if roots.is_empty() {
         if let Some(home) = std::env::var_os("HOME")
             .or_else(|| std::env::var_os("USERPROFILE"))

@@ -1,0 +1,8 @@
+--------- beginning of system
+12-26 19:53:14.893   549  3484 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW cat=[android.intent.category.DEFAULT] dat=content://org.gamelauncher.mustyou.fileProvider/storage/emulated/0/Download/mustyou-test.iso typ=application/octet-stream flg=0x10000001 pkg=org.ppsspp.ppsspp cmp=org.ppsspp.ppsspp/.ReceiverActivity clip={text/uri-list hasLabel(16) {U(content)}}} from uid 10109
+12-26 19:53:14.894   549  3484 W ActivityTaskManager: Can't find TaskDisplayArea to determine support for multi window. Task id=132 attached=false
+12-26 19:53:14.966   549   821 W ActivityTaskManager: Tried to set launchTime (0) < mLastActivityLaunchTime (68603293)
+--------- beginning of main
+12-26 19:53:15.041 11163 11163 I PPSSPP_TEST_RECEIVER: uri=content://org.gamelauncher.mustyou.fileProvider/storage/emulated/0/Download/mustyou-test.iso|clip=content://org.gamelauncher.mustyou.fileProvider/storage/emulated/0/Download/mustyou-test.iso|type=application/octet-stream|content=MUSTYOU-PPSSPP-ROM-TEST-20261226|bytes=32
+12-26 19:53:15.667   549   572 W ActivityTaskManager: Can't find TaskDisplayArea to determine support for multi window. Task id=132 attached=false
+12-26 19:53:15.667   549   572 W ActivityTaskManager: Can't find TaskDisplayArea to determine support for multi window. Task id=132 attached=false

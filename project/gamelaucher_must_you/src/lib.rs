@@ -30,6 +30,7 @@ mod package_editor;
 mod package_editor_ui;
 mod package_executor;
 mod package_history_ui;
+mod platform_launcher;
 mod pc_engine_asset_catalog;
 mod pc_engine_file_manager_ui;
 mod pc_engine_file_service;

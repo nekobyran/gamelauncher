@@ -1,0 +1,14 @@
+{
+  "version": "1.3.6",
+  "executable": "D:\\vibecoding\\release\\gamelaucher_must_you\\windows\\release\\v1.3.6\\gamelaucher_must_you.exe",
+  "pid": 29328,
+  "window_title": "Game Launcher",
+  "main_window_handle": {
+    "value": 852200
+  },
+  "responding": true,
+  "close_requested": true,
+  "exited": true,
+  "exit_code": 0,
+  "checked_at": "2026-12-26T19:59:28.9560452+08:00"
+}

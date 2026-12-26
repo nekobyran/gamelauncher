@@ -2225,6 +2225,7 @@ mod tests {
             },
             resource_settings: ResourceSettingsController::new(root.clone()),
             status: String::new(),
+            launch_notice: None,
             library_path: root.join("library.json"),
         }
     }

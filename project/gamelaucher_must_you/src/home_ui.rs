@@ -12,13 +12,13 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use rustui::{
     core::{
         AbsolutePosition, ButtonStyle, ColorRole, Command, CornerRadii, Direction, KeyInput,
-        Layout, MaterialIcon, Size, TextFormat, View, Widget,
+        Layout, MaterialIcon, Size, Snapshot, TextFormat, View, Widget,
         model::{HitTargetStyle, TextOverflow},
     },
     flutterdesign::{
@@ -27,11 +27,12 @@ use rustui::{
             AppMenuPlatform, AppMenuTrigger,
         },
         controls::{
-            AppDialogAction, AppDialogViewport, AppFileFilter, AppFilePickerButton,
-            AppFilePickerMotion, AppMaterialDialog, AppMaterialDialogModal,
-            AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
-            FilePickerEvent, FilePickerReply, FilePickerWork, IoAppFileBrowserPlatform,
-            show_app_material_dialog_with_motion,
+            AppAnchoredDropdown, AppDialogAction, AppDialogViewport, AppDropdownItem,
+            AppFileFilter, AppFilePickerButton, AppFilePickerMotion, AppMaterialDialog,
+            AppMaterialDialogModal, AppMaterialDialogMotion, AppMaterialModalEvent,
+            DialogChildMetrics, DialogPresentation, DropdownOutput, DropdownUiContent,
+            DropdownUiOptions, FilePickerEvent, FilePickerReply, FilePickerWork,
+            IoAppFileBrowserPlatform, show_app_material_dialog_with_motion,
         },
         layouts::{
             AppPageIconSlots, AppPagedProjectList, AppPagedProjectListViewOptions, GridPadding,
@@ -41,8 +42,8 @@ use rustui::{
         theme::AppDesktopDensity,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
-    platform::{AppEvent, ButtonState, Key, Modifiers, MouseButton},
-    render::{CpuRenderer, Rect, Size as DrawSize},
+    platform::{AppEvent, ButtonState, Key, Modifiers, MouseButton, TouchPhase},
+    render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
 };
 
 use crate::{
@@ -53,17 +54,24 @@ use crate::{
     },
     game_scanner::ScannedGame,
     local_cover::{covers_directory_for_app_data, import_local_cover},
-    state::{AppState, GameEntry, app_data_dir},
+    package_editor::GameEngineType,
+    state::{AppState, GameEntry, PlatformLaunchTarget, app_data_dir},
 };
 
-const ADD_DIALOG: &str = "home-add-dialog";
-const ADD_CANCEL: &str = "home-add-cancel";
-const ADD_CONFIRM: &str = "home-add-confirm";
-const ADD_INPUT: &str = "home.path";
 const RENAME_DIALOG: &str = "home-rename-dialog";
 const RENAME_INPUT: &str = "rename-game-title";
 const RENAME_CANCEL: &str = "home-rename-cancel";
 const RENAME_CONFIRM: &str = "home-rename-confirm";
+const EDIT_DIALOG: &str = "game-entry-dialog";
+const EDIT_TITLE_INPUT: &str = "game-entry-title";
+const EDIT_PACKAGE_INPUT: &str = "game-entry-package";
+const EDIT_EXECUTABLE_INPUT: &str = "game-entry-executable";
+const EDIT_CANCEL: &str = "game-entry-cancel";
+const EDIT_CONFIRM: &str = "game-entry-confirm";
+const EDIT_PICK_COVER: &str = "game-entry-pick-cover";
+const ENTRY_LAUNCHER: &str = "game-entry-launcher";
+const ENTRY_LAUNCHER_NOTE: &str =
+    "启动器未声明公开文件接收契约时，只会打开应用，并明确提示在应用内选择游戏。";
 const DELETE_DIALOG: &str = "home-delete-dialog";
 const DELETE_CANCEL: &str = "home-delete-cancel";
 const DELETE_CONFIRM: &str = "home-delete-confirm";
@@ -74,6 +82,7 @@ const SCAN_SELECT_ALL: &str = "select-all-scanned-games";
 const SCAN_CLEAR: &str = "clear-scanned-games";
 const SCAN_CANCEL: &str = "cancel-scanned-games";
 const SCAN_CONFIRM: &str = "confirm-scanned-games";
+const LONG_PRESS: Duration = Duration::from_millis(500);
 
 pub enum HomeOutcome {
     Unchanged,
@@ -101,13 +110,47 @@ struct CoverImportDone {
     result: Result<String, String>,
 }
 
+#[derive(Clone, Debug)]
+enum PickerTarget {
+    GameCover(String),
+    EntryCover,
+}
+
+struct PressTracker {
+    id: Option<u64>,
+    path: String,
+    start_x: f64,
+    start_y: f64,
+    last_x: f64,
+    last_y: f64,
+    started: Instant,
+}
+
+impl PressTracker {
+    fn moved_too_far(&self) -> bool {
+        (self.last_x - self.start_x).abs() > 12.0 || (self.last_y - self.start_y).abs() > 12.0
+    }
+}
+
 pub struct HomeUi {
     pager: AppPagedProjectList,
     dialog: Option<AppMaterialDialogModal>,
     dialog_kind: DialogKind,
-    add_error: Option<String>,
     rename_value: String,
+    entry_path: String,
+    entry_engine: GameEngineType,
+    entry_cover_source: Option<String>,
+    edit_title: String,
+    edit_package: String,
+    edit_executable: String,
+    edit_launcher: Option<String>,
+    edit_error: Option<String>,
+    launcher_menu: AppAnchoredDropdown<String>,
+    launcher_item_ids: Vec<String>,
+    launcher_trigger: Rect,
+    viewport: Rect,
     menu: AppAdaptiveActionMenu,
+    menu_platform: AppMenuPlatform,
     menu_target: Option<String>,
     menu_trigger: Rect,
     covers: crate::cover_loader::CoverLoader,
@@ -115,7 +158,7 @@ pub struct HomeUi {
     content_origin: (f32, f32),
     scale_factor: f64,
     picker: Option<AppFilePickerButton>,
-    picker_target: Option<String>,
+    picker_target: Option<PickerTarget>,
     picker_motion: AppFilePickerMotion,
     picker_sender: Sender<FilePickerReply>,
     picker_receiver: Receiver<FilePickerReply>,
@@ -124,6 +167,9 @@ pub struct HomeUi {
     pending_picker_requests: usize,
     pending_cover_imports: usize,
     last_cursor: Option<(f64, f64)>,
+    touch_press: Option<PressTracker>,
+    mouse_press: Option<PressTracker>,
+    added_game_path: Option<String>,
     packaging: bool,
 }
 
@@ -138,13 +184,30 @@ impl HomeUi {
         pager.padding = GridPadding::new(16.0, 8.0, 16.0, 24.0);
         let (picker_sender, picker_receiver) = mpsc::channel();
         let (cover_sender, cover_receiver) = mpsc::channel();
+        let (launcher_items, launcher_item_ids) = entry_launcher_items(cfg!(target_os = "android"));
+        let mut launcher_menu = AppAnchoredDropdown::new(launcher_items);
+        launcher_menu.value = Some("builtin".into());
+        launcher_menu.label = Some("启动方式".into());
+        launcher_menu.placeholder = "启动方式".into();
         Self {
             pager,
             dialog: None,
             dialog_kind: DialogKind::Add,
-            add_error: None,
             rename_value: String::new(),
-            menu: AppAdaptiveActionMenu::new(Vec::new(), AppMenuPlatform::Windows),
+            entry_path: String::new(),
+            entry_engine: GameEngineType::Windows,
+            entry_cover_source: None,
+            edit_title: String::new(),
+            edit_package: String::new(),
+            edit_executable: String::new(),
+            edit_launcher: None,
+            edit_error: None,
+            launcher_menu,
+            launcher_item_ids,
+            launcher_trigger: Rect::default(),
+            viewport: Rect::new(0.0, 0.0, 1280.0, 820.0),
+            menu: AppAdaptiveActionMenu::new(Vec::new(), platform_menu_platform()),
+            menu_platform: platform_menu_platform(),
             menu_target: None,
             menu_trigger: Rect::default(),
             covers: crate::cover_loader::CoverLoader::new(),
@@ -161,13 +224,60 @@ impl HomeUi {
             pending_picker_requests: 0,
             pending_cover_imports: 0,
             last_cursor: None,
+            touch_press: None,
+            mouse_press: None,
+            added_game_path: None,
             packaging: false,
         }
     }
 
-    pub fn open_add_dialog(&mut self, reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) {
+    pub fn open_entry_editor(
+        &mut self,
+        path: &str,
+        engine: GameEngineType,
+        state: &AppState,
+        reduce_motion: bool,
+        dialog_motion: AppMaterialDialogMotion,
+    ) {
         self.close_menu_now(reduce_motion);
+        self.entry_path = path.to_owned();
+        self.entry_engine = engine;
+        self.entry_cover_source = None;
+        self.edit_package.clear();
+        self.edit_executable.clear();
+        self.edit_launcher = None;
+        let existing = state.games.iter().find(|game| {
+            game.path.replace('\\', "/").trim_end_matches('/')
+                == path.replace('\\', "/").trim_end_matches('/')
+        });
+        self.edit_title = existing
+            .map(|game| game.display_title())
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| default_entry_title(path));
+        if let Some(target) = existing.and_then(|game| game.external_launch_target()) {
+            self.edit_launcher = target.normalized_launcher_id().map(str::to_owned);
+            if let Some(package_id) = &target.package_id {
+                self.edit_package = package_id.trim().to_owned();
+            }
+            if let Some(executable) = &target.executable_path {
+                self.edit_executable = executable.trim().to_owned();
+            }
+        }
+        if self.edit_executable.is_empty() && is_executable_path(path) {
+            self.edit_executable = path.to_owned();
+        }
+        self.edit_error = None;
+        let _ = self.launcher_menu.close(true);
+        self.launcher_menu.value = Some(
+            self.edit_launcher
+                .clone()
+                .unwrap_or_else(|| "builtin".into()),
+        );
         self.open_material_dialog(DialogKind::Add, reduce_motion, dialog_motion);
+    }
+
+    pub fn take_added_game_path(&mut self) -> Option<String> {
+        self.added_game_path.take()
     }
 
     pub fn open_scan_dialog(
@@ -230,6 +340,7 @@ impl HomeUi {
             .as_ref()
             .is_some_and(AppMaterialDialogModal::is_animating)
             || self.menu.needs_animation()
+            || self.launcher_menu.is_animating()
             || self
                 .picker
                 .as_ref()
@@ -260,6 +371,8 @@ impl HomeUi {
             self.dialog = None;
         }
         self.menu.advance(elapsed, reduce_motion);
+        self.launcher_menu
+            .advance(elapsed.as_secs_f64(), reduce_motion);
         if self.picker.is_some() {
             self.picker_motion.advance(elapsed);
         }
@@ -307,11 +420,70 @@ impl HomeUi {
         match event {
             AppEvent::CursorMoved { x, y } => {
                 self.last_cursor = Some((*x, *y));
+                if let Some(press) = self.mouse_press.as_mut() {
+                    press.last_x = *x;
+                    press.last_y = *y;
+                    if press.moved_too_far() {
+                        self.mouse_press = None;
+                    }
+                }
                 false
             }
             AppEvent::CursorLeft => {
                 self.last_cursor = None;
+                self.mouse_press = None;
                 false
+            }
+            AppEvent::MouseInput {
+                button: MouseButton::Left,
+                state: ButtonState::Pressed,
+            } if self.dialog.is_none() && self.picker.is_none() && !self.menu.is_visible() => {
+                let Some((x, y)) = self.last_cursor else {
+                    return false;
+                };
+                let Some((path, _)) = self.tile_hit(x, y) else {
+                    return false;
+                };
+                self.mouse_press = Some(PressTracker {
+                    id: None,
+                    path,
+                    start_x: x,
+                    start_y: y,
+                    last_x: x,
+                    last_y: y,
+                    started: Instant::now(),
+                });
+                false
+            }
+            AppEvent::MouseInput {
+                button: MouseButton::Left,
+                state: ButtonState::Released,
+            } => {
+                let Some(press) = self.mouse_press.take() else {
+                    return false;
+                };
+                if press.moved_too_far() || press.started.elapsed() < LONG_PRESS {
+                    return false;
+                }
+                if self.dialog.is_some() || self.picker.is_some() || self.menu.is_visible() {
+                    return false;
+                }
+                let Some((x, y)) = self.last_cursor else {
+                    return false;
+                };
+                let Some((path, rect)) = self.tile_hit(x, y) else {
+                    return false;
+                };
+                if path != press.path {
+                    return false;
+                }
+                self.activate_tile_menu(
+                    &path,
+                    rect,
+                    rustui::render::Point::new(x, y),
+                    state,
+                    reduce_motion,
+                )
             }
             AppEvent::MouseInput {
                 button: MouseButton::Right,
@@ -320,24 +492,12 @@ impl HomeUi {
                 let Some((x, y)) = self.last_cursor else {
                     return false;
                 };
-                let hit = self
-                    .tile_rects
-                    .iter()
-                    .find(|(_, rect)| rect.contains(rustui::render::Point::new(x, y)))
-                    .map(|(path, rect)| (path.clone(), *rect));
-                if let Some((path, rect)) = hit {
-                    state.selected_game_path = Some(path.clone());
-                    let title = state
-                        .games
-                        .iter()
-                        .find(|game| game.path == path)
-                        .map(|game| game.display_title())
-                        .unwrap_or_else(|| path.clone());
-                    self.open_game_menu(
+                if let Some((path, rect)) = self.tile_hit(x, y) {
+                    self.activate_tile_menu(
                         &path,
-                        &title,
                         rect,
-                        AppMenuTrigger::Secondary(rustui::render::Point::new(x, y)),
+                        rustui::render::Point::new(x, y),
+                        state,
                         reduce_motion,
                     )
                 } else if self.menu.is_open() {
@@ -347,8 +507,111 @@ impl HomeUi {
                     false
                 }
             }
+            AppEvent::Touch {
+                id, phase, x, y, ..
+            } => {
+                if self.dialog.is_some()
+                    || self.picker.is_some()
+                    || self.menu.is_visible()
+                {
+                    return false;
+                }
+                match phase {
+                    TouchPhase::Started => {
+                        if let Some((path, _)) = self.tile_hit(*x, *y) {
+                            self.touch_press = Some(PressTracker {
+                                id: Some(*id),
+                                path,
+                                start_x: *x,
+                                start_y: *y,
+                                last_x: *x,
+                                last_y: *y,
+                                started: Instant::now(),
+                            });
+                        }
+                        false
+                    }
+                    TouchPhase::Moved => {
+                        if let Some(press) =
+                            self.touch_press.as_mut().filter(|press| press.id == Some(*id))
+                        {
+                            press.last_x = *x;
+                            press.last_y = *y;
+                            if press.moved_too_far() {
+                                self.touch_press = None;
+                            }
+                        }
+                        false
+                    }
+                    TouchPhase::Ended => {
+                        let Some(press) = self
+                            .touch_press
+                            .take()
+                            .filter(|press| press.id == Some(*id))
+                        else {
+                            return false;
+                        };
+                        if press.moved_too_far() || press.started.elapsed() < LONG_PRESS {
+                            return false;
+                        }
+                        let Some((path, rect)) = self.tile_hit(*x, *y) else {
+                            return false;
+                        };
+                        if path != press.path {
+                            return false;
+                        }
+                        self.activate_tile_menu(
+                            &path,
+                            rect,
+                            rustui::render::Point::new(*x, *y),
+                            state,
+                            reduce_motion,
+                        )
+                    }
+                    TouchPhase::Cancelled => {
+                        if self
+                            .touch_press
+                            .as_ref()
+                            .is_some_and(|press| press.id == Some(*id))
+                        {
+                            self.touch_press = None;
+                        }
+                        false
+                    }
+                }
+            }
             _ => false,
         }
+    }
+
+    fn tile_hit(&self, x: f64, y: f64) -> Option<(String, Rect)> {
+        self.tile_rects
+            .iter()
+            .find(|(_, rect)| rect.contains(rustui::render::Point::new(x, y)))
+            .map(|(path, rect)| (path.clone(), *rect))
+    }
+
+    fn activate_tile_menu(
+        &mut self,
+        path: &str,
+        rect: Rect,
+        point: rustui::render::Point,
+        state: &mut AppState,
+        reduce_motion: bool,
+    ) -> bool {
+        state.selected_game_path = Some(path.to_owned());
+        let title = state
+            .games
+            .iter()
+            .find(|game| game.path == path)
+            .map(|game| game.display_title())
+            .unwrap_or_else(|| path.to_owned());
+        let trigger = if self.menu_platform.is_desktop() {
+            AppMenuTrigger::Secondary(point)
+        } else {
+            AppMenuTrigger::LongPress(point)
+        };
+        self.open_game_menu(path, &title, rect, trigger, reduce_motion)
     }
 
     pub fn handle_key_event(
@@ -358,9 +621,6 @@ impl HomeUi {
         state: &mut AppState,
         reduce_motion: bool,
     ) -> bool {
-        if self.dialog.is_some() {
-            return false;
-        }
         if self.picker.is_some() {
             let Some(input) = platform_key_input(key) else {
                 return false;
@@ -371,6 +631,9 @@ impl HomeUi {
                 .and_then(|picker| picker.handle_key(COVER_PICKER_BASE, input))
                 .unwrap_or_default();
             return self.process_picker_events(events, state);
+        }
+        if self.dialog.is_some() {
+            return false;
         }
         if self.menu.is_open() {
             let Some(input) = platform_key_input(key) else {
@@ -436,7 +699,12 @@ impl HomeUi {
             };
         }
         if self.dialog.is_some() {
-            return self.handle_dialog_command(command, state);
+            if matches!(self.dialog_kind, DialogKind::Add)
+                && self.dispatch_launcher_dropdown_command(command, reduce_motion)
+            {
+                return HomeOutcome::Changed;
+            }
+            return self.handle_dialog_command(command, state, reduce_motion);
         }
         if self.menu.is_visible() {
             let event = self
@@ -457,17 +725,7 @@ impl HomeUi {
             state.selected_game_path = Some(path.to_owned());
             return HomeOutcome::Changed;
         }
-        if matches!(
-            command,
-            Command::Click { key } if key == "top-add-game" || key == "nav.quick.add-game"
-        ) {
-            self.open_add_dialog(reduce_motion, dialog_motion);
-            return HomeOutcome::Changed;
-        }
-        if matches!(command, Command::Click { key } if key == "home-empty-add") {
-            self.open_add_dialog(reduce_motion, dialog_motion);
-            return HomeOutcome::Changed;
-        }
+        let _ = dialog_motion;
         if self
             .pager
             .handle_command(command, state.games.len())
@@ -478,10 +736,37 @@ impl HomeUi {
         HomeOutcome::Unchanged
     }
 
-    fn handle_dialog_command(&mut self, command: &Command, state: &mut AppState) -> HomeOutcome {
+    fn dispatch_launcher_dropdown_command(
+        &mut self,
+        command: &Command,
+        reduce_motion: bool,
+    ) -> bool {
+        let options = {
+            let mut options =
+                DropdownUiOptions::new(ENTRY_LAUNCHER, self.launcher_trigger, self.viewport);
+            options.reduced_motion = reduce_motion;
+            options.item_ids = &self.launcher_item_ids;
+            options.text_format = Some(entry_dropdown_text_format());
+            options
+        };
+        let dispatch = self.launcher_menu.handle_command(options, command);
+        if let Some(DropdownOutput::Selected(value)) = dispatch.output {
+            self.edit_launcher = (value != "builtin").then(|| value.clone());
+            self.launcher_menu.value = Some(value);
+            self.edit_error = None;
+        }
+        dispatch.handled
+    }
+
+    fn handle_dialog_command(
+        &mut self,
+        command: &Command,
+        state: &mut AppState,
+        reduce_motion: bool,
+    ) -> HomeOutcome {
         let background = matches!(command, Command::Back);
         let cancel_key = match self.dialog_kind {
-            DialogKind::Add => ADD_CANCEL,
+            DialogKind::Add => EDIT_CANCEL,
             DialogKind::Rename { .. } => RENAME_CANCEL,
             DialogKind::Delete { .. } => DELETE_CANCEL,
             DialogKind::Scan { .. } => SCAN_CANCEL,
@@ -519,8 +804,31 @@ impl HomeUi {
                 _ => {}
             }
         }
+        if matches!(self.dialog_kind, DialogKind::Add) {
+            match command {
+                Command::Click { key } if key == EDIT_PICK_COVER => {
+                    self.open_entry_cover_picker(reduce_motion);
+                    return HomeOutcome::Changed;
+                }
+                Command::ChangeText { key, value } if key == EDIT_TITLE_INPUT => {
+                    self.edit_title.clone_from(value);
+                    self.edit_error = None;
+                    return HomeOutcome::Changed;
+                }
+                Command::ChangeText { key, value } if key == EDIT_PACKAGE_INPUT => {
+                    self.edit_package.clone_from(value);
+                    return HomeOutcome::Changed;
+                }
+                Command::ChangeText { key, value } if key == EDIT_EXECUTABLE_INPUT => {
+                    self.edit_executable.clone_from(value);
+                    self.edit_error = None;
+                    return HomeOutcome::Changed;
+                }
+                _ => {}
+            }
+        }
         let confirm_key = match self.dialog_kind {
-            DialogKind::Add => ADD_CONFIRM,
+            DialogKind::Add => EDIT_CONFIRM,
             DialogKind::Rename { .. } => RENAME_CONFIRM,
             DialogKind::Delete { .. } => DELETE_CONFIRM,
             DialogKind::Scan { .. } => SCAN_CONFIRM,
@@ -528,15 +836,65 @@ impl HomeUi {
         if matches!(command, Command::Click { key } if key == confirm_key) {
             match self.dialog_kind.clone() {
                 DialogKind::Add => {
-                    let before = state.games.len();
-                    let _ = state.apply(Command::Click {
-                        key: "home.add".into(),
-                    });
-                    if state.games.len() > before {
-                        self.add_error = None;
-                        self.dismiss_dialog(false);
-                    } else {
-                        self.add_error = Some(state.status.clone());
+                    let title = self.edit_title.trim();
+                    if title.is_empty() {
+                        self.edit_error = Some("请输入游戏名称".into());
+                        return HomeOutcome::Changed;
+                    }
+                    let target = match self.edit_launcher.as_deref() {
+                        None => None,
+                        Some("customExecutable") => {
+                            let executable = self.edit_executable.trim();
+                            if executable.is_empty() {
+                                self.edit_error = Some("请选择外置可执行文件".into());
+                                return HomeOutcome::Changed;
+                            }
+                            Some(PlatformLaunchTarget {
+                                kind: "windowsExecutable".into(),
+                                launcher_id: Some("customExecutable".into()),
+                                executable_path: Some(executable.to_owned()),
+                                ..PlatformLaunchTarget::default()
+                            })
+                        }
+                        Some(launcher_id) => {
+                            let package = self.edit_package.trim();
+                            Some(PlatformLaunchTarget {
+                                kind: "platformApplication".into(),
+                                launcher_id: Some(launcher_id.to_owned()),
+                                package_id: (!package.is_empty())
+                                    .then(|| package.to_owned()),
+                                ..PlatformLaunchTarget::default()
+                            })
+                        }
+                    };
+                    let cover_path = match self.entry_cover_source.as_deref() {
+                        Some(source) => match import_local_cover(
+                            Path::new(source),
+                            &covers_directory_for_app_data(&app_data_dir()),
+                        ) {
+                            Ok(path) => Some(path),
+                            Err(_) => {
+                                self.edit_error = Some("所选封面无法读取".into());
+                                return HomeOutcome::Changed;
+                            }
+                        },
+                        None => None,
+                    };
+                    match state.add_game_from_source(
+                        &self.entry_path,
+                        self.entry_engine,
+                        Some(title),
+                        target,
+                        cover_path.as_deref(),
+                    ) {
+                        Ok(added) => {
+                            if added {
+                                self.added_game_path = state.selected_game_path.clone();
+                            }
+                            self.edit_error = None;
+                            self.dismiss_dialog(false);
+                        }
+                        Err(error) => self.edit_error = Some(error),
                     }
                     return HomeOutcome::Changed;
                 }
@@ -569,11 +927,6 @@ impl HomeUi {
                     return HomeOutcome::Changed;
                 }
             }
-        }
-        if matches!(command, Command::ChangeText { key, .. } if key == ADD_INPUT) {
-            let _ = state.apply(command.clone());
-            self.add_error = None;
-            return HomeOutcome::Changed;
         }
         if matches!(command, Command::ChangeText { key, .. } if key == RENAME_INPUT) {
             if let Command::ChangeText { value, .. } = command {
@@ -621,7 +974,7 @@ impl HomeUi {
                 destructive: true,
             }),
         ];
-        self.menu = AppAdaptiveActionMenu::new(entries, AppMenuPlatform::Windows);
+        self.menu = AppAdaptiveActionMenu::new(entries, self.menu_platform);
         self.menu.semantic_label = Some(format!("{title} 操作菜单"));
         self.menu
             .set_view_icon(rename_id, MaterialIcon::EditOutlined);
@@ -727,7 +1080,6 @@ impl HomeUi {
         modal.apply_app_barrier(false);
         self.dialog = Some(modal);
         self.dialog_kind = kind;
-        self.add_error = None;
     }
 
     fn open_cover_picker(&mut self, path: &str, reduce_motion: bool) {
@@ -750,7 +1102,42 @@ impl HomeUi {
             .parent()
             .filter(|directory| directory.is_dir())
             .map(|directory| directory.to_string_lossy().into_owned());
-        self.picker_target = Some(path.to_owned());
+        self.picker_target = Some(PickerTarget::GameCover(path.to_owned()));
+        let events = picker.handle_command(
+            COVER_PICKER_BASE,
+            &Command::Click {
+                key: format!("{COVER_PICKER_BASE}/trigger"),
+            },
+        );
+        self.picker_motion = AppFilePickerMotion::new_for_presentation(true, reduce_motion);
+        self.picker_motion.sync_picker(&picker, reduce_motion);
+        self.picker = Some(picker);
+        self.dispatch_picker_requests(events);
+    }
+
+    fn open_entry_cover_picker(&mut self, reduce_motion: bool) {
+        if self.picker.is_some() {
+            return;
+        }
+        let mut picker = AppFilePickerButton::default();
+        picker.filters = vec![AppFileFilter {
+            label: "图片".into(),
+            extensions: vec![
+                "png".into(),
+                "jpg".into(),
+                "jpeg".into(),
+                "webp".into(),
+                "bmp".into(),
+                "gif".into(),
+            ],
+        }];
+        picker.browse_label = "选择封面图片".into();
+        picker.empty_label = "未选择封面".into();
+        picker.initial_directory = Path::new(&self.entry_path)
+            .parent()
+            .filter(|directory| directory.is_dir())
+            .map(|directory| directory.to_string_lossy().into_owned());
+        self.picker_target = Some(PickerTarget::EntryCover);
         let events = picker.handle_command(
             COVER_PICKER_BASE,
             &Command::Click {
@@ -792,25 +1179,32 @@ impl HomeUi {
                 FilePickerEvent::Selected(entry) => {
                     changed = true;
                     self.picker = None;
-                    if let Some(path) = self.picker_target.take() {
-                        self.pending_cover_imports += 1;
-                        state.status = "正在导入游戏封面".into();
-                        let sender = self.cover_sender.clone();
-                        let source = entry.path;
-                        let spawned = thread::Builder::new()
-                            .name("must-you-cover-import".into())
-                            .spawn(move || {
-                                let result = import_local_cover(
-                                    Path::new(&source),
-                                    &covers_directory_for_app_data(&app_data_dir()),
-                                );
-                                let _ = sender.send(CoverImportDone { path, result });
-                            });
-                        if spawned.is_err() {
-                            self.pending_cover_imports =
-                                self.pending_cover_imports.saturating_sub(1);
-                            state.status = "封面导入线程启动失败".into();
+                    match self.picker_target.take() {
+                        Some(PickerTarget::GameCover(path)) => {
+                            self.pending_cover_imports += 1;
+                            state.status = "正在导入游戏封面".into();
+                            let sender = self.cover_sender.clone();
+                            let source = entry.path;
+                            let spawned = thread::Builder::new()
+                                .name("must-you-cover-import".into())
+                                .spawn(move || {
+                                    let result = import_local_cover(
+                                        Path::new(&source),
+                                        &covers_directory_for_app_data(&app_data_dir()),
+                                    );
+                                    let _ = sender.send(CoverImportDone { path, result });
+                                });
+                            if spawned.is_err() {
+                                self.pending_cover_imports =
+                                    self.pending_cover_imports.saturating_sub(1);
+                                state.status = "封面导入线程启动失败".into();
+                            }
                         }
+                        Some(PickerTarget::EntryCover) => {
+                            self.entry_cover_source = Some(entry.path);
+                            self.edit_error = None;
+                        }
+                        None => {}
                     }
                 }
                 FilePickerEvent::Cancelled => {
@@ -981,25 +1375,10 @@ impl HomeUi {
         font: &mut CpuRenderer,
         state: &AppState,
     ) -> View {
-        if self.dialog.is_some() {
-            return self.mount_material_dialog(host, width, height, theme, font, state);
-        }
-        if self.picker.is_some() {
-            let reduce_motion = state.settings.reduce_motion;
-            if let Some(picker) = self.picker.as_ref() {
-                self.picker_motion.sync_picker(picker, reduce_motion);
-            }
-            if let Some(picker) = self.picker.as_ref() {
-                return picker.mount_with_motion(
-                    COVER_PICKER_BASE,
-                    host,
-                    Size::new(width, height),
-                    true,
-                    Some(&self.picker_motion),
-                );
-            }
-        }
-        if self.menu.is_visible() {
+        self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        let mut base = if self.dialog.is_some() {
+            self.mount_material_dialog(host, width, height, theme, font, state)
+        } else if self.menu.is_visible() {
             let viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
             let text_scale = f64::from(theme.config.text_scale);
             let geometry = {
@@ -1025,14 +1404,102 @@ impl HomeUi {
                     .overlay_view(GAME_MENU_BASE, viewport, &geometry, &mut measure)
             };
             if let Some(overlay) = overlay {
-                return View::group("home.menu-root", [host, overlay]).with_layout(Layout {
+                View::group("home.menu-root", [host, overlay]).with_layout(Layout {
                     width: Some(width),
                     height: Some(height),
                     ..Layout::default()
-                });
+                })
+            } else {
+                host
+            }
+        } else {
+            host
+        };
+        if self.picker.is_some() {
+            let reduce_motion = state.settings.reduce_motion;
+            if let Some(picker) = self.picker.as_ref() {
+                self.picker_motion.sync_picker(picker, reduce_motion);
+            }
+            if let Some(picker) = self.picker.as_ref() {
+                base = picker.mount_with_motion(
+                    COVER_PICKER_BASE,
+                    base,
+                    Size::new(width, height),
+                    true,
+                    Some(&self.picker_motion),
+                );
             }
         }
-        host
+        if self.dialog.is_some()
+            && matches!(self.dialog_kind, DialogKind::Add)
+            && self.launcher_menu.overlay_visible()
+            && let Some(overlay) =
+                self.launcher_overlay(width, height, theme, font, state.settings.reduce_motion)
+        {
+            return View::group("home.entry-overlay-root", [base, overlay]).with_layout(Layout {
+                width: Some(width),
+                height: Some(height),
+                ..Layout::default()
+            });
+        }
+        base
+    }
+
+    pub fn sync_overlay_snapshot(&mut self, snapshot: &Snapshot) -> bool {
+        if !matches!(self.dialog_kind, DialogKind::Add) || !self.launcher_menu.overlay_visible() {
+            return false;
+        }
+        let trigger_key = format!("{ENTRY_LAUNCHER}/trigger");
+        let Some(node) = snapshot.nodes.iter().find(|node| node.key == trigger_key) else {
+            return false;
+        };
+        let bounds = node.bounds;
+        if bounds.width <= 0.0 || bounds.height <= 0.0 {
+            return false;
+        }
+        let next = Rect::new(
+            f64::from(bounds.x),
+            f64::from(bounds.y),
+            f64::from(bounds.x + bounds.width),
+            f64::from(bounds.y + bounds.height),
+        );
+        let changed = (self.launcher_trigger.x0 - next.x0).abs() > 0.25
+            || (self.launcher_trigger.y0 - next.y0).abs() > 0.25
+            || (self.launcher_trigger.width() - next.width()).abs() > 0.25
+            || (self.launcher_trigger.height() - next.height()).abs() > 0.25;
+        if changed {
+            self.launcher_trigger = next;
+        }
+        changed
+    }
+
+    fn launcher_overlay(
+        &mut self,
+        width: f32,
+        height: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+        reduce_motion: bool,
+    ) -> Option<View> {
+        let viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        let options = {
+            let mut options =
+                DropdownUiOptions::new(ENTRY_LAUNCHER, self.launcher_trigger, viewport);
+            options.reduced_motion = reduce_motion;
+            options.item_ids = &self.launcher_item_ids;
+            options.text_format = Some(entry_dropdown_text_format());
+            options
+        };
+        let mut measure = |label: &str, mut style: TextStyle| {
+            style.size = theme.text_dp(style.size);
+            let metrics = font.measure_styled_text(label, style);
+            DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
+        };
+        self.launcher_menu.overlay_view_styled(
+            options,
+            &DropdownUiContent::default(),
+            &mut measure,
+        )
     }
 
     fn mount_material_dialog(
@@ -1050,6 +1517,8 @@ impl HomeUi {
         let viewport = AppDialogViewport::new(rustui::core::Size::new(width, height));
         let desired_width = if matches!(self.dialog_kind, DialogKind::Scan { .. }) {
             560.0
+        } else if matches!(self.dialog_kind, DialogKind::Add) {
+            520.0
         } else {
             420.0
         };
@@ -1082,10 +1551,10 @@ impl HomeUi {
         let (title_text, dialog_key, cancel_key, confirm_key, confirm_label, confirm_color) =
             match &self.dialog_kind {
                 DialogKind::Add => (
-                    "添加本机游戏",
-                    ADD_DIALOG,
-                    ADD_CANCEL,
-                    ADD_CONFIRM,
+                    "确认游戏信息",
+                    EDIT_DIALOG,
+                    EDIT_CANCEL,
+                    EDIT_CONFIRM,
                     "添加".to_owned(),
                     ColorRole::Primary,
                 ),
@@ -1127,18 +1596,17 @@ impl HomeUi {
         )
         .height
         .max(28.0);
-        let error_height = if matches!(self.dialog_kind, DialogKind::Add) {
-            self.add_error
-                .as_deref()
-                .map(|error| {
-                    measure_styled(font, theme, error, 12.0, content_width, Some(body_format))
-                        .height
-                        .max(18.0)
-                })
-                .unwrap_or(0.0)
-        } else {
-            0.0
+        let dialog_error = match &self.dialog_kind {
+            DialogKind::Add => self.edit_error.as_deref(),
+            _ => None,
         };
+        let error_height = dialog_error
+            .map(|error| {
+                measure_styled(font, theme, error, 12.0, content_width, Some(body_format))
+                    .height
+                    .max(18.0)
+            })
+            .unwrap_or(0.0);
         let delete_message = match &self.dialog_kind {
             DialogKind::Delete { path } => state
                 .games
@@ -1169,11 +1637,28 @@ impl HomeUi {
         };
         let content_height = match &self.dialog_kind {
             DialogKind::Add => {
-                56.0 + if self.add_error.is_some() {
-                    8.0 + error_height
-                } else {
-                    0.0
+                let selected = self.edit_launcher.as_deref();
+                let mut height = 56.0 + 16.0 + 96.0 + 16.0 + 20.0 + 4.0 + 48.0;
+                if selected == Some("systemApplication") || selected == Some("customExecutable") {
+                    height += 12.0 + 56.0;
                 }
+                if selected.is_some() && selected != Some("customExecutable") {
+                    let note_height = measure_styled(
+                        font,
+                        theme,
+                        ENTRY_LAUNCHER_NOTE,
+                        12.0,
+                        content_width,
+                        Some(body_format),
+                    )
+                    .height
+                    .max(18.0);
+                    height += 8.0 + note_height;
+                }
+                if self.edit_error.is_some() {
+                    height += 8.0 + error_height;
+                }
+                height
             }
             DialogKind::Rename { .. } => 56.0,
             DialogKind::Delete { .. } => delete_height,
@@ -1202,7 +1687,14 @@ impl HomeUi {
                 width: cancel_width,
             },
             AppDialogAction {
-                view: dialog_action(confirm_key, &confirm_label, confirm_color, confirm_width),
+                view: if matches!(self.dialog_kind, DialogKind::Add) {
+                    AppExpressiveButton::new(&confirm_label, ButtonStyle::Filled)
+                        .icon(MaterialIcon::Add)
+                        .width(confirm_width)
+                        .view(confirm_key)
+                } else {
+                    dialog_action(confirm_key, &confirm_label, confirm_color, confirm_width)
+                },
                 width: confirm_width,
             },
         ];
@@ -1230,36 +1722,154 @@ impl HomeUi {
         .with_text_format(title_format);
         let content = match &self.dialog_kind {
             DialogKind::Add => {
-                let mut nodes = vec![
+                let width = body_size.width;
+                let mut nodes = Vec::new();
+                nodes.push(
                     View::new(
-                        ADD_INPUT,
+                        EDIT_TITLE_INPUT,
                         Widget::Input {
-                            label: "可执行文件路径".into(),
-                            value: state.game_path.clone(),
-                            hint: "例如 D:\\Games\\Example\\game.exe".into(),
+                            label: "名称".into(),
+                            value: self.edit_title.clone(),
+                            hint: String::new(),
                             multiline: false,
                         },
                     )
                     .with_layout(Layout {
-                        width: Some(body_size.width),
+                        width: Some(width),
                         height: Some(56.0),
                         ..Layout::default()
                     }),
-                    View::new(
-                        format!("{ADD_DIALOG}.explanation"),
-                        Widget::Text {
-                            text: "填写本机可执行文件路径，加入后可在游戏库中启动或移除。".into(),
-                            size: 12.0,
-                            color: ColorRole::OnSurfaceVariant,
-                            heading: false,
-                        },
+                );
+                nodes.push(fixed_gap(
+                    format!("{EDIT_DIALOG}.gap-cover"),
+                    width,
+                    16.0,
+                ));
+                nodes.push(entry_cover_row(self, width, theme, font, body_format));
+                nodes.push(fixed_gap(
+                    format!("{EDIT_DIALOG}.gap-launcher"),
+                    width,
+                    16.0,
+                ));
+                let launcher_label = View::new(
+                    format!("{EDIT_DIALOG}.launcher-label"),
+                    Widget::Text {
+                        text: "启动方式".into(),
+                        size: 12.0,
+                        color: ColorRole::OnSurfaceVariant,
+                        heading: false,
+                    },
+                )
+                .with_layout(Layout {
+                    width: Some(width),
+                    height: Some(20.0),
+                    ..Layout::default()
+                });
+                nodes.push(launcher_label);
+                nodes.push(fixed_gap(
+                    format!("{EDIT_DIALOG}.gap-dropdown"),
+                    width,
+                    4.0,
+                ));
+                let trigger = {
+                    let mut options = DropdownUiOptions::new(
+                        ENTRY_LAUNCHER,
+                        Rect::new(0.0, 0.0, f64::from(width), 48.0),
+                        self.viewport,
+                    );
+                    options.item_ids = &self.launcher_item_ids;
+                    options.text_format = Some(entry_dropdown_text_format());
+                    let mut measure = |label: &str, mut style: TextStyle| {
+                        style.size = theme.text_dp(style.size);
+                        let metrics = font.measure_styled_text(label, style);
+                        DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
+                    };
+                    self.launcher_menu.trigger_view_styled(
+                        options,
+                        &DropdownUiContent::default(),
+                        &mut measure,
                     )
-                    .with_text_format(body_format),
-                ];
-                if let Some(error) = &self.add_error {
+                };
+                nodes.push(trigger);
+                let selected = self.edit_launcher.as_deref();
+                if selected == Some("customExecutable") {
+                    nodes.push(fixed_gap(
+                        format!("{EDIT_DIALOG}.gap-executable"),
+                        width,
+                        12.0,
+                    ));
                     nodes.push(
                         View::new(
-                            format!("{ADD_DIALOG}.error"),
+                            EDIT_EXECUTABLE_INPUT,
+                            Widget::Input {
+                                label: "可执行文件路径".into(),
+                                value: self.edit_executable.clone(),
+                                hint: String::new(),
+                                multiline: false,
+                            },
+                        )
+                        .with_layout(Layout {
+                            width: Some(width),
+                            height: Some(56.0),
+                            ..Layout::default()
+                        }),
+                    );
+                }
+                if selected == Some("systemApplication") {
+                    nodes.push(fixed_gap(
+                        format!("{EDIT_DIALOG}.gap-package"),
+                        width,
+                        12.0,
+                    ));
+                    nodes.push(
+                        View::new(
+                            EDIT_PACKAGE_INPUT,
+                            Widget::Input {
+                                label: "Android 包名".into(),
+                                value: self.edit_package.clone(),
+                                hint: "例如 com.example.emulator".into(),
+                                multiline: false,
+                            },
+                        )
+                        .with_layout(Layout {
+                            width: Some(width),
+                            height: Some(56.0),
+                            ..Layout::default()
+                        }),
+                    );
+                }
+                if selected.is_some() && selected != Some("customExecutable") {
+                    nodes.push(fixed_gap(
+                        format!("{EDIT_DIALOG}.gap-note"),
+                        width,
+                        8.0,
+                    ));
+                    nodes.push(
+                        View::new(
+                            format!("{EDIT_DIALOG}.note"),
+                            Widget::Text {
+                                text: ENTRY_LAUNCHER_NOTE.into(),
+                                size: 12.0,
+                                color: ColorRole::OnSurfaceVariant,
+                                heading: false,
+                            },
+                        )
+                        .with_text_format(body_format)
+                        .with_layout(Layout {
+                            width: Some(width),
+                            ..Layout::default()
+                        }),
+                    );
+                }
+                if let Some(error) = &self.edit_error {
+                    nodes.push(fixed_gap(
+                        format!("{EDIT_DIALOG}.gap-error"),
+                        width,
+                        8.0,
+                    ));
+                    nodes.push(
+                        View::new(
+                            format!("{EDIT_DIALOG}.error"),
                             Widget::Text {
                                 text: error.clone(),
                                 size: 12.0,
@@ -1270,9 +1880,9 @@ impl HomeUi {
                         .with_text_format(body_format),
                     );
                 }
-                View::group(format!("{ADD_DIALOG}.content"), nodes).with_layout(Layout {
-                    width: Some(body_size.width),
-                    gap: 8.0,
+                View::group(format!("{EDIT_DIALOG}.content"), nodes).with_layout(Layout {
+                    width: Some(width),
+                    gap: 0.0,
                     ..Layout::default()
                 })
             }
@@ -1398,6 +2008,184 @@ impl HomeUi {
     }
 }
 
+fn platform_menu_platform() -> AppMenuPlatform {
+    if cfg!(target_os = "android") {
+        AppMenuPlatform::Android
+    } else if cfg!(target_os = "ios") {
+        AppMenuPlatform::Ios
+    } else if cfg!(target_os = "windows") {
+        AppMenuPlatform::Windows
+    } else if cfg!(target_os = "macos") {
+        AppMenuPlatform::Macos
+    } else if cfg!(target_os = "linux") {
+        AppMenuPlatform::Linux
+    } else {
+        AppMenuPlatform::Other
+    }
+}
+
+fn entry_launcher_items(android: bool) -> (Vec<AppDropdownItem<String>>, Vec<String>) {
+    crate::platform_launcher::launcher_choices(android)
+        .iter()
+        .map(|choice| {
+            let value = choice.id.unwrap_or("builtin").to_owned();
+            (AppDropdownItem::new(value.clone(), choice.label), value)
+        })
+        .unzip()
+}
+
+fn entry_dropdown_text_format() -> TextFormat {
+    TextFormat {
+        font_size: Some(14.0),
+        weight: 400.0,
+        line_height: Some(20.0 / 14.0),
+        overflow: TextOverflow::Ellipsis,
+        platform_even_leading: true,
+        ..TextFormat::default()
+    }
+}
+
+fn default_entry_title(path: &str) -> String {
+    let path_buf = Path::new(path);
+    if path_buf.is_dir()
+        && let Some(scanned) = crate::game_scanner::inspect_game_directory(path_buf)
+        && !scanned.title.trim().is_empty()
+    {
+        return scanned.title;
+    }
+    path_buf
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("未命名游戏")
+        .to_owned()
+}
+
+fn is_executable_path(path: &str) -> bool {
+    matches!(
+        Path::new(path)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.to_ascii_lowercase())
+            .as_deref(),
+        Some("exe" | "appimage" | "bin")
+    )
+}
+
+fn fixed_gap(key: String, width: f32, height: f32) -> View {
+    View::group(key, []).with_layout(Layout {
+        width: Some(width),
+        height: Some(height),
+        ..Layout::default()
+    })
+}
+
+fn entry_cover_row(
+    ui: &HomeUi,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+    body_format: TextFormat,
+) -> View {
+    let preview = ui.entry_cover_source.as_deref().and_then(|path| {
+        ui.covers.request_local(path);
+        ui.covers.preview_local(path, 72.0, 96.0, ui.scale_factor)
+    });
+    let preview_view = if let Some(preview) = preview {
+        View::new(
+            format!("{EDIT_DIALOG}.cover-preview"),
+            Widget::RasterImage {
+                width: preview.width,
+                height: preview.height,
+                rgba: Arc::clone(&preview.rgba),
+            },
+        )
+        .with_layout(Layout {
+            width: Some(72.0),
+            height: Some(96.0),
+            ..Layout::default()
+        })
+        .with_clip_radii(CornerRadii {
+            top_left: 10.0,
+            top_right: 10.0,
+            bottom_right: 10.0,
+            bottom_left: 10.0,
+        })
+    } else {
+        View::group(
+            format!("{EDIT_DIALOG}.cover-placeholder"),
+            [
+                View::new(
+                    format!("{EDIT_DIALOG}.cover-surface"),
+                    Widget::Surface {
+                        color: ColorRole::SurfaceContainerHighest,
+                        radius: 10.0,
+                    },
+                )
+                .with_layout(Layout {
+                    width: Some(72.0),
+                    height: Some(96.0),
+                    ..Layout::default()
+                }),
+                View::new(
+                    format!("{EDIT_DIALOG}.cover-icon"),
+                    Widget::Icon {
+                        icon: MaterialIcon::ImageOutlined,
+                        size: 24.0,
+                        color: ColorRole::OnSurfaceVariant,
+                    },
+                )
+                .with_layout(Layout {
+                    width: Some(24.0),
+                    height: Some(24.0),
+                    absolute: Some(AbsolutePosition {
+                        left: 24.0,
+                        top: 36.0,
+                    }),
+                    ..Layout::default()
+                }),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some(72.0),
+            height: Some(96.0),
+            ..Layout::default()
+        })
+    };
+    let picking = ui.picker.is_some();
+    let button = AppExpressiveButton::new(
+        if picking { "正在选择" } else { "选择封面" },
+        ButtonStyle::Text,
+    )
+    .icon(MaterialIcon::ImageSearchOutlined)
+    .disabled(picking)
+    .view(EDIT_PICK_COVER);
+    let cover_note = View::new(
+        format!("{EDIT_DIALOG}.cover-note"),
+        Widget::Text {
+            text: "未选择时会自动读取目录封面；Windows EXE 会尝试提取程序图标。".into(),
+            size: 12.0,
+            color: ColorRole::OnSurfaceVariant,
+            heading: false,
+        },
+    )
+    .with_text_format(body_format);
+    let _ = (theme, font);
+    let actions = View::group(format!("{EDIT_DIALOG}.cover-actions"), [button, cover_note])
+        .with_layout(Layout {
+            grow: 1.0,
+            gap: 4.0,
+            ..Layout::default()
+        });
+    View::group(format!("{EDIT_DIALOG}.cover-row"), [preview_view, actions]).with_layout(Layout {
+        direction: Direction::Row,
+        width: Some(width),
+        height: Some(96.0),
+        gap: 16.0,
+        ..Layout::default()
+    })
+}
+
 fn pager_icons() -> AppPageIconSlots {
     let icon = |name: &str, icon| {
         View::new(
@@ -1419,7 +2207,9 @@ fn pager_icons() -> AppPageIconSlots {
 
 fn top_action_bar(state: &AppState, width: f32, height: f32, packaging: bool) -> View {
     let selected = state.selected_game();
-    let status_text = if let Some(game) = selected {
+    let status_text = if let Some(notice) = state.launch_notice.as_deref() {
+        notice.to_owned()
+    } else if let Some(game) = selected {
         format!(
             "{} 个游戏 · {} · {}",
             state.games.len(),
@@ -2233,6 +3023,7 @@ mod tests {
                 root.clone(),
             ),
             status: String::new(),
+            launch_notice: None,
             library_path: root.join("library.json"),
         };
         for index in 0..count {
@@ -2329,57 +3120,311 @@ mod tests {
         assert!(contains_key(&page_two, "game-tile-D:\\Games\\Game20.exe"));
     }
 
+    fn use_android_launcher_choices(ui: &mut HomeUi) {
+        let (items, ids) = entry_launcher_items(true);
+        ui.menu_platform = AppMenuPlatform::Android;
+        ui.launcher_item_ids = ids;
+        ui.launcher_menu.items = items;
+    }
+
     #[test]
-    fn add_game_uses_material_dialog_and_keeps_validation_errors() {
+    fn entry_editor_adds_game_with_platform_launcher_through_shared_dropdown() {
+        let root = test_root("entry-add");
+        std::fs::create_dir_all(&root).unwrap();
+        let rom = root.join("PSP Example.iso");
+        std::fs::write(&rom, b"rom").unwrap();
+        let path = rom.to_string_lossy().into_owned();
         let mut state = state_with_games(0);
         let mut ui = HomeUi::new();
-        assert!(matches!(
-            ui.handle_command(
-                &Command::Click {
-                    key: "top-add-game".into(),
-                },
-                &mut state,
-                true,
-                AppMaterialDialogMotion::Spatial,
-            ),
-            HomeOutcome::Changed
-        ));
-        assert!(ui.has_dialog());
-        assert!(!ui.is_animating());
+        use_android_launcher_choices(&mut ui);
+        ui.open_entry_editor(
+            &path,
+            GameEngineType::Windows,
+            &state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert!(matches!(ui.dialog_kind, DialogKind::Add));
         let theme = Theme::new(ThemeConfig::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let host = View::group("host", []).with_layout(Layout {
-            width: Some(1280.0),
-            height: Some(820.0),
+            width: Some(1120.0),
+            height: Some(760.0),
             ..Layout::default()
         });
-        let mounted = ui.mount_dialog(host, 1280.0, 820.0, &theme, &mut font, &state);
-        assert!(contains_key(&mounted, "home-add-dialog/dialog"));
-        assert!(contains_key(&mounted, ADD_CONFIRM));
-        layout(mounted, 1280.0, 820.0, &theme, &mut font);
-        let _ = ui.handle_command(
-            &Command::Click {
-                key: ADD_CONFIRM.into(),
+        let mounted = ui.mount_dialog(host, 1120.0, 760.0, &theme, &mut font, &state);
+        assert!(contains_key(&mounted, "game-entry-dialog/dialog"));
+        assert!(contains_key(&mounted, EDIT_CONFIRM));
+        assert!(contains_key(&mounted, EDIT_PICK_COVER));
+        assert!(contains_key(&mounted, "game-entry-launcher/trigger"));
+        assert!(contains_text(&mounted, "确认游戏信息"));
+        assert!(contains_text(&mounted, "启动方式"));
+        layout(mounted, 1120.0, 760.0, &theme, &mut font);
+
+        ui.handle_command(
+            &Command::ChangeText {
+                key: EDIT_TITLE_INPUT.into(),
+                value: "   ".into(),
             },
             &mut state,
             true,
             AppMaterialDialogMotion::Spatial,
         );
-        assert!(ui.has_dialog());
-        assert!(
-            ui.add_error
-                .as_deref()
-                .is_some_and(|message| message.contains("请先填写"))
-        );
-        let _ = ui.handle_command(
+        let outcome = ui.handle_command(
             &Command::Click {
-                key: ADD_CANCEL.into(),
+                key: EDIT_CONFIRM.into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert!(matches!(outcome, HomeOutcome::Changed));
+        assert!(ui.has_dialog());
+        assert_eq!(ui.edit_error.as_deref(), Some("请输入游戏名称"));
+        assert_eq!(state.games.len(), 0);
+
+        let outcome = ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/trigger".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert!(matches!(outcome, HomeOutcome::Changed));
+        assert!(ui.launcher_menu.is_open());
+        let outcome = ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/item/id/ppsspp".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert!(matches!(outcome, HomeOutcome::Changed));
+        assert_eq!(ui.edit_launcher.as_deref(), Some("ppsspp"));
+        assert_eq!(ui.launcher_menu.value.as_deref(), Some("ppsspp"));
+        assert_eq!(ui.edit_error, None);
+
+        ui.handle_command(
+            &Command::ChangeText {
+                key: EDIT_TITLE_INPUT.into(),
+                value: "  PSP Game  ".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: EDIT_CONFIRM.into(),
             },
             &mut state,
             true,
             AppMaterialDialogMotion::Spatial,
         );
         assert!(!ui.has_dialog());
+        assert_eq!(state.games.len(), 1);
+        let game = &state.games[0];
+        assert_eq!(game.title, "PSP Game");
+        assert_eq!(game.path, path);
+        let target = game.external_launch_target().unwrap();
+        assert_eq!(target.kind, "platformApplication");
+        assert_eq!(target.normalized_launcher_id(), Some("ppsspp"));
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&state.library_path).unwrap()).unwrap();
+        assert_eq!(
+            stored["games"][0]["platformLaunchTarget"]["launcherId"],
+            "ppsspp"
+        );
+        assert_eq!(ui.take_added_game_path().as_deref(), Some(path.as_str()));
+    }
+
+    #[test]
+    fn entry_editor_updates_existing_game_and_can_clear_launcher() {
+        let root = test_root("entry-update");
+        std::fs::create_dir_all(&root).unwrap();
+        let rom = root.join("Existing.iso");
+        std::fs::write(&rom, b"rom").unwrap();
+        let path = rom.to_string_lossy().into_owned();
+        let mut state = state_with_games(0);
+        state.games.push(GameEntry {
+            title: "Old".into(),
+            path: path.clone(),
+            ..GameEntry::default()
+        });
+        let mut ui = HomeUi::new();
+        use_android_launcher_choices(&mut ui);
+        ui.open_entry_editor(
+            &path,
+            GameEngineType::Windows,
+            &state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(ui.edit_title, "Old");
+        ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/trigger".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/item/id/systemApplication".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(ui.edit_launcher.as_deref(), Some("systemApplication"));
+        ui.handle_command(
+            &Command::ChangeText {
+                key: EDIT_PACKAGE_INPUT.into(),
+                value: " com.example.emulator ".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::ChangeText {
+                key: EDIT_TITLE_INPUT.into(),
+                value: "New Name".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: EDIT_CONFIRM.into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(state.games.len(), 1);
+        assert_eq!(state.games[0].title, "New Name");
+        let target = state.games[0].external_launch_target().unwrap();
+        assert_eq!(
+            target.normalized_launcher_id(),
+            Some("systemApplication")
+        );
+        assert_eq!(
+            target.normalized_package_id(),
+            Some("com.example.emulator")
+        );
+        assert_eq!(ui.take_added_game_path(), None);
+
+        ui.open_entry_editor(
+            &path,
+            GameEngineType::Windows,
+            &state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(ui.edit_package, "com.example.emulator");
+        assert_eq!(ui.edit_launcher.as_deref(), Some("systemApplication"));
+        ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/trigger".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/item/id/builtin".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: EDIT_CONFIRM.into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(state.games.len(), 1);
+        assert_eq!(state.games[0].title, "New Name");
+        assert!(state.games[0].platform_launch_target.is_none());
+    }
+
+    #[test]
+    fn entry_editor_validates_and_saves_desktop_custom_executable() {
+        let root = test_root("entry-desktop");
+        std::fs::create_dir_all(&root).unwrap();
+        let rom = root.join("Desktop.iso");
+        let exe = root.join("Runner.exe");
+        std::fs::write(&rom, b"rom").unwrap();
+        std::fs::write(&exe, b"exe").unwrap();
+        let path = rom.to_string_lossy().into_owned();
+        let executable = exe.to_string_lossy().into_owned();
+        let mut state = state_with_games(0);
+        let mut ui = HomeUi::new();
+        ui.open_entry_editor(
+            &path,
+            GameEngineType::Windows,
+            &state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/trigger".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: "game-entry-launcher/item/id/customExecutable".into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(ui.edit_launcher.as_deref(), Some("customExecutable"));
+        let outcome = ui.handle_command(
+            &Command::Click {
+                key: EDIT_CONFIRM.into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert!(matches!(outcome, HomeOutcome::Changed));
+        assert_eq!(ui.edit_error.as_deref(), Some("请选择外置可执行文件"));
+        assert_eq!(state.games.len(), 0);
+        ui.handle_command(
+            &Command::ChangeText {
+                key: EDIT_EXECUTABLE_INPUT.into(),
+                value: executable.clone(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        ui.handle_command(
+            &Command::Click {
+                key: EDIT_CONFIRM.into(),
+            },
+            &mut state,
+            true,
+            AppMaterialDialogMotion::Spatial,
+        );
+        assert_eq!(state.games.len(), 1);
+        let target = state.games[0].external_launch_target().unwrap();
+        assert_eq!(target.kind, "windowsExecutable");
+        assert_eq!(target.executable_path.as_deref(), Some(executable.as_str()));
     }
 
     #[test]
@@ -2555,7 +3600,12 @@ mod tests {
         let mounted = ui.mount_overlays(view, 1120.0, 760.0, &theme, &mut font, &state);
         assert!(contains_key(&mounted, "home-game-menu.menu.0.row.0"));
         assert!(contains_key(&mounted, "home-game-menu.menu.0.row.0.icon"));
+        assert!(contains_key(&mounted, "home-game-menu.menu.0.row.2"));
         assert!(contains_text(&mounted, "重命名"));
+        assert!(contains_text(&mounted, "设置封面"));
+        assert!(contains_text(&mounted, "删除"));
+        assert!(!contains_key(&mounted, "home-game-menu.menu.0.row.3"));
+        assert!(!contains_text(&mounted, "编辑"));
 
         let outcome = ui.handle_command(
             &Command::Click {
@@ -2650,6 +3700,114 @@ mod tests {
             Some(state.games[0].path.as_str())
         );
         assert!(state.library_path.is_file());
+    }
+
+    #[test]
+    fn touch_long_press_opens_source_aligned_game_menu() {
+        let mut state = state_with_games(1);
+        let path = state.games[0].path.clone();
+        let mut ui = HomeUi::new();
+        ui.menu_platform = AppMenuPlatform::Android;
+        let theme = Theme::new(ThemeConfig::default());
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        let view = ui.view(&state, 900.0, 760.0, &theme, &mut font);
+        layout(view, 900.0, 760.0, &theme, &mut font);
+        let center = ui.tile_rects[0].1.center();
+        assert!(!ui.handle_pointer_event(
+            &AppEvent::Touch {
+                id: 7,
+                phase: TouchPhase::Started,
+                x: center.x,
+                y: center.y,
+                force: None,
+            },
+            &mut state,
+            true,
+        ));
+        assert!(!ui.menu.is_open());
+        std::thread::sleep(Duration::from_millis(560));
+        assert!(ui.handle_pointer_event(
+            &AppEvent::Touch {
+                id: 7,
+                phase: TouchPhase::Ended,
+                x: center.x,
+                y: center.y,
+                force: None,
+            },
+            &mut state,
+            true,
+        ));
+        assert!(ui.menu.is_open());
+        assert_eq!(state.selected_game_path.as_deref(), Some(path.as_str()));
+        let view = ui.view(&state, 900.0, 760.0, &theme, &mut font);
+        let mounted = ui.mount_overlays(view, 900.0, 760.0, &theme, &mut font, &state);
+        assert!(contains_key(&mounted, "home-game-menu.menu.0.row.0"));
+        assert!(contains_key(&mounted, "home-game-menu.menu.0.row.2"));
+        assert!(!contains_key(&mounted, "home-game-menu.menu.0.row.3"));
+    }
+
+    #[test]
+    fn touch_short_tap_does_not_open_game_menu_and_movement_cancels_press() {
+        let mut state = state_with_games(1);
+        let mut ui = HomeUi::new();
+        ui.menu_platform = AppMenuPlatform::Android;
+        let theme = Theme::new(ThemeConfig::default());
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        let view = ui.view(&state, 900.0, 760.0, &theme, &mut font);
+        layout(view, 900.0, 760.0, &theme, &mut font);
+        let center = ui.tile_rects[0].1.center();
+        for (index, hold) in [0_u64, 560].into_iter().enumerate() {
+            let id = 20 + index as u64;
+            assert!(!ui.handle_pointer_event(
+                &AppEvent::Touch {
+                    id,
+                    phase: TouchPhase::Started,
+                    x: center.x,
+                    y: center.y,
+                    force: None,
+                },
+                &mut state,
+                true,
+            ));
+            if index == 0 {
+                assert!(!ui.handle_pointer_event(
+                    &AppEvent::Touch {
+                        id,
+                        phase: TouchPhase::Ended,
+                        x: center.x,
+                        y: center.y,
+                        force: None,
+                    },
+                    &mut state,
+                    true,
+                ));
+                assert!(!ui.menu.is_open());
+                continue;
+            }
+            assert!(!ui.handle_pointer_event(
+                &AppEvent::Touch {
+                    id,
+                    phase: TouchPhase::Moved,
+                    x: center.x + 40.0,
+                    y: center.y,
+                    force: None,
+                },
+                &mut state,
+                true,
+            ));
+            assert!(!ui.handle_pointer_event(
+                &AppEvent::Touch {
+                    id,
+                    phase: TouchPhase::Ended,
+                    x: center.x + 40.0,
+                    y: center.y,
+                    force: None,
+                },
+                &mut state,
+                true,
+            ));
+            assert!(!ui.menu.is_open());
+        }
     }
 
     #[test]

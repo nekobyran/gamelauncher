@@ -31,6 +31,47 @@ pub struct GameEntry {
     pub launch_target: Option<String>,
     pub launch_target_is_file: bool,
     pub developer: Option<String>,
+    #[serde(rename = "platformLaunchTarget", skip_serializing_if = "Option::is_none")]
+    pub platform_launch_target: Option<PlatformLaunchTarget>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PlatformLaunchTarget {
+    pub kind: String,
+    #[serde(rename = "launcherId", skip_serializing_if = "Option::is_none")]
+    pub launcher_id: Option<String>,
+    #[serde(rename = "executablePath", skip_serializing_if = "Option::is_none")]
+    pub executable_path: Option<String>,
+    #[serde(rename = "packageId", skip_serializing_if = "Option::is_none")]
+    pub package_id: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub arguments: Vec<String>,
+}
+
+impl PlatformLaunchTarget {
+    pub fn is_built_in(&self) -> bool {
+        self.kind.trim().is_empty() || self.kind == "builtInEngine"
+    }
+
+    pub fn normalized_launcher_id(&self) -> Option<&str> {
+        self.launcher_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    pub fn normalized_package_id(&self) -> Option<&str> {
+        self.package_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }
+
+    pub fn is_windows_executable(&self) -> bool {
+        self.kind == "windowsExecutable"
+            || self.normalized_launcher_id() == Some("customExecutable")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +118,41 @@ impl GameEntry {
             .filter(|part| !part.is_empty())
             .unwrap_or("未命名游戏")
             .to_owned()
+    }
+
+    pub fn external_launch_target(&self) -> Option<&PlatformLaunchTarget> {
+        self.platform_launch_target
+            .as_ref()
+            .filter(|target| !target.is_built_in())
+    }
+
+    pub fn resolved_runtime_path(&self) -> String {
+        let Some(raw) = self.launch_target.as_deref() else {
+            return self.path.clone();
+        };
+        let normalized = raw.replace('\\', "/").trim().to_owned();
+        if normalized.is_empty()
+            || normalized.starts_with('/')
+            || normalized.as_bytes().get(1) == Some(&b':')
+            || normalized.split('/').any(|part| part == "..")
+        {
+            return self.path.clone();
+        }
+        let base = self.path.trim_end_matches(['/', '\\']);
+        let joined = format!("{base}/{normalized}");
+        if self.launch_target_is_file {
+            return joined;
+        }
+        let lower = normalized.to_lowercase();
+        if lower == "data/system/initialize.tjs" || lower == "system/initialize.tjs" {
+            return self.path.clone();
+        }
+        if normalized.contains('/')
+            && let Some((parent, _)) = joined.rsplit_once('/')
+        {
+            return parent.to_owned();
+        }
+        self.path.clone()
     }
 
     pub fn engine_visual(&self) -> EngineVisual {
@@ -376,6 +452,7 @@ pub struct AppState {
     pub settings: AppSettings,
     pub resource_settings: ResourceSettingsController,
     pub status: String,
+    pub launch_notice: Option<String>,
     pub library_path: PathBuf,
 }
 
@@ -395,6 +472,7 @@ impl AppState {
             settings,
             resource_settings: ResourceSettingsController::new(default_storage_root()),
             status: format!("本机游戏库已载入 {count} 项"),
+            launch_notice: None,
             library_path,
         }
     }
@@ -541,11 +619,13 @@ impl AppState {
         &mut self,
         path: &str,
         engine: crate::package_editor::GameEngineType,
-    ) -> bool {
+        title: Option<&str>,
+        platform_launch_target: Option<PlatformLaunchTarget>,
+        cover_path: Option<&str>,
+    ) -> Result<bool, String> {
         let path_buf = PathBuf::from(path);
         if !path_buf.exists() {
-            self.status = format!("未找到所选游戏来源：{path}");
-            return false;
+            return Err(format!("未找到所选游戏来源：{path}"));
         }
         let normalized = if path_buf.is_file() {
             path_buf.to_string_lossy().into_owned()
@@ -560,9 +640,11 @@ impl AppState {
         } else {
             None
         };
-        let title = scanned
-            .as_ref()
-            .map(|game| game.title.clone())
+        let title = title
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .or_else(|| scanned.as_ref().map(|game| game.title.clone()))
             .unwrap_or_else(|| {
                 path_buf
                     .file_stem()
@@ -571,21 +653,34 @@ impl AppState {
                     .unwrap_or("未命名游戏")
                     .to_owned()
             });
+        let cover_path = cover_path.map(str::trim).filter(|value| !value.is_empty());
         let launch_target = scanned.and_then(|game| game.launch_target);
         if let Some(existing) = self.games.iter_mut().find(|game| {
             game.path.replace('\\', "/").trim_end_matches('/')
                 == normalized.replace('\\', "/").trim_end_matches('/')
         }) {
+            let existing_path = existing.path.clone();
+            existing.title.clone_from(&title);
             existing.engine = Some(engine.id().to_owned());
             if existing.launch_target.is_none() {
                 existing.launch_target = launch_target;
             }
+            existing.platform_launch_target = platform_launch_target;
+            if let Some(cover) = cover_path {
+                existing.cover_path = Some(cover.to_owned());
+            }
+            self.selected_game_path = Some(existing_path);
+            self.status = format!("游戏条目已更新为 {}", engine.label());
+            self.save_library();
+            return Ok(false);
         } else {
             self.games.push(GameEntry {
                 title: title.clone(),
                 path: normalized.clone(),
                 engine: Some(engine.id().to_owned()),
                 launch_target,
+                platform_launch_target,
+                cover_path: cover_path.map(str::to_owned),
                 developer: Some("Manual".into()),
                 ..GameEntry::default()
             });
@@ -593,7 +688,7 @@ impl AppState {
         self.selected_game_path = Some(normalized);
         self.status = format!("已使用 {} 加入游戏库：{title}", engine.label());
         self.save_library();
-        true
+        Ok(true)
     }
 
     pub fn rename_game(&mut self, path: &str, title: &str) -> bool {

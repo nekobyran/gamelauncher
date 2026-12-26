@@ -770,6 +770,7 @@ mod tests {
                 launch_target: Some("Example.exe".into()),
                 launch_target_is_file: false,
                 developer: None,
+                platform_launch_target: None,
             }],
             selected_game_path: None,
             resource_query: String::new(),
@@ -777,6 +778,7 @@ mod tests {
             settings: AppSettings::default(),
             resource_settings: ResourceSettingsController::new(root.join("resource")),
             status: String::new(),
+            launch_notice: None,
             library_path: root.join("library.json"),
         };
         (state, root)

@@ -106,6 +106,40 @@ pub fn external_files_dir() -> Result<Option<PathBuf>, String> {
     })
 }
 
+pub fn has_all_files_access() -> Result<bool, String> {
+    with_activity(|env, activity| {
+        Ok(env
+            .call_method(activity, "rustUiHasAllFilesAccess", "()Z", &[])?
+            .z()?)
+    })
+}
+
+/// Opens Android's per-app all-files access page. `Ok(true)` means access was
+/// already granted, `Ok(false)` means the settings page was opened.
+pub fn open_all_files_access_settings() -> Result<bool, String> {
+    let value = with_activity(|env, activity| {
+        let result = env
+            .call_method(
+                activity,
+                "rustUiOpenAllFilesAccessSettings",
+                "()Ljava/lang/String;",
+                &[],
+            )?
+            .l()?;
+        let text = JString::from(result);
+        let value = env.get_string(&text)?;
+        Ok(String::from(value))
+    })?;
+    match value.as_str() {
+        "granted" => Ok(true),
+        "opened" => Ok(false),
+        other => Err(other
+            .strip_prefix("error:")
+            .unwrap_or("无法打开所有文件访问设置。")
+            .to_owned()),
+    }
+}
+
 pub fn start_restore_picker(directory: bool) -> Result<(), String> {
     with_activity(|env, activity| {
         env.call_method(

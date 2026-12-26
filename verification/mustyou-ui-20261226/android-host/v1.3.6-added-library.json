@@ -1,0 +1,19 @@
+{
+  "games": [
+    {
+      "title": "mustyou-test",
+      "path": "/storage/emulated/0/Download/mustyou-test.iso",
+      "engine": "windows",
+      "cover_path": null,
+      "play_duration_seconds": null,
+      "last_played": null,
+      "launch_target": null,
+      "launch_target_is_file": false,
+      "developer": "Manual",
+      "platformLaunchTarget": {
+        "kind": "platformApplication",
+        "launcherId": "ppsspp"
+      }
+    }
+  ]
+}

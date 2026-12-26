@@ -258,8 +258,25 @@ impl LauncherApp {
     fn start_game_launch(&mut self, game: GameEntry) -> Option<String> {
         self.state.selected_game_path = Some(game.path.clone());
         self.state.status = format!("正在启动 {}", game.display_title());
+        self.state.launch_notice = None;
         if let Some(previous) = self.game_launch.take() {
             previous.finish();
+        }
+        if let Some(target) = game.external_launch_target() {
+            let game_path = game.resolved_runtime_path();
+            return match crate::platform_launcher::launch(target, &game_path) {
+                Ok(result) => {
+                    self.state.launch_notice = Some(result.message.clone());
+                    self.state.status = result.message;
+                    None
+                }
+                Err(error) => {
+                    let message = format!("启动失败：{error}");
+                    self.state.launch_notice = Some(message.clone());
+                    self.state.status = message.clone();
+                    Some(message)
+                }
+            };
         }
         let launch = GameLaunchUi::new(&game, &self.state.settings.pc_engine);
         let initial_error = launch.initial_error();
@@ -858,14 +875,15 @@ impl WindowApp for LauncherApp {
                     Ok(Some(self.render()))
                 }
                 GameSourcePickerOutcome::Selected { path, engine } => {
-                    let added = self.state.add_game_from_source(&path, engine);
                     self.game_source_picker = None;
-                    if added
-                        && self.compatibility_lab.is_none()
-                        && let Some(game_path) = self.state.selected_game_path.clone()
-                    {
-                        self.scrape_select = ScrapeSelectUi::open(&self.state, &game_path);
-                    }
+                    let reduce_motion = self.theme_config().reduce_motion;
+                    self.home.open_entry_editor(
+                        &path,
+                        engine,
+                        &self.state,
+                        reduce_motion,
+                        self.dialog_motion.into(),
+                    );
                     Ok(Some(self.render()))
                 }
             };
@@ -1174,6 +1192,11 @@ impl WindowApp for LauncherApp {
                     .handle_command(&command, &mut self.state, reduce_motion, dialog_motion,),
                 HomeOutcome::Changed
             ) {
+                if let Some(game_path) = self.home.take_added_game_path()
+                    && self.compatibility_lab.is_none()
+                {
+                    self.scrape_select = ScrapeSelectUi::open(&self.state, &game_path);
+                }
                 return Ok(Some(self.render()));
             }
             if self.home.has_overlay() {
@@ -1404,8 +1427,8 @@ impl WindowApp for LauncherApp {
             self.state.section = Section::Home;
             self.settings_route = SettingsRoute::Root;
             let reduce_motion = self.theme_config().reduce_motion;
-            self.home
-                .open_add_dialog(reduce_motion, self.dialog_motion.into());
+            self.game_source_picker =
+                Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion.into()));
             return Ok(Some(self.render()));
         }
         let mut changed = false;
@@ -1429,8 +1452,8 @@ impl WindowApp for LauncherApp {
                     self.state.section = Section::Home;
                     self.settings_route = SettingsRoute::Root;
                     let reduce_motion = self.theme_config().reduce_motion;
-                    self.home
-                        .open_add_dialog(reduce_motion, self.dialog_motion.into());
+                    self.game_source_picker =
+                        Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion.into()));
                     changed = true;
                 }
                 AppNavigationEvent::QuickAction(key) if key == "nav.quick.official-games" => {
@@ -1516,6 +1539,17 @@ impl WindowApp for LauncherApp {
             AppEvent::ScaleFactorChanged { scale_factor } => {
                 self.scale = scale_factor;
                 None
+            }
+            AppEvent::Resumed => {
+                self.runtime_refresh_pending = true;
+                #[cfg(target_os = "android")]
+                {
+                    self.runtime_ui.refresh_installs();
+                    if let Some(picker) = self.game_source_picker.as_mut() {
+                        picker.refresh();
+                    }
+                }
+                Some(self.render())
             }
             AppEvent::SystemThemeChanged { .. } if self.state.settings.follow_system_theme => {
                 Some(self.render())
@@ -1914,6 +1948,11 @@ impl WindowApp for LauncherApp {
         {
             overlay.ctx.request_redraw(window);
         }
+        if self.state.section == Section::Home
+            && self.home.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
         if let Some(official_games) = self.official_games.as_mut()
             && official_games.sync_overlay_snapshot(overlay.snapshot)
         {
@@ -2008,6 +2047,7 @@ mod tests {
             },
             resource_settings: ResourceSettingsController::new(root.clone()),
             status: String::new(),
+            launch_notice: None,
             library_path: root.join("library.json"),
         };
         (LauncherApp::new(state), root)

@@ -1288,6 +1288,7 @@ impl WindowApp for LauncherApp {
                 SettingsUiOutcome::Changed => return Ok(Some(self.render())),
                 SettingsUiOutcome::OpenPcEngine => {
                     self.settings_route = SettingsRoute::PcEngine;
+                    self.settings_ui.refresh_pc_engine();
                     return Ok(Some(self.render()));
                 }
                 SettingsUiOutcome::OpenPcFiles => return Ok(Some(self.render())),

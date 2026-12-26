@@ -127,6 +127,28 @@ pub(super) fn action_row(
     disabled_reason: &str,
     destructive: bool,
 ) -> View {
+    action_row_label(
+        key,
+        title,
+        subtitle,
+        icon,
+        "打开",
+        enabled,
+        disabled_reason,
+        destructive,
+    )
+}
+
+pub(super) fn action_row_label(
+    key: &str,
+    title: &str,
+    subtitle: &str,
+    icon: MaterialIcon,
+    action_label: &str,
+    enabled: bool,
+    disabled_reason: &str,
+    destructive: bool,
+) -> View {
     if !enabled {
         return unsupported_row(key, title, disabled_reason);
     }
@@ -134,7 +156,7 @@ pub(super) fn action_row(
         .subtitle(subtitle)
         .icon(icon)
         .error(destructive)
-        .open(key, "打开");
+        .open(key, action_label);
     let _ = row.children.pop();
     row.widget = Widget::HitTarget {
         label: title.into(),
@@ -146,6 +168,40 @@ pub(super) fn action_row(
     };
     row.hit_target_style = Some(
         HitTargetStyle::new(color, 12.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
+    );
+    row.animated_button_hover = true;
+    row
+}
+
+pub(super) fn component_action_row(
+    key: &str,
+    title: &str,
+    subtitle: &str,
+    icon: MaterialIcon,
+    action_label: &str,
+    enabled: bool,
+) -> View {
+    if !enabled {
+        return settings_info_row(
+            AppConsistentSize::default(),
+            key,
+            title,
+            Some(subtitle),
+            Some(action_label),
+            Some(icon),
+        );
+    }
+    let mut row = AppSettingsTile::new(title)
+        .subtitle(subtitle)
+        .icon(icon)
+        .open(key, action_label);
+    let _ = row.children.pop();
+    row.widget = Widget::HitTarget {
+        label: title.into(),
+    };
+    row.hit_target_style = Some(
+        HitTargetStyle::new(ColorRole::OnSurface, 12.0, 0.08, 0.10, 0.10)
+            .with_keyboard_focus_only(),
     );
     row.animated_button_hover = true;
     row

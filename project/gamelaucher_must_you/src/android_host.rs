@@ -168,6 +168,26 @@ pub fn discard_restore_source(path: &str) -> Result<(), String> {
     })
 }
 
+pub fn read_asset(path: &str, max_bytes: usize) -> Result<Option<Vec<u8>>, String> {
+    with_activity(|env, activity| {
+        let value = env.new_string(path)?;
+        let limit = jint::try_from(max_bytes).unwrap_or(jint::MAX);
+        let result = env
+            .call_method(
+                activity,
+                "rustUiReadAsset",
+                "(Ljava/lang/String;I)[B",
+                &[JValue::Object(&value), JValue::Int(limit)],
+            )?
+            .l()?;
+        if result.is_null() {
+            return Ok(None);
+        }
+        let array = jni::objects::JByteArray::from(result);
+        Ok(Some(env.convert_byte_array(&array)?))
+    })
+}
+
 pub fn probe_package(package_id: &str) -> Result<AndroidPackageProbe, String> {
     let json = with_activity(|env, activity| {
         let id = env.new_string(package_id)?;

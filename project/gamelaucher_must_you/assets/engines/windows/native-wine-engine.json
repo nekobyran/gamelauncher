@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "engine": "windows-wine",
+  "sourceOfTruth": "native-wine-source",
+  "sourceRoot": "resource/code/windows-compat/wine",
+  "stagingRoot": "resource/code/windows-compat/wine-staging",
+  "wineVersion": "11.11",
+  "wineCommit": "5c2b0ca0940875a89c305635988de19a539ba82f",
+  "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+  "winlatorPolicy": "removed-reference-only",
+  "androidTargetAbis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
+  "androidRunnableAbis": [],
+  "androidBuildSlotAbis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
+  "status": "native-wine-android-runtime-not-built",
+  "settingsPreserved": [
+    "screen-size",
+    "graphics-driver",
+    "directx-mode",
+    "dxvk-version",
+    "vkd3d-version",
+    "dinput-dll-mode",
+    "audio-driver",
+    "input-mode",
+    "cpu-core-limit",
+    "extra-env",
+    "launch-args"
+  ]
+}

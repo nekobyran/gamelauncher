@@ -37,9 +37,10 @@ use rustui::{
 };
 
 use crate::{
+    pc_engine_asset_catalog::{PcEngineAssetCatalog, PcEngineAssetState},
     pc_engine_maintenance::{
         PcEngineBackupResult, PcEngineClearResult, PcEngineMaintenanceService,
-        PcEngineRestoreResult,
+        PcEngineRestoreResult, PcRuntimeComponentOperationResult, PcRuntimeComponentStatus,
     },
     screen_translation_settings::{
         ScreenTranslationProfile, ScreenTranslationSettings, luna_base_uri, openai_completions_uri,
@@ -208,6 +209,9 @@ enum SettingsDialog {
     ConfirmRestoreContainer {
         source: String,
     },
+    ConfirmRemoveComponent {
+        id: String,
+    },
     EditProfile {
         draft: ProfileDraft,
     },
@@ -237,6 +241,13 @@ pub struct SettingsUi {
     pc_maintenance_busy: bool,
     pc_maintenance_job: Option<Receiver<PcMaintenanceOutcome>>,
     restore_picker_pending: bool,
+    pc_component_statuses: HashMap<String, PcRuntimeComponentStatus>,
+    pc_components_loading: bool,
+    pc_component_error: Option<String>,
+    pc_component_busy: bool,
+    pc_component_job: Option<Receiver<PcComponentOutcome>>,
+    pc_catalog: Option<PcEngineAssetCatalog>,
+    pc_catalog_error: Option<String>,
     last_reduce_motion: bool,
     last_dialog_motion: AppMaterialDialogMotion,
 }
@@ -245,6 +256,18 @@ enum PcMaintenanceOutcome {
     Backup(Result<PcEngineBackupResult, String>),
     Clear(Result<PcEngineClearResult, String>),
     Restore(Result<PcEngineRestoreResult, String>),
+}
+
+enum PcComponentOutcome {
+    Refresh {
+        statuses: Result<Vec<PcRuntimeComponentStatus>, String>,
+        catalog: Result<PcEngineAssetCatalog, String>,
+    },
+    Operation {
+        id: String,
+        install: bool,
+        result: Result<PcRuntimeComponentOperationResult, String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -320,6 +343,13 @@ impl SettingsUi {
             pc_maintenance_busy: false,
             pc_maintenance_job: None,
             restore_picker_pending: false,
+            pc_component_statuses: HashMap::new(),
+            pc_components_loading: false,
+            pc_component_error: None,
+            pc_component_busy: false,
+            pc_component_job: None,
+            pc_catalog: None,
+            pc_catalog_error: None,
             last_reduce_motion: false,
             last_dialog_motion: AppMaterialDialogMotion::default(),
         }
@@ -604,6 +634,20 @@ impl SettingsUi {
                 }
                 SettingsUiOutcome::Unchanged
             }
+            SettingsDialog::ConfirmRemoveComponent { id } => {
+                if background
+                    || matches!(command, Command::Click { key } if key == "pc.component.cancel")
+                {
+                    self.dismiss_dialog(background);
+                    return SettingsUiOutcome::Changed;
+                }
+                if matches!(command, Command::Click { key } if key == "pc.component.confirm") {
+                    self.start_pc_component_operation(id, false);
+                    self.dismiss_dialog(false);
+                    return SettingsUiOutcome::Changed;
+                }
+                SettingsUiOutcome::Unchanged
+            }
             SettingsDialog::EditProfile { mut draft } => {
                 if background
                     || matches!(command, Command::Click { key } if key == "translation.profile.cancel")
@@ -828,6 +872,47 @@ impl SettingsUi {
         });
     }
 
+    pub fn refresh_pc_engine(&mut self) {
+        if self.pc_component_job.is_some() {
+            return;
+        }
+        let service = PcEngineMaintenanceService::from_environment();
+        let ids: Vec<&'static str> = PC_RUNTIME_COMPONENTS
+            .iter()
+            .map(|(id, _, _)| *id)
+            .collect();
+        let (sender, receiver) = mpsc::channel();
+        self.pc_components_loading = true;
+        self.pc_component_error = None;
+        self.pc_catalog_error = None;
+        self.pc_component_job = Some(receiver);
+        std::thread::spawn(move || {
+            let statuses = service.list_runtime_components(&ids);
+            let catalog = service.load_asset_catalog("x86_64");
+            let _ = sender.send(PcComponentOutcome::Refresh { statuses, catalog });
+        });
+    }
+
+    fn start_pc_component_operation(&mut self, id: String, install: bool) {
+        let service = PcEngineMaintenanceService::from_environment();
+        let (sender, receiver) = mpsc::channel();
+        self.pc_component_busy = true;
+        self.pc_component_job = Some(receiver);
+        let worker_id = id.clone();
+        std::thread::spawn(move || {
+            let result = if install {
+                service.install_runtime_component(&worker_id)
+            } else {
+                service.remove_runtime_component(&worker_id)
+            };
+            let _ = sender.send(PcComponentOutcome::Operation {
+                id,
+                install,
+                result,
+            });
+        });
+    }
+
     pub fn poll(&mut self, settings: &mut AppSettings) -> bool {
         let mut changed = self.translation_tests.poll();
         if self.restore_picker_pending {
@@ -909,6 +994,78 @@ impl SettingsUi {
             self.pc_message = Some("容器维护线程意外结束，未返回结果".into());
             changed = true;
         }
+        let mut component_outcome = None;
+        let mut component_disconnected = false;
+        if let Some(receiver) = self.pc_component_job.as_ref() {
+            match receiver.try_recv() {
+                Ok(value) => component_outcome = Some(value),
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => component_disconnected = true,
+            }
+        }
+        if let Some(outcome) = component_outcome {
+            self.pc_component_job = None;
+            changed = true;
+            match outcome {
+                PcComponentOutcome::Refresh { statuses, catalog } => {
+                    self.pc_components_loading = false;
+                    match statuses {
+                        Ok(list) => {
+                            self.pc_component_error = None;
+                            self.pc_component_statuses.clear();
+                            for status in list {
+                                settings.pc_engine.component_states.insert(
+                                    status.id.clone(),
+                                    if status.installed {
+                                        "installed".into()
+                                    } else {
+                                        "missing".into()
+                                    },
+                                );
+                                self.pc_component_statuses
+                                    .insert(status.id.clone(), status);
+                            }
+                        }
+                        Err(error) => {
+                            self.pc_component_error = Some(error);
+                        }
+                    }
+                    match catalog {
+                        Ok(value) => {
+                            self.pc_catalog = Some(value);
+                            self.pc_catalog_error = None;
+                        }
+                        Err(error) => {
+                            self.pc_catalog = None;
+                            self.pc_catalog_error = Some(error);
+                        }
+                    }
+                }
+                PcComponentOutcome::Operation { id, install, result } => {
+                    self.pc_component_busy = false;
+                    let label = pc_component_label(&id);
+                    let action = if install { "安装" } else { "移除" };
+                    match result {
+                        Ok(result) => {
+                            self.pc_message = Some(format!(
+                                "{label}{action}完成 · {} 个文件",
+                                result.changed_files
+                            ));
+                            self.refresh_pc_engine();
+                        }
+                        Err(error) => {
+                            self.pc_message = Some(format!("{label}{action}失败：{error}"));
+                        }
+                    }
+                }
+            }
+        } else if component_disconnected {
+            self.pc_component_job = None;
+            self.pc_components_loading = false;
+            self.pc_component_busy = false;
+            self.pc_component_error = Some("容器组件校验线程意外结束，未返回结果".into());
+            changed = true;
+        }
         changed
     }
 
@@ -917,6 +1074,8 @@ impl SettingsUi {
             || self.translation_tests.is_busy()
             || self.pc_maintenance_busy
             || self.restore_picker_pending
+            || self.pc_components_loading
+            || self.pc_component_busy
     }
 
     pub fn advance(&mut self, elapsed: Duration, reduce_motion: bool) -> bool {
@@ -1236,6 +1395,32 @@ impl SettingsUi {
                         if key == "pc.assets.manage" || key == "pc.assets.manage.open"
                 ) {
                     return SettingsUiOutcome::OpenPcFiles;
+                }
+                if let Command::Click { key } = command {
+                    if key == "pc.components.retry" || key == "pc.assets.catalog" {
+                        self.refresh_pc_engine();
+                        return SettingsUiOutcome::Changed;
+                    }
+                    if let Some(id) = key
+                        .strip_prefix("pc.components.")
+                        .filter(|id| PC_RUNTIME_COMPONENTS.iter().any(|(known, _, _)| known == id))
+                    {
+                        if !self.pc_component_busy && !self.pc_components_loading {
+                            let status = self.pc_component_statuses.get(id);
+                            if status.is_some_and(|status| status.removable) {
+                                self.open_dialog(
+                                    SettingsDialog::ConfirmRemoveComponent { id: id.to_owned() },
+                                    reduce_motion,
+                                    dialog_motion,
+                                );
+                                return SettingsUiOutcome::Changed;
+                            }
+                            if status.is_some_and(|status| status.installable) {
+                                self.start_pc_component_operation(id.to_owned(), true);
+                                return SettingsUiOutcome::Changed;
+                            }
+                        }
+                    }
                 }
                 if !self.pc_maintenance_busy && !self.restore_picker_pending
                     && let Command::Click { key } = command
@@ -1798,27 +1983,84 @@ impl SettingsUi {
                     }
                 }
                 "components" => {
-                    controls.push(unsupported_row(
-                        "pc.components.catalog",
-                        "随包组件清单",
-                        "Rust 迁移构建尚未接入 Android Wine 构件载荷清单；以下组件均未校验，不伪装已安装或可安装。",
-                    ));
-                    for (id, title, description) in PC_RUNTIME_COMPONENTS {
+                    let busy = self.pc_component_busy || self.pc_components_loading;
+                    if self.pc_components_loading {
                         controls.push(settings_info_row(
                             AppConsistentSize::default(),
-                            &format!("pc.components.{id}"),
-                            title,
-                            Some(description),
-                            Some("未校验"),
-                            Some(MaterialIcon::ExtensionOutlined),
+                            "pc.components.loading",
+                            "正在校验随包组件与容器文件",
+                            None,
+                            None,
+                            Some(MaterialIcon::HourglassEmptyRounded),
                         ));
                     }
-                    controls.push(unsupported_row(
+                    if let Some(error) = self.pc_component_error.as_deref() {
+                        controls.push(action_row_label(
+                            "pc.components.retry",
+                            "组件校验失败",
+                            error,
+                            MaterialIcon::ErrorOutline,
+                            "重试",
+                            !self.pc_components_loading,
+                            "",
+                            false,
+                        ));
+                    }
+                    if let Some(message) = &self.pc_message {
+                        controls.push(supporting("pc.components.message", message));
+                    }
+                    for (id, title, description) in PC_RUNTIME_COMPONENTS {
+                        let status = self.pc_component_statuses.get(id);
+                        let state_label = match status {
+                            None => "尚未校验",
+                            Some(status) if status.installed => "已校验安装",
+                            Some(status) if status.installable => "随包可安装",
+                            _ => "不可用",
+                        };
+                        let installed = status.is_some_and(|status| status.installed);
+                        let can_install =
+                            status.is_some_and(|status| status.installable) && !busy;
+                        let can_remove = status.is_some_and(|status| status.removable) && !busy;
+                        let detail = status
+                            .map(|status| status.detail.as_str())
+                            .unwrap_or("正在等待真实组件清单校验");
+                        let subtitle = format!("{description} · {state_label}\n{detail}");
+                        let icon = if installed {
+                            MaterialIcon::VerifiedOutlined
+                        } else if status.is_some_and(|status| status.available) {
+                            MaterialIcon::Inventory2Outlined
+                        } else {
+                            MaterialIcon::BlockOutlined
+                        };
+                        let action_label = if installed { "移除" } else { "安装" };
+                        controls.push(component_action_row(
+                            &format!("pc.components.{id}"),
+                            title,
+                            &subtitle,
+                            icon,
+                            action_label,
+                            can_install || can_remove,
+                        ));
+                    }
+                    controls.push(settings_info_row(
+                        AppConsistentSize::default(),
                         "pc.components.verified",
                         "真实组件状态",
-                        "仅随包资产与容器目标 SHA-256 校验一致才显示已安装；未提供的组件不可操作",
+                        Some("仅随包资产与容器目标 SHA-256 校验一致才显示已安装；未提供的组件不可操作"),
+                        None,
+                        Some(MaterialIcon::VerifiedUserOutlined),
                     ));
-                    "0 个已校验 · 0 个可安装".into()
+                    let installed = self
+                        .pc_component_statuses
+                        .values()
+                        .filter(|status| status.installed)
+                        .count();
+                    let available = self
+                        .pc_component_statuses
+                        .values()
+                        .filter(|status| status.installable)
+                        .count();
+                    format!("{installed} 个已校验 · {available} 个可安装")
                 }
                 "developer" => {
                     controls.push(unsupported_row(
@@ -1867,11 +2109,70 @@ impl SettingsUi {
                     "方案会修改实际参数".into()
                 }
                 "assets" => {
-                    controls.push(unsupported_row(
-                        "pc.assets.catalog",
-                        "无法读取 PC 引擎清单",
-                        "Rust 迁移构建未提供 Android Wine 构件清单；不会显示伪造版本、大小或可用 ABI。",
-                    ));
+                    match &self.pc_catalog {
+                        None => {
+                            let reason = self
+                                .pc_catalog_error
+                                .as_deref()
+                                .unwrap_or("正在读取 PC 引擎清单");
+                            controls.push(action_row_label(
+                                "pc.assets.catalog",
+                                "无法读取 PC 引擎清单",
+                                reason,
+                                MaterialIcon::ErrorOutline,
+                                "重试",
+                                !self.pc_components_loading,
+                                "",
+                                false,
+                            ));
+                        }
+                        Some(catalog) => {
+                            for entry in &catalog.entries {
+                                let subtitle = format!("{}\n{}", entry.label, entry.detail);
+                                let trailing = format!(
+                                    "{} · {}\n{}",
+                                    entry.state.label(),
+                                    entry.size_label(),
+                                    entry.version
+                                );
+                                let icon = match entry.state {
+                                    PcEngineAssetState::Ready => MaterialIcon::CheckCircleOutline,
+                                    PcEngineAssetState::ProofRequired => {
+                                        MaterialIcon::FactCheckOutlined
+                                    }
+                                    PcEngineAssetState::ManifestOnly => {
+                                        MaterialIcon::DescriptionOutlined
+                                    }
+                                    PcEngineAssetState::Missing => MaterialIcon::ErrorOutline,
+                                };
+                                controls.push(settings_info_row(
+                                    AppConsistentSize::default(),
+                                    &format!("pc.assets.{}", entry.id),
+                                    &entry.category,
+                                    Some(&subtitle),
+                                    Some(&trailing),
+                                    Some(icon),
+                                ));
+                            }
+                            let verified = if catalog.runnable_abis.is_empty() {
+                                "无".to_owned()
+                            } else {
+                                catalog.runnable_abis.join(", ")
+                            };
+                            let generated_subtitle = format!(
+                                "ABI {} · 已验证 ABI：{}",
+                                catalog.selected_abi, verified
+                            );
+                            controls.push(settings_info_row(
+                                AppConsistentSize::default(),
+                                "pc.assets.generated",
+                                &format!("清单生成时间：{}", catalog.generated_at),
+                                Some(&generated_subtitle),
+                                None,
+                                Some(MaterialIcon::Fingerprint),
+                            ));
+                        }
+                    }
                     controls.push(wine_file_manager_row(
                         crate::pc_engine_file_service::PcEngineFileService::from_environment()
                             .is_available(),
@@ -1888,7 +2189,16 @@ impl SettingsUi {
                     if let Some(message) = &self.pc_message {
                         controls.push(supporting("pc.assets.message", message));
                     }
-                    "未接入构件清单".into()
+                    match &self.pc_catalog {
+                        None => "清单不可用".into(),
+                        Some(catalog) => {
+                            if catalog.has_verified_runtime() {
+                                format!("{} 已验证", catalog.selected_abi)
+                            } else {
+                                format!("{} 待验证", catalog.selected_abi)
+                            }
+                        }
+                    }
                 }
                 _ => String::new(),
             };
@@ -2014,6 +2324,23 @@ impl SettingsUi {
                     &[
                         ("pc.restore.cancel", "取消", ColorRole::Primary),
                         ("pc.restore.confirm", "确认恢复", ColorRole::Primary),
+                    ],
+                )
+            }
+            Some(SettingsDialog::ConfirmRemoveComponent { id }) => {
+                let title = format!("移除 {}？", pc_component_label(id));
+                self.mount_message_dialog(
+                    host,
+                    width,
+                    height,
+                    theme,
+                    font,
+                    "pc.component.remove",
+                    &title,
+                    "只会删除清单拥有且 SHA-256 仍一致的文件；修改过的文件会保留并报错。",
+                    &[
+                        ("pc.component.cancel", "取消", ColorRole::Primary),
+                        ("pc.component.confirm", "移除", ColorRole::Error),
                     ],
                 )
             }
@@ -3761,6 +4088,14 @@ fn discard_container_restore_source(source: &str) {
     {
         let _ = source;
     }
+}
+
+fn pc_component_label(id: &str) -> String {
+    PC_RUNTIME_COMPONENTS
+        .iter()
+        .find(|(known, _, _)| *known == id)
+        .map(|(_, label, _)| (*label).to_owned())
+        .unwrap_or_else(|| id.to_owned())
 }
 
 fn format_maintenance_size(bytes: u64) -> String {

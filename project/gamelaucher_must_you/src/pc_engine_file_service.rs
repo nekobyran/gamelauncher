@@ -45,17 +45,9 @@ impl PcEngineFileService {
     }
 
     pub fn from_environment() -> Self {
-        let configured = std::env::var_os("GAMELAUCHER_WINE_PREFIX_ROOT")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from);
-        if let Some(root) = configured {
-            return Self::new(root);
-        }
-        #[cfg(target_os = "android")]
-        if let Ok(files_dir) = crate::android_host::files_dir() {
-            return Self::new(files_dir.join("prefix"));
-        }
-        Self::unavailable()
+        platform_container_root()
+            .map(Self::new)
+            .unwrap_or_else(Self::unavailable)
     }
 
     pub fn is_available(&self) -> bool {
@@ -323,6 +315,29 @@ impl PcEngineFileService {
         }
         Ok(existing)
     }
+}
+
+pub(crate) fn platform_container_root() -> Option<PathBuf> {
+    if let Some(configured) = std::env::var_os("GAMELAUCHER_WINE_PREFIX_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+    {
+        return Some(configured);
+    }
+    #[cfg(target_os = "android")]
+    if let Ok(files_dir) = crate::android_host::files_dir() {
+        return Some(files_dir.join("prefix"));
+    }
+    None
+}
+
+pub(crate) fn default_backup_root() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    if let Ok(Some(external)) = crate::android_host::external_files_dir() {
+        return Some(external.join("pc-engine-backups"));
+    }
+    platform_container_root()
+        .and_then(|root| root.parent().map(|parent| parent.join("pc-engine-backups")))
 }
 
 struct ExistingEntry {

@@ -4,7 +4,12 @@
 //! anchored dropdowns and the restore dialog are the shared RustUI components.
 //! This module maps the source controls to `AppSettings` and persists them.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::mpsc::{self, Receiver, TryRecvError},
+    time::Duration,
+};
 
 use rustui::{
     core::{
@@ -32,6 +37,10 @@ use rustui::{
 };
 
 use crate::{
+    pc_engine_maintenance::{
+        PcEngineBackupResult, PcEngineClearResult, PcEngineMaintenanceService,
+        PcEngineRestoreResult,
+    },
     screen_translation_settings::{
         ScreenTranslationProfile, ScreenTranslationSettings, luna_base_uri, openai_completions_uri,
     },
@@ -70,6 +79,8 @@ const PC_CATEGORIES: [(&str, &str); 9] = [
 ];
 const RESTORE_EXPLANATION: &str =
     "运行参数和应用外观偏好将恢复默认；游戏、下载与资源登录信息保留。";
+const PC_RESTORE_EXPLANATION: &str =
+    "恢复容器参数与组件选择的默认值并保存；不会删除游戏或 Wine 数据。";
 const PC_RUNTIME_COMPONENTS: [(&str, &str, &str); 12] = [
     ("mono", "Wine Mono", ".NET Framework 兼容运行时"),
     ("cjk_fonts", "中日韩字体", "改善中文、日文与韩文显示"),
@@ -192,6 +203,11 @@ impl ProfileDraft {
 enum SettingsDialog {
     Restore,
     RestorePcEngine,
+    ConfirmClearContainer,
+    ChooseRestoreSource,
+    ConfirmRestoreContainer {
+        source: String,
+    },
     EditProfile {
         draft: ProfileDraft,
     },
@@ -217,6 +233,18 @@ pub struct SettingsUi {
     secret_store: crate::translation_secret_store::TranslationSecretStore,
     message: Option<String>,
     translation_tests: crate::translation_connection_controller::TranslationConnectionController,
+    pc_message: Option<String>,
+    pc_maintenance_busy: bool,
+    pc_maintenance_job: Option<Receiver<PcMaintenanceOutcome>>,
+    restore_picker_pending: bool,
+    last_reduce_motion: bool,
+    last_dialog_motion: AppMaterialDialogMotion,
+}
+
+enum PcMaintenanceOutcome {
+    Backup(Result<PcEngineBackupResult, String>),
+    Clear(Result<PcEngineClearResult, String>),
+    Restore(Result<PcEngineRestoreResult, String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -288,6 +316,12 @@ impl SettingsUi {
             message: None,
             translation_tests:
                 crate::translation_connection_controller::TranslationConnectionController::new(),
+            pc_message: None,
+            pc_maintenance_busy: false,
+            pc_maintenance_job: None,
+            restore_picker_pending: false,
+            last_reduce_motion: false,
+            last_dialog_motion: AppMaterialDialogMotion::default(),
         }
     }
 
@@ -512,6 +546,64 @@ impl SettingsUi {
                 }
                 SettingsUiOutcome::Unchanged
             }
+            SettingsDialog::ConfirmClearContainer => {
+                if background
+                    || matches!(command, Command::Click { key } if key == "pc.clear.cancel")
+                {
+                    self.dismiss_dialog(background);
+                    return SettingsUiOutcome::Changed;
+                }
+                if matches!(command, Command::Click { key } if key == "pc.clear.confirm") {
+                    self.start_pc_clear();
+                    self.dismiss_dialog(false);
+                    return SettingsUiOutcome::Changed;
+                }
+                SettingsUiOutcome::Unchanged
+            }
+            SettingsDialog::ChooseRestoreSource => {
+                if background
+                    || matches!(command, Command::Click { key } if key == "pc.restore.cancel")
+                {
+                    self.dismiss_dialog(background);
+                    return SettingsUiOutcome::Changed;
+                }
+                if let Command::Click { key } = command
+                    && matches!(
+                        key.as_str(),
+                        "pc.restore.pick_directory" | "pc.restore.pick_zip"
+                    )
+                {
+                    let directory = key == "pc.restore.pick_directory";
+                    match start_container_restore_picker(directory) {
+                        Ok(()) => {
+                            self.restore_picker_pending = true;
+                            self.dismiss_dialog(false);
+                        }
+                        Err(error) => {
+                            self.pc_message =
+                                Some(format!("打开系统文件选择器失败：{error}"));
+                            self.dismiss_dialog(false);
+                        }
+                    }
+                    return SettingsUiOutcome::Changed;
+                }
+                SettingsUiOutcome::Unchanged
+            }
+            SettingsDialog::ConfirmRestoreContainer { source } => {
+                if background
+                    || matches!(command, Command::Click { key } if key == "pc.restore.cancel")
+                {
+                    discard_container_restore_source(&source);
+                    self.dismiss_dialog(background);
+                    return SettingsUiOutcome::Changed;
+                }
+                if matches!(command, Command::Click { key } if key == "pc.restore.confirm") {
+                    self.start_pc_restore(source);
+                    self.dismiss_dialog(false);
+                    return SettingsUiOutcome::Changed;
+                }
+                SettingsUiOutcome::Unchanged
+            }
             SettingsDialog::EditProfile { mut draft } => {
                 if background
                     || matches!(command, Command::Click { key } if key == "translation.profile.cancel")
@@ -698,12 +790,133 @@ impl SettingsUi {
         }
     }
 
-    pub fn poll(&mut self) -> bool {
-        self.translation_tests.poll()
+    fn start_pc_backup(&mut self, output_directory: String) {
+        let service = PcEngineMaintenanceService::from_environment();
+        let output = (!output_directory.trim().is_empty()).then_some(output_directory);
+        let (sender, receiver) = mpsc::channel();
+        self.pc_maintenance_busy = true;
+        self.pc_maintenance_job = Some(receiver);
+        self.pc_message = Some("正在备份 Wine 容器…".into());
+        std::thread::spawn(move || {
+            let _ = sender.send(PcMaintenanceOutcome::Backup(
+                service.backup_container(output.as_deref()),
+            ));
+        });
+    }
+
+    fn start_pc_clear(&mut self) {
+        let service = PcEngineMaintenanceService::from_environment();
+        let (sender, receiver) = mpsc::channel();
+        self.pc_maintenance_busy = true;
+        self.pc_maintenance_job = Some(receiver);
+        self.pc_message = Some("正在清除 Wine 容器…".into());
+        std::thread::spawn(move || {
+            let _ = sender.send(PcMaintenanceOutcome::Clear(service.clear_container_data()));
+        });
+    }
+
+    fn start_pc_restore(&mut self, source: String) {
+        let service = PcEngineMaintenanceService::from_environment();
+        let (sender, receiver) = mpsc::channel();
+        self.pc_maintenance_busy = true;
+        self.pc_maintenance_job = Some(receiver);
+        self.pc_message = Some("正在恢复 Wine 容器…".into());
+        std::thread::spawn(move || {
+            let result = service.restore_container(&source);
+            discard_container_restore_source(&source);
+            let _ = sender.send(PcMaintenanceOutcome::Restore(result));
+        });
+    }
+
+    pub fn poll(&mut self, settings: &mut AppSettings) -> bool {
+        let mut changed = self.translation_tests.poll();
+        if self.restore_picker_pending {
+            match poll_container_restore_picker() {
+                Ok(None) => {}
+                Ok(Some(None)) => {
+                    self.restore_picker_pending = false;
+                    changed = true;
+                }
+                Ok(Some(Some(path))) => {
+                    self.restore_picker_pending = false;
+                    self.open_dialog(
+                        SettingsDialog::ConfirmRestoreContainer {
+                            source: path.to_string_lossy().into_owned(),
+                        },
+                        self.last_reduce_motion,
+                        self.last_dialog_motion,
+                    );
+                    changed = true;
+                }
+                Err(error) => {
+                    self.restore_picker_pending = false;
+                    self.pc_message = Some(format!("文件选择失败：{error}"));
+                    changed = true;
+                }
+            }
+        }
+        let mut outcome = None;
+        let mut disconnected = false;
+        if let Some(receiver) = self.pc_maintenance_job.as_ref() {
+            match receiver.try_recv() {
+                Ok(value) => outcome = Some(value),
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => disconnected = true,
+            }
+        }
+        if let Some(outcome) = outcome {
+            self.pc_maintenance_job = None;
+            self.pc_maintenance_busy = false;
+            changed = true;
+            match outcome {
+                PcMaintenanceOutcome::Backup(Ok(result)) => {
+                    if let Some(parent) = Path::new(&result.path).parent() {
+                        settings.pc_engine.backup_path =
+                            parent.to_string_lossy().into_owned();
+                    }
+                    settings.pc_engine.last_backup_iso = Some(result.created_at);
+                    self.pc_message = Some(format!(
+                        "备份完成：{} 个文件，{}",
+                        result.file_count,
+                        format_maintenance_size(result.size_bytes)
+                    ));
+                }
+                PcMaintenanceOutcome::Backup(Err(error)) => {
+                    self.pc_message = Some(format!("备份失败：{error}"));
+                }
+                PcMaintenanceOutcome::Clear(Ok(result)) => {
+                    settings.pc_engine.last_backup_iso = None;
+                    self.pc_message =
+                        Some(format!("已清除 {} 个容器条目", result.deleted_entries));
+                }
+                PcMaintenanceOutcome::Clear(Err(error)) => {
+                    self.pc_message = Some(format!("清除失败：{error}"));
+                }
+                PcMaintenanceOutcome::Restore(Ok(result)) => {
+                    self.pc_message = Some(format!(
+                        "恢复完成：{} 个文件，{}",
+                        result.file_count,
+                        format_maintenance_size(result.size_bytes)
+                    ));
+                }
+                PcMaintenanceOutcome::Restore(Err(error)) => {
+                    self.pc_message = Some(format!("恢复失败：{error}"));
+                }
+            }
+        } else if disconnected {
+            self.pc_maintenance_job = None;
+            self.pc_maintenance_busy = false;
+            self.pc_message = Some("容器维护线程意外结束，未返回结果".into());
+            changed = true;
+        }
+        changed
     }
 
     pub fn is_busy(&self) -> bool {
-        self.is_animating() || self.translation_tests.is_busy()
+        self.is_animating()
+            || self.translation_tests.is_busy()
+            || self.pc_maintenance_busy
+            || self.restore_picker_pending
     }
 
     pub fn advance(&mut self, elapsed: Duration, reduce_motion: bool) -> bool {
@@ -987,6 +1200,8 @@ impl SettingsUi {
         reduce_motion: bool,
         dialog_motion: AppMaterialDialogMotion,
     ) -> SettingsUiOutcome {
+        self.last_reduce_motion = reduce_motion;
+        self.last_dialog_motion = dialog_motion;
         if self.dialog.is_some() {
             return self.update_dialog(command, settings);
         }
@@ -1021,6 +1236,33 @@ impl SettingsUi {
                         if key == "pc.assets.manage" || key == "pc.assets.manage.open"
                 ) {
                     return SettingsUiOutcome::OpenPcFiles;
+                }
+                if !self.pc_maintenance_busy && !self.restore_picker_pending
+                    && let Command::Click { key } = command
+                {
+                    match key.as_str() {
+                        "pc.backup.now" | "pc.backup.now.open" => {
+                            self.start_pc_backup(settings.pc_engine.backup_path.clone());
+                            return SettingsUiOutcome::Changed;
+                        }
+                        "pc.backup.restore" | "pc.backup.restore.open" => {
+                            self.open_dialog(
+                                SettingsDialog::ChooseRestoreSource,
+                                reduce_motion,
+                                dialog_motion,
+                            );
+                            return SettingsUiOutcome::Changed;
+                        }
+                        "pc.assets.clear" | "pc.assets.clear.open" => {
+                            self.open_dialog(
+                                SettingsDialog::ConfirmClearContainer,
+                                reduce_motion,
+                                dialog_motion,
+                            );
+                            return SettingsUiOutcome::Changed;
+                        }
+                        _ => {}
+                    }
                 }
                 let changed = match command {
                     Command::Click { key } if key.starts_with("pc.preset.") => {
@@ -1175,6 +1417,8 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> Vec<AppSettingsKeyedCategory> {
         let pc = &settings.pc_engine;
+        let maintenance_available =
+            PcEngineMaintenanceService::from_environment().is_available();
         let mut categories = Vec::new();
         for (key, label) in PC_CATEGORIES {
             let mut controls = Vec::new();
@@ -1516,7 +1760,7 @@ impl SettingsUi {
                         &pc.backup_path,
                         "使用应用默认备份目录",
                         false,
-                        false,
+                        maintenance_available,
                     ));
                     controls.push(settings_info_row(
                         AppConsistentSize::default(),
@@ -1526,17 +1770,32 @@ impl SettingsUi {
                         None,
                         Some(MaterialIcon::History),
                     ));
-                    controls.push(unsupported_row(
+                    controls.push(action_row(
                         "pc.backup.now",
                         "立即备份 Wine 容器",
+                        "保存注册表、虚拟 C 盘与游戏存档；跳过外部盘符链接",
+                        MaterialIcon::ArchiveOutlined,
+                        maintenance_available,
                         "当前宿主没有 Android Wine 容器",
+                        false,
                     ));
-                    controls.push(unsupported_row(
+                    controls.push(action_row(
                         "pc.backup.restore",
                         "从备份恢复 Wine 容器",
+                        "选择 ZIP 或 prefix 目录；校验通过后事务替换，拒绝路径穿越",
+                        MaterialIcon::SettingsBackupRestore,
+                        maintenance_available,
                         "当前宿主没有 Android Wine 容器恢复后端",
+                        false,
                     ));
-                    "当前宿主不可用".into()
+                    if let Some(message) = &self.pc_message {
+                        controls.push(supporting("pc.backup.message", message));
+                    }
+                    if maintenance_available {
+                        "手动备份与事务恢复".into()
+                    } else {
+                        "当前宿主不可用".into()
+                    }
                 }
                 "components" => {
                     controls.push(unsupported_row(
@@ -1617,11 +1876,18 @@ impl SettingsUi {
                         crate::pc_engine_file_service::PcEngineFileService::from_environment()
                             .is_available(),
                     ));
-                    controls.push(unsupported_row(
+                    controls.push(action_row(
                         "pc.assets.clear",
                         "清除 Wine 容器数据",
+                        "删除虚拟 C 盘与注册表；保留已配置引擎，下一次启动会重建容器",
+                        MaterialIcon::DeleteForeverOutlined,
+                        maintenance_available,
                         "当前宿主没有 Android Wine 容器，入口已禁用",
+                        true,
                     ));
+                    if let Some(message) = &self.pc_message {
+                        controls.push(supporting("pc.assets.message", message));
+                    }
                     "未接入构件清单".into()
                 }
                 _ => String::new(),
@@ -1663,8 +1929,93 @@ impl SettingsUi {
         font: &mut CpuRenderer,
     ) -> View {
         match &self.dialog_kind {
-            Some(SettingsDialog::Restore | SettingsDialog::RestorePcEngine) => {
-                self.mount_restore_dialog(host, width, height, theme, font)
+            Some(SettingsDialog::Restore) => self.mount_message_dialog(
+                host,
+                width,
+                height,
+                theme,
+                font,
+                "settings.restore",
+                AppSettingsPage::RESTORE_TITLE,
+                RESTORE_EXPLANATION,
+                &[
+                    ("settings.restore.cancel", "取消", ColorRole::Primary),
+                    (
+                        "settings.restore.confirm",
+                        "恢复默认",
+                        ColorRole::Error,
+                    ),
+                ],
+            ),
+            Some(SettingsDialog::RestorePcEngine) => self.mount_message_dialog(
+                host,
+                width,
+                height,
+                theme,
+                font,
+                "settings.restore",
+                AppSettingsPage::RESTORE_TITLE,
+                PC_RESTORE_EXPLANATION,
+                &[
+                    ("settings.restore.cancel", "取消", ColorRole::Primary),
+                    (
+                        "settings.restore.confirm",
+                        "恢复默认",
+                        ColorRole::Error,
+                    ),
+                ],
+            ),
+            Some(SettingsDialog::ConfirmClearContainer) => self.mount_message_dialog(
+                host,
+                width,
+                height,
+                theme,
+                font,
+                "pc.clear",
+                "清除 Wine 容器数据？",
+                "将删除虚拟 C 盘、注册表及其中的存档。已配置的 Wine 引擎不会删除。",
+                &[
+                    ("pc.clear.cancel", "取消", ColorRole::Primary),
+                    ("pc.clear.confirm", "清除", ColorRole::Error),
+                ],
+            ),
+            Some(SettingsDialog::ChooseRestoreSource) => self.mount_message_dialog(
+                host,
+                width,
+                height,
+                theme,
+                font,
+                "pc.restore.source",
+                "选择恢复来源",
+                "ZIP 必须包含顶层 prefix/；目录必须包含 drive_c 与 Wine 注册表。",
+                &[
+                    ("pc.restore.cancel", "取消", ColorRole::Primary),
+                    (
+                        "pc.restore.pick_directory",
+                        "选择目录",
+                        ColorRole::Primary,
+                    ),
+                    ("pc.restore.pick_zip", "选择 ZIP", ColorRole::Primary),
+                ],
+            ),
+            Some(SettingsDialog::ConfirmRestoreContainer { source }) => {
+                let explanation = format!(
+                    "来源：{source}\n\n恢复会先完整校验并写入临时目录，再事务替换当前 prefix。失败会回滚，不会覆盖工作区或容器外文件。"
+                );
+                self.mount_message_dialog(
+                    host,
+                    width,
+                    height,
+                    theme,
+                    font,
+                    "pc.restore.confirm-dialog",
+                    "恢复并替换当前 Wine 容器？",
+                    &explanation,
+                    &[
+                        ("pc.restore.cancel", "取消", ColorRole::Primary),
+                        ("pc.restore.confirm", "确认恢复", ColorRole::Primary),
+                    ],
+                )
             }
             Some(SettingsDialog::EditProfile { draft }) => {
                 self.mount_profile_dialog(host, width, height, theme, font, draft)
@@ -1676,13 +2027,17 @@ impl SettingsUi {
         }
     }
 
-    fn mount_restore_dialog(
+    fn mount_message_dialog(
         &self,
         host: View,
         width: f32,
         height: f32,
         theme: &Theme,
         font: &mut CpuRenderer,
+        dialog_key: &str,
+        title_text: &str,
+        body_text: &str,
+        buttons: &[(&str, &str, ColorRole)],
     ) -> View {
         let Some(modal) = self.dialog.as_ref() else {
             return host;
@@ -1708,7 +2063,7 @@ impl SettingsUi {
         let title_height = measure_styled(
             font,
             theme,
-            AppSettingsPage::RESTORE_TITLE,
+            title_text,
             20.0,
             content_width,
             Some(title_format),
@@ -1718,7 +2073,7 @@ impl SettingsUi {
         let body_height = measure_styled(
             font,
             theme,
-            RESTORE_EXPLANATION,
+            body_text,
             13.0,
             content_width,
             Some(body_format),
@@ -1740,28 +2095,16 @@ impl SettingsUi {
             };
             measure_styled(font, theme, caption, 13.0, None, Some(format)).width + 20.0
         };
-        let cancel_width = action_width("取消", font);
-        let restore_width = action_width("恢复默认", font);
-        let actions = vec![
-            AppDialogAction {
-                view: dialog_action(
-                    "settings.restore.cancel",
-                    "取消",
-                    ColorRole::Primary,
-                    cancel_width,
-                ),
-                width: cancel_width,
-            },
-            AppDialogAction {
-                view: dialog_action(
-                    "settings.restore.confirm",
-                    "恢复默认",
-                    ColorRole::Error,
-                    restore_width,
-                ),
-                width: restore_width,
-            },
-        ];
+        let actions: Vec<AppDialogAction> = buttons
+            .iter()
+            .map(|(key, label, color)| {
+                let width = action_width(label, font);
+                AppDialogAction {
+                    view: dialog_action(key, label, *color, width),
+                    width,
+                }
+            })
+            .collect();
         let intrinsic = DrawSize::new(
             360.0,
             AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
@@ -1771,27 +2114,27 @@ impl SettingsUi {
         };
         let body_size = Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
         let dialog = AppMaterialDialog {
-            semantic_title: AppSettingsPage::RESTORE_TITLE.into(),
+            semantic_title: title_text.into(),
             ..AppMaterialDialog::default()
         };
         let title = text(
-            "settings.restore.title",
-            AppSettingsPage::RESTORE_TITLE,
+            &format!("{dialog_key}.title"),
+            title_text,
             20.0,
             ColorRole::OnSurface,
             true,
         )
         .with_text_format(title_format);
         let explanation = text(
-            "settings.restore.explanation",
-            RESTORE_EXPLANATION,
+            &format!("{dialog_key}.explanation"),
+            body_text,
             13.0,
             ColorRole::OnSurface,
             false,
         )
         .with_text_format(body_format);
         let child = dialog.view(
-            "settings.restore",
+            dialog_key,
             body_size,
             metrics,
             None,
@@ -1800,7 +2143,7 @@ impl SettingsUi {
             actions,
         );
         modal.mount_at_width(
-            "settings.restore",
+            dialog_key,
             host,
             child,
             viewport,
@@ -3384,6 +3727,44 @@ impl SettingsUi {
         })
         .disabled(!enabled)
     }
+}
+
+fn start_container_restore_picker(directory: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android_host::start_restore_picker(directory)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = directory;
+        Err("当前宿主没有可用的系统文件选择器".into())
+    }
+}
+
+fn poll_container_restore_picker() -> Result<Option<Option<std::path::PathBuf>>, String> {
+    #[cfg(target_os = "android")]
+    {
+        crate::android_host::poll_restore_picker()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(Some(None))
+    }
+}
+
+fn discard_container_restore_source(source: &str) {
+    #[cfg(target_os = "android")]
+    {
+        let _ = crate::android_host::discard_restore_source(source);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = source;
+    }
+}
+
+fn format_maintenance_size(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / 1024.0 / 1024.0)
 }
 
 #[cfg(test)]

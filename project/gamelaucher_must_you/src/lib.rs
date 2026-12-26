@@ -32,6 +32,7 @@ mod package_executor;
 mod package_history_ui;
 mod pc_engine_file_manager_ui;
 mod pc_engine_file_service;
+mod pc_engine_maintenance;
 mod pc_engine_settings;
 mod resource_catalog_service;
 mod resource_detail;

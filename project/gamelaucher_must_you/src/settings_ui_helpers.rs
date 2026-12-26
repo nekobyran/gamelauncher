@@ -107,25 +107,45 @@ pub(super) fn unsupported_row(key: &str, title: &str, reason: &str) -> View {
 }
 
 pub(super) fn wine_file_manager_row(available: bool) -> View {
-    if !available {
-        return unsupported_row(
-            "pc.assets.manage",
-            "管理 Wine 容器文件",
-            "当前宿主没有可验证的 Wine 容器根目录，入口已禁用",
-        );
+    action_row(
+        "pc.assets.manage",
+        "管理 Wine 容器文件",
+        "真实浏览、复制、移动、重命名、删除与新建目录；限制在 prefix 根内",
+        MaterialIcon::FolderOpenRounded,
+        available,
+        "当前宿主没有可验证的 Wine 容器根目录，入口已禁用",
+        false,
+    )
+}
+
+pub(super) fn action_row(
+    key: &str,
+    title: &str,
+    subtitle: &str,
+    icon: MaterialIcon,
+    enabled: bool,
+    disabled_reason: &str,
+    destructive: bool,
+) -> View {
+    if !enabled {
+        return unsupported_row(key, title, disabled_reason);
     }
-    let key = "pc.assets.manage";
-    let mut row = AppSettingsTile::new("管理 Wine 容器文件")
-        .subtitle("真实浏览、复制、移动、重命名、删除与新建目录；限制在 prefix 根内")
-        .icon(MaterialIcon::FolderOpenRounded)
+    let mut row = AppSettingsTile::new(title)
+        .subtitle(subtitle)
+        .icon(icon)
+        .error(destructive)
         .open(key, "打开");
     let _ = row.children.pop();
     row.widget = Widget::HitTarget {
-        label: "管理 Wine 容器文件".into(),
+        label: title.into(),
+    };
+    let color = if destructive {
+        ColorRole::Error
+    } else {
+        ColorRole::OnSurface
     };
     row.hit_target_style = Some(
-        HitTargetStyle::new(ColorRole::OnSurface, 12.0, 0.08, 0.10, 0.10)
-            .with_keyboard_focus_only(),
+        HitTargetStyle::new(color, 12.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
     );
     row.animated_button_hover = true;
     row

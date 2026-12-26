@@ -87,6 +87,87 @@ pub fn files_dir() -> Result<PathBuf, String> {
     Ok(PathBuf::from(value))
 }
 
+pub fn external_files_dir() -> Result<Option<PathBuf>, String> {
+    with_activity(|env, activity| {
+        let result = env
+            .call_method(
+                activity,
+                "rustUiExternalFilesDir",
+                "()Ljava/lang/String;",
+                &[],
+            )?
+            .l()?;
+        if result.is_null() {
+            return Ok(None);
+        }
+        let text = JString::from(result);
+        let value = env.get_string(&text)?;
+        Ok(Some(PathBuf::from(String::from(value))))
+    })
+}
+
+pub fn start_restore_picker(directory: bool) -> Result<(), String> {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            "rustUiStartRestorePicker",
+            "(Z)V",
+            &[JValue::Bool(u8::from(directory))],
+        )?;
+        Ok(())
+    })
+}
+
+pub fn poll_restore_picker() -> Result<Option<Option<PathBuf>>, String> {
+    let json = with_activity(|env, activity| {
+        let result = env
+            .call_method(
+                activity,
+                "rustUiTakeContainerRestoreResult",
+                "()Ljava/lang/String;",
+                &[],
+            )?
+            .l()?;
+        let text = JString::from(result);
+        let value = env.get_string(&text)?;
+        Ok(String::from(value))
+    })?;
+    if json.is_empty() || json == "pending" {
+        return Ok(None);
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(&json).map_err(|error| format!("无效的文件选择结果：{error}"))?;
+    if let Some(error) = value.get("error").and_then(|item| item.as_str()) {
+        return Err(error.to_owned());
+    }
+    if value
+        .get("cancelled")
+        .and_then(|item| item.as_bool())
+        .unwrap_or(false)
+    {
+        return Ok(Some(None));
+    }
+    let path = value
+        .get("path")
+        .and_then(|item| item.as_str())
+        .filter(|item| !item.is_empty())
+        .ok_or_else(|| "文件选择没有返回可用路径".to_owned())?;
+    Ok(Some(Some(PathBuf::from(path))))
+}
+
+pub fn discard_restore_source(path: &str) -> Result<(), String> {
+    with_activity(|env, activity| {
+        let value = env.new_string(path)?;
+        env.call_method(
+            activity,
+            "rustUiDiscardContainerRestoreSource",
+            "(Ljava/lang/String;)V",
+            &[JValue::Object(&value)],
+        )?;
+        Ok(())
+    })
+}
+
 pub fn probe_package(package_id: &str) -> Result<AndroidPackageProbe, String> {
     let json = with_activity(|env, activity| {
         let id = env.new_string(package_id)?;

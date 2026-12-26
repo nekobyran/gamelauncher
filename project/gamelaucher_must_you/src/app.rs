@@ -1779,7 +1779,11 @@ impl WindowApp for LauncherApp {
                 SettingsRoute::Full | SettingsRoute::PcEngine
             );
         let settings_was_animating = settings_visible && self.settings_ui.is_animating();
-        let settings_polled = settings_visible && self.settings_ui.poll();
+        let settings_polled =
+            settings_visible && self.settings_ui.poll(&mut self.state.settings);
+        if settings_polled {
+            self.state.settings.save();
+        }
         let settings_animating =
             settings_visible && self.settings_ui.advance(elapsed, reduce_motion);
         let settings_busy = settings_visible && self.settings_ui.is_busy();

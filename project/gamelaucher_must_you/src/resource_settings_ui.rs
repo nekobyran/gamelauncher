@@ -109,7 +109,7 @@ impl ResourceSettingsUi {
             }
             Some(AppSettingsEvent::RequestRestoreConfirmation) => {
                 let mut modal = show_app_material_dialog_with_motion(
-                    DialogPresentation::Desktop,
+                    crate::game_launcher_layout::DIALOG_PRESENTATION,
                     reduce_motion,
                     Some(self.page.restore_key()),
                     dialog_motion,
@@ -206,8 +206,8 @@ impl ResourceSettingsUi {
         business: &ResourceSettingsController,
         reduce_motion: bool,
     ) -> View {
-        let desktop = true;
-        let row_width = (width - 56.0).clamp(1.0, 760.0);
+        let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+        let row_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
         let ready = business.is_ready();
         self.page.save_enabled = ready;
         self.page.restore_defaults_enabled = ready;
@@ -281,7 +281,7 @@ impl ResourceSettingsUi {
             AppSettingsPageViewOptions::new(rustui::core::Size::new(width, body_height), &widths);
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
-        options.header.max_height = Some(height);
+        options.header.max_height = None;
         options.max_label_height = f64::from(label_height);
         options.reduce_motion = reduce_motion;
         let page = self.page.view_measured_with_logical_width(

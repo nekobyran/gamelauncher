@@ -45,10 +45,17 @@ impl PcEngineFileService {
     }
 
     pub fn from_environment() -> Self {
-        std::env::var_os("GAMELAUCHER_WINE_PREFIX_ROOT")
+        let configured = std::env::var_os("GAMELAUCHER_WINE_PREFIX_ROOT")
             .filter(|value| !value.is_empty())
-            .map(|value| Self::new(PathBuf::from(value)))
-            .unwrap_or_else(Self::unavailable)
+            .map(PathBuf::from);
+        if let Some(root) = configured {
+            return Self::new(root);
+        }
+        #[cfg(target_os = "android")]
+        if let Ok(files_dir) = crate::android_host::files_dir() {
+            return Self::new(files_dir.join("prefix"));
+        }
+        Self::unavailable()
     }
 
     pub fn is_available(&self) -> bool {
@@ -547,5 +554,13 @@ mod tests {
         assert!(service.copy("folder", "folder", Some("nested")).is_err());
         assert!(!root.join("folder/nested").exists());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn android_container_root_matches_the_native_files_directory() {
+        let files_dir = PathBuf::from("/data/user/0/org.gamelauncher.mustyou/files");
+        let root = files_dir.join("prefix");
+        let service = PcEngineFileService::new(&root);
+        assert_eq!(service.root(), Some(root.as_path()));
     }
 }

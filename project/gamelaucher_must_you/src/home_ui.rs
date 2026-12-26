@@ -719,7 +719,7 @@ impl HomeUi {
             return;
         }
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             None,
             dialog_motion,

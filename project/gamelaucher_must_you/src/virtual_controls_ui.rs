@@ -554,7 +554,7 @@ impl VirtualControlsUi {
             DialogKind::Delete { .. } => "virtual-controls.delete",
         };
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             Some(anchor.into()),
             dialog_motion,
@@ -850,14 +850,14 @@ impl VirtualControlsUi {
                     .view(),
                 ];
                 (
-                    header.view(PROFILE_HEADER_KEY, true, 0.0, true),
+                    header.view(PROFILE_HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true),
                     self.profiles_view(width, height, theme, font, reduce_motion),
                 )
             }
             Screen::Editor(editor) => (
                 AppPageHeader::new(editor.profile.name.clone()).view(
                     EDITOR_HEADER_KEY,
-                    true,
+                    crate::game_launcher_layout::DESKTOP_LAYOUT,
                     0.0,
                     true,
                 ),

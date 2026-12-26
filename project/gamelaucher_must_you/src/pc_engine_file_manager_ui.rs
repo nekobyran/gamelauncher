@@ -332,7 +332,7 @@ impl PcEngineFileManagerUi {
             MaterialIcon::Refresh,
             busy,
         )];
-        let header = header.view(HEADER_KEY, true, 0.0, true);
+        let header = header.view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
 
         let horizontal_padding = if width < 600.0 {
             16.0
@@ -973,7 +973,7 @@ impl PcEngineFileManagerUi {
         dialog_motion: AppMaterialDialogMotion,
     ) {
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             Some(anchor.into()),
             dialog_motion,

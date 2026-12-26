@@ -281,7 +281,7 @@ impl ResourceDetailUi {
         let header = header.view_with_options(
             "resource-detail-header",
             AppHeaderEnvironment {
-                desktop: true,
+                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
         );

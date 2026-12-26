@@ -203,7 +203,7 @@ impl ResourcesUi {
         let header = header.view_with_options(
             "resources-header",
             AppHeaderEnvironment {
-                desktop: true,
+                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
         );
@@ -235,7 +235,7 @@ impl ResourcesUi {
                 width: f64::from(inner_width),
                 label_widths: &label_widths,
                 max_label_height: f64::from(max_label_height),
-                desktop: true,
+                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 rtl: false,
                 actions_width: 0.0,
                 transparent_window: false,

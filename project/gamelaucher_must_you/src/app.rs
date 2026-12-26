@@ -10,7 +10,7 @@ use rustui::{
         },
     },
     material::{Density, Theme, ThemeConfig, measure_styled},
-    native::{FrameOverlay, FrameStep, FrameTiming, WindowApp},
+    native::{FrameOverlay, FrameStep, FrameTiming, InputHook, WindowApp},
     platform::{AppContext, AppEvent, ButtonState, FrameRequest, WindowId},
     render::CpuRenderer,
 };
@@ -36,7 +36,7 @@ use crate::{
     resources_ui::ResourcesUi,
     runtime_components_ui::{RuntimeComponentsOutcome, RuntimeComponentsUi},
     scrape_select_ui::{ScrapePoll, ScrapeSelectOutcome, ScrapeSelectUi},
-    settings_ui::{SettingsUi, SettingsUiOutcome},
+    settings_ui::{SettingsCategoryInput, SettingsUi, SettingsUiOutcome},
     state::{AppState, GameEntry, Section},
     ui,
     virtual_controls_ui::{VirtualControlsOutcome, VirtualControlsUi},
@@ -150,7 +150,12 @@ impl LauncherApp {
     }
 
     fn theme_config(&self) -> ThemeConfig {
-        self.state.settings.theme_config()
+        let mut config = self.state.settings.theme_config();
+        #[cfg(target_os = "android")]
+        {
+            config.density = Density::Comfortable;
+        }
+        config
     }
 
     fn poll_package_job(&mut self) -> bool {
@@ -291,6 +296,74 @@ impl LauncherApp {
                 let view = ui.view(width, height, &theme, &mut self.font, reduce_motion);
                 return ui.mount_overlays(view, width, height, &theme, &mut self.font);
             }
+        }
+        if self.state.section == Section::Settings
+            && matches!(self.settings_route, SettingsRoute::Full | SettingsRoute::PcEngine)
+        {
+            let (width, height) = (self.viewport.width, self.viewport.height);
+            let view = if self.settings_route == SettingsRoute::PcEngine {
+                self.settings_ui.view_pc_page(
+                    width,
+                    height,
+                    &theme,
+                    &mut self.font,
+                    &self.state.settings,
+                    reduce_motion,
+                )
+            } else {
+                self.settings_ui.view_page(
+                    width,
+                    height,
+                    &theme,
+                    &mut self.font,
+                    &self.state.settings,
+                    reduce_motion,
+                )
+            };
+            let view = self.settings_ui.mount_overlay(
+                view,
+                width,
+                height,
+                &theme,
+                &mut self.font,
+                reduce_motion,
+            );
+            return self
+                .settings_ui
+                .mount_dialog(view, width, height, &theme, &mut self.font);
+        }
+        if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::ResourceSearch
+        {
+            let (width, height) = (self.viewport.width, self.viewport.height);
+            let view = self.resource_ui.view_page(
+                width,
+                height,
+                &theme,
+                &mut self.font,
+                &self.state.resource_settings,
+                reduce_motion,
+            );
+            return self
+                .resource_ui
+                .mount_dialog(view, width, height, &theme, &mut self.font);
+        }
+        if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::VirtualControls
+        {
+            let (width, height) = (self.viewport.width, self.viewport.height);
+            if let Some(ui) = self.virtual_controls.as_mut() {
+                let view = ui.view(width, height, &theme, &mut self.font, reduce_motion);
+                return ui.mount_overlays(
+                    view,
+                    width,
+                    height,
+                    &theme,
+                    &mut self.font,
+                    reduce_motion,
+                );
+            }
+            return View::group("virtual-controls.missing", []);
         }
         if self.compatibility_lab.is_some() {
             let (width, height) = (self.viewport.width, self.viewport.height);
@@ -477,7 +550,7 @@ impl LauncherApp {
             width,
             height,
             window_width: width,
-            desktop: true,
+            desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
             landscape: width > height,
             reduce_motion: theme_config.reduce_motion,
             dark: theme_config.dark,
@@ -681,6 +754,32 @@ impl WindowApp for LauncherApp {
             self.resources.activate();
         }
         self.render()
+    }
+
+    fn input(
+        &mut self,
+        _window: WindowId,
+        input: &rustui::core::Input,
+        _ctx: &mut AppContext,
+    ) -> InputHook {
+        if self.state.section != Section::Settings
+            || !matches!(
+                self.settings_route,
+                SettingsRoute::Full | SettingsRoute::PcEngine
+            )
+            || self.settings_ui.has_dialog()
+        {
+            return InputHook::Pass;
+        }
+        match self.settings_ui.intercept_input(input) {
+            SettingsCategoryInput::Pass => InputHook::Pass,
+            SettingsCategoryInput::Consumed => InputHook::Consumed,
+            SettingsCategoryInput::Rebuild => InputHook::Rebuild(self.render()),
+            SettingsCategoryInput::CancelPointer => InputHook::CancelPointer,
+            SettingsCategoryInput::CancelPointerAndRebuild => {
+                InputHook::CancelPointerAndRebuild(self.render())
+            }
+        }
     }
 
     fn update(

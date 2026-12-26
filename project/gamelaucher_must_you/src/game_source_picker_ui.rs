@@ -149,7 +149,7 @@ impl GameSourcePickerUi {
             .or_else(|| roots.first().cloned())
             .unwrap_or_else(|| ".".into());
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             None,
             dialog_motion,

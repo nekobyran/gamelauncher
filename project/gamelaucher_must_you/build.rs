@@ -7,6 +7,9 @@ use std::env;
 pub fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     compile_graphics_pipeline();
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
         || env::var("PROFILE").as_deref() != Ok("release")
     {
@@ -14,8 +17,9 @@ pub fn main() {
     }
     println!("cargo::rerun-if-env-changed=MUST_YOU_WINDOWS_CRT");
     let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
-    if flags.contains("crt-static") || env::var("CARGO_CFG_TARGET_FEATURE")
-        .is_ok_and(|s| s.split(',').any(|feature| feature == "crt-static"))
+    if flags.contains("crt-static")
+        || env::var("CARGO_CFG_TARGET_FEATURE")
+            .is_ok_and(|s| s.split(',').any(|feature| feature == "crt-static"))
     {
         return;
     }
@@ -32,9 +36,12 @@ pub fn main() {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn compile_graphics_pipeline() {
     use std::path::PathBuf;
+
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
 
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let runner = manifest.join("../gamelaucher_flutter/windows/runner");
@@ -83,6 +90,3 @@ fn compile_graphics_pipeline() {
         println!("cargo::rustc-link-lib=dylib={library}");
     }
 }
-
-#[cfg(not(target_os = "windows"))]
-fn compile_graphics_pipeline() {}

@@ -202,7 +202,7 @@ impl DownloadManagerUi {
         let header = header.view_with_options(
             "downloads-header",
             AppHeaderEnvironment {
-                desktop: true,
+                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
         );

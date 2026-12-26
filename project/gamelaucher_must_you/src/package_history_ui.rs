@@ -110,7 +110,7 @@ impl PackageHistoryUi {
     ) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let header = AppPageHeader::new("打包记录").view(HEADER_KEY, true, 0.0, true);
+        let header = AppPageHeader::new("打包记录").view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
         let page_width = width.min(PAGE_MAX_WIDTH);
         let side = ((width - page_width) * 0.5).max(0.0);
         let horizontal = if width < 600.0 {

@@ -8,8 +8,8 @@ use std::{collections::HashMap, time::Duration};
 
 use rustui::{
     core::{
-        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot,
-        TextFormat, View, Widget, model::HitTargetStyle,
+        ButtonStyle, ColorRole, Command, Direction, Input, Layout, MaterialIcon, Phase, Size,
+        Snapshot, TextFormat, View, Widget, model::HitTargetStyle,
     },
     flutterdesign::{
         consistent_size::AppConsistentSize,
@@ -22,7 +22,8 @@ use rustui::{
         layouts::AppCategoryBar,
         settings::{
             AppSettingsCategory, AppSettingsEvent, AppSettingsKeyedCategory, AppSettingsPage,
-            AppSettingsPageViewOptions, AppSettingsSection, settings_info_row,
+            AppSettingsPageViewOptions, AppSettingsSection, SETTINGS_ACTION_BREAKPOINT_DP,
+            settings_info_row,
         },
         settings_tiles::{AppSettingsButtonGroup, AppSettingsTile},
     },
@@ -204,6 +205,10 @@ enum SettingsDialog {
 pub struct SettingsUi {
     page: AppSettingsPage,
     pc_page: AppSettingsPage,
+    category_page: SettingsCategoryPage,
+    category_drag: Option<SettingsCategoryDrag>,
+    category_bar_bounds: Rect,
+    category_reduce_motion: bool,
     dialog: Option<AppMaterialDialogModal>,
     dialog_kind: Option<SettingsDialog>,
     dropdowns: HashMap<String, SettingsDropdownState>,
@@ -212,6 +217,27 @@ pub struct SettingsUi {
     secret_store: crate::translation_secret_store::TranslationSecretStore,
     message: Option<String>,
     translation_tests: crate::translation_connection_controller::TranslationConnectionController,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SettingsCategoryPage {
+    Full,
+    PcEngine,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SettingsCategoryDrag {
+    Pending { start_x: f32, start_y: f32 },
+    Scrolling { last_x: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsCategoryInput {
+    Pass,
+    Consumed,
+    Rebuild,
+    CancelPointer,
+    CancelPointerAndRebuild,
 }
 
 impl SettingsUi {
@@ -249,6 +275,10 @@ impl SettingsUi {
         Self {
             page,
             pc_page,
+            category_page: SettingsCategoryPage::Full,
+            category_drag: None,
+            category_bar_bounds: Rect::new(0.0, 0.0, 0.0, 0.0),
+            category_reduce_motion: false,
             dialog: None,
             dialog_kind: None,
             dropdowns: HashMap::new(),
@@ -289,7 +319,7 @@ impl SettingsUi {
             Some(AppSettingsEvent::Save) => SettingsUiOutcome::Save,
             Some(AppSettingsEvent::RequestRestoreConfirmation) => {
                 let mut modal = show_app_material_dialog_with_motion(
-                    DialogPresentation::Desktop,
+                    crate::game_launcher_layout::DIALOG_PRESENTATION,
                     reduce_motion,
                     Some(self.page.restore_key()),
                     dialog_motion,
@@ -612,7 +642,7 @@ impl SettingsUi {
         dialog_motion: AppMaterialDialogMotion,
     ) {
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             Some(self.page.restore_key()),
             dialog_motion,
@@ -718,6 +748,133 @@ impl SettingsUi {
         self.dialog.is_some()
     }
 
+    pub fn reset_category_input(&mut self) {
+        self.category_drag = None;
+    }
+
+    fn category_bar_bounds(
+        width: f32,
+        header_height: f64,
+        bar_height: f64,
+        desktop: bool,
+    ) -> Rect {
+        let start = if desktop { 20.0 } else { 8.0 };
+        let end = if desktop { 12.0 } else { 0.0 };
+        let actions = if width >= SETTINGS_ACTION_BREAKPOINT_DP {
+            200.0
+        } else if desktop {
+            64.0
+        } else {
+            96.0
+        };
+        let viewport = (f64::from(width - start - end) - f64::from(actions) - 12.0).max(0.0);
+        let top = header_height + 8.0;
+        Rect::new(
+            f64::from(start),
+            top,
+            f64::from(start) + viewport,
+            top + bar_height,
+        )
+    }
+
+    fn active_category_page(&mut self) -> &mut AppSettingsPage {
+        match self.category_page {
+            SettingsCategoryPage::Full => &mut self.page,
+            SettingsCategoryPage::PcEngine => &mut self.pc_page,
+        }
+    }
+
+    fn point_in_category_bar(&self, x: f32, y: f32) -> bool {
+        let x = f64::from(x);
+        let y = f64::from(y);
+        x >= self.category_bar_bounds.x0
+            && x <= self.category_bar_bounds.x1
+            && y >= self.category_bar_bounds.y0
+            && y <= self.category_bar_bounds.y1
+    }
+
+    pub fn intercept_input(&mut self, input: &Input) -> SettingsCategoryInput {
+        match input {
+            Input::PointerButton {
+                x,
+                y,
+                phase: Phase::Down,
+            } if self.point_in_category_bar(*x, *y) => {
+                self.category_drag = Some(SettingsCategoryDrag::Pending {
+                    start_x: *x,
+                    start_y: *y,
+                });
+                SettingsCategoryInput::Pass
+            }
+            Input::Pointer { x, y } => match self.category_drag {
+                Some(SettingsCategoryDrag::Pending { start_x, start_y }) => {
+                    let dx = *x - start_x;
+                    let dy = *y - start_y;
+                    if dx.abs() >= 8.0 && dx.abs() > dy.abs() {
+                        let changed = self
+                            .active_category_page()
+                            .category_bar_mut()
+                            .scroll_by_drag(f64::from(dx));
+                        self.category_drag =
+                            Some(SettingsCategoryDrag::Scrolling { last_x: *x });
+                        if changed {
+                            SettingsCategoryInput::CancelPointerAndRebuild
+                        } else {
+                            SettingsCategoryInput::CancelPointer
+                        }
+                    } else {
+                        SettingsCategoryInput::Pass
+                    }
+                }
+                Some(SettingsCategoryDrag::Scrolling { last_x }) => {
+                    let dx = *x - last_x;
+                    self.category_drag =
+                        Some(SettingsCategoryDrag::Scrolling { last_x: *x });
+                    if self
+                        .active_category_page()
+                        .category_bar_mut()
+                        .scroll_by_drag(f64::from(dx))
+                    {
+                        SettingsCategoryInput::Rebuild
+                    } else {
+                        SettingsCategoryInput::Consumed
+                    }
+                }
+                None => SettingsCategoryInput::Pass,
+            },
+            Input::PointerButton {
+                phase: Phase::Up, ..
+            } => match self.category_drag.take() {
+                Some(SettingsCategoryDrag::Scrolling { .. }) => SettingsCategoryInput::Consumed,
+                _ => SettingsCategoryInput::Pass,
+            },
+            Input::PointerCancel | Input::LoseFocus => {
+                self.category_drag = None;
+                SettingsCategoryInput::Pass
+            }
+            Input::Scroll { x, y, delta } if self.point_in_category_bar(*x, *y) => {
+                let reduce_motion = self.category_reduce_motion;
+                let page = self.active_category_page();
+                let current = page.selected();
+                let count = page.categories.len();
+                let next = if *delta > 0.0 {
+                    (current + 1).min(count.saturating_sub(1))
+                } else if *delta < 0.0 {
+                    current.saturating_sub(1)
+                } else {
+                    current
+                };
+                if next != current && page.set_selected(next, reduce_motion) {
+                    self.page_animating = !reduce_motion;
+                    SettingsCategoryInput::Rebuild
+                } else {
+                    SettingsCategoryInput::Consumed
+                }
+            }
+            _ => SettingsCategoryInput::Pass,
+        }
+    }
+
     pub fn view_page(
         &mut self,
         width: f32,
@@ -728,8 +885,13 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> View {
         self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        let desktop = true;
-        let row_width = (width - 56.0).clamp(1.0, 760.0);
+        if self.category_page != SettingsCategoryPage::Full {
+            self.category_drag = None;
+        }
+        self.category_page = SettingsCategoryPage::Full;
+        self.category_reduce_motion = reduce_motion;
+        let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+        let row_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
         self.page.save_enabled = true;
         self.page.restore_defaults_enabled = true;
         let categories = self.categories(settings, row_width, theme, font, reduce_motion);
@@ -789,11 +951,13 @@ impl SettingsUi {
             desktop,
             f64::from(label_height),
         ));
+        self.category_bar_bounds =
+            Self::category_bar_bounds(width, header_height, bar_height, desktop);
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
         let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
-        options.header.max_height = Some(height);
+        options.header.max_height = None;
         options.max_label_height = f64::from(label_height);
         options.reduce_motion = reduce_motion;
         let page = self.page.view_measured_with_logical_width(
@@ -907,8 +1071,13 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> View {
         self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        let desktop = true;
-        let row_width = (width - 56.0).clamp(1.0, 760.0);
+        if self.category_page != SettingsCategoryPage::PcEngine {
+            self.category_drag = None;
+        }
+        self.category_page = SettingsCategoryPage::PcEngine;
+        self.category_reduce_motion = reduce_motion;
+        let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+        let row_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
         self.pc_page.save_enabled = true;
         self.pc_page.restore_defaults_enabled = true;
         let categories = self.pc_categories(settings, row_width, theme, font, reduce_motion);
@@ -968,11 +1137,13 @@ impl SettingsUi {
             desktop,
             f64::from(label_height),
         ));
+        self.category_bar_bounds =
+            Self::category_bar_bounds(width, header_height, bar_height, desktop);
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
         let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
-        options.header.max_height = Some(height);
+        options.header.max_height = None;
         options.max_label_height = f64::from(label_height);
         options.reduce_motion = reduce_motion;
         let page = self.pc_page.view_measured_with_logical_width(

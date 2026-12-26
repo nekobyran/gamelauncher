@@ -880,7 +880,7 @@ impl CompatibilityLabUi {
             )
             .view(),
         ];
-        let header = header.view(HEADER_KEY, true, 0.0, true);
+        let header = header.view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
         let wide = width >= 1040.0;
         let horizontal = if width < 600.0 { 12.0 } else { 20.0 };
         let inner_width = (width - horizontal * 2.0).max(280.0);
@@ -971,8 +971,12 @@ impl CompatibilityLabUi {
                 )
                 .view(),
             ],
-        }
-        .view("compatibility-lab-sidebar-header", 0.0);
+        };
+        let sidebar_header = crate::game_launcher_layout::pane_header_view(
+            &sidebar_header,
+            "compatibility-lab-sidebar-header",
+            0.0,
+        );
         let mut children = vec![sidebar_header];
         let mut game_rows = Vec::new();
         for game in &state.games {

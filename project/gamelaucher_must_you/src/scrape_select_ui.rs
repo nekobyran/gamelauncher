@@ -268,7 +268,7 @@ impl ScrapeSelectUi {
         let _ = font;
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let header = AppPageHeader::new("选择匹配作品").view(HEADER_KEY, true, 0.0, true);
+        let header = AppPageHeader::new("选择匹配作品").view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
         let body_width = (width - 32.0).clamp(1.0, 1120.0);
         let side = ((width - body_width) * 0.5).max(0.0);
         let body_height = (height - 64.0 - 56.0).max(160.0);

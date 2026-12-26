@@ -9,7 +9,7 @@ use rustui::{
         ButtonStyle, ColorRole, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
         model::{HitTargetStyle, TextOverflow},
     },
-    flutterdesign::theme::AppDesktopDensity,
+    flutterdesign::{controls::DialogPresentation, theme::AppDesktopDensity},
     material::{AppExpressiveButton, Theme, measure_styled},
     render::CpuRenderer,
 };
@@ -22,6 +22,37 @@ pub const SPACING_LG: f32 = 24.0;
 
 pub const RADIUS_LARGE: f32 = 20.0;
 pub const RADIUS_EXTRA_LARGE: f32 = 28.0;
+
+/// FlutterDesign uses the desktop layout on Windows/Linux/macOS and the
+/// compact touch layout on Android.
+pub const DESKTOP_LAYOUT: bool = !cfg!(target_os = "android");
+
+/// `showAppMaterialDialog` uses a centered desktop dialog on desktop hosts and
+/// the mobile presentation on Android.
+pub const DIALOG_PRESENTATION: DialogPresentation = if DESKTOP_LAYOUT {
+    DialogPresentation::Desktop
+} else {
+    DialogPresentation::Mobile
+};
+
+/// Compose a master/detail pane header using the active platform geometry.
+pub fn pane_header_view(
+    header: &rustui::flutterdesign::settings::AppMasterDetailPaneHeader,
+    key: &str,
+    safe_top: f32,
+) -> View {
+    header.view_with_options(
+        key,
+        rustui::flutterdesign::settings::AppPaneHeaderOptions {
+            environment: rustui::flutterdesign::settings::AppHeaderEnvironment {
+                desktop: DESKTOP_LAYOUT,
+                safe_top,
+                ..rustui::flutterdesign::settings::AppHeaderEnvironment::default()
+            },
+            ..rustui::flutterdesign::settings::AppPaneHeaderOptions::default()
+        },
+    )
+}
 
 pub fn adaptive_horizontal_padding(width: f32) -> f32 {
     if width < 600.0 {

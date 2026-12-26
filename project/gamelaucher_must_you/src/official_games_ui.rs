@@ -156,7 +156,7 @@ impl OfficialGamesUi {
         let viewport = AppMasterDetailViewport {
             window_width: 1280.0,
             size: Size::new(1280.0, 750.0),
-            desktop: true,
+            desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
             rtl: false,
             device_pixel_ratio: 1.0,
             global_left: 0.0,
@@ -453,7 +453,7 @@ impl OfficialGamesUi {
         let viewport = |content_height| AppMasterDetailViewport {
             window_width: effective_window_width,
             size: Size::new(width, content_height),
-            desktop: true,
+            desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
             rtl: false,
             device_pixel_ratio: 1.0,
             global_left: 0.0,
@@ -493,7 +493,7 @@ impl OfficialGamesUi {
         );
         let mut children = Vec::new();
         if !route_visible {
-            let header = AppPageHeader::new("官方游戏").view(PAGE_HEADER_KEY, true, 0.0, false);
+            let header = AppPageHeader::new("官方游戏").view(PAGE_HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, false);
             children.push(header);
         }
         children.push(controller_view);
@@ -609,8 +609,12 @@ impl OfficialGamesUi {
             subtitle: Some(subtitle),
             leading: None,
             actions: vec![],
-        }
-        .view("official-games.master.header", 0.0);
+        };
+        let header = crate::game_launcher_layout::pane_header_view(
+            &header,
+            "official-games.master.header",
+            0.0,
+        );
         let mut search_children = vec![View::new(
             SEARCH_FIELD,
             Widget::Input {
@@ -857,15 +861,19 @@ impl OfficialGamesUi {
             let mut header = AppPageHeader::new(title);
             header.subtitle = subtitle;
             header.automatically_imply_leading = true;
-            header.view(DETAIL_HEADER_KEY, true, 0.0, true)
+            header.view(DETAIL_HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true)
         } else {
-            AppMasterDetailPaneHeader {
+            let header = AppMasterDetailPaneHeader {
                 title,
                 subtitle,
                 leading: None,
                 actions: vec![],
-            }
-            .view("official-games.detail.header", 0.0)
+            };
+            crate::game_launcher_layout::pane_header_view(
+                &header,
+                "official-games.detail.header",
+                0.0,
+            )
         };
         let body = if self.detail_loading {
             View::group(

@@ -556,7 +556,7 @@ impl PackageEditorUi {
         let height = height.max(1.0);
         self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
         let header =
-            AppPageHeader::new("打包游戏编辑").view("package-editor-header", true, 0.0, true);
+            AppPageHeader::new("打包游戏编辑").view("package-editor-header", crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
         let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
         let inner = (width - horizontal * 2.0).max(300.0).min(980.0);
         let _ = state;

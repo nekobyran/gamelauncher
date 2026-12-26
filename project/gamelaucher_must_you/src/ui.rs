@@ -224,7 +224,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     let header = header.view_with_options(
         "projects.header",
         AppHeaderEnvironment {
-            desktop: true,
+            desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
             ..AppHeaderEnvironment::default()
         },
     );
@@ -806,7 +806,7 @@ fn settings_page(_state: &AppState) -> View {
     page_stack(
         "settings.page",
         vec![
-            AppPageHeader::new("引擎、模型与打包壳").view("settings.header", true, 0.0, false),
+            AppPageHeader::new("引擎、模型与打包壳").view("settings.header", crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, false),
             settings_entry_card(
                 "settings.full",
                 "完整设置",

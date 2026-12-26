@@ -53,7 +53,7 @@ pub struct EngineStatusUi {
 impl EngineStatusUi {
     pub fn new(reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) -> Self {
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             None,
             dialog_motion,

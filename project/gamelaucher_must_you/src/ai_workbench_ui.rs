@@ -470,7 +470,7 @@ impl AiWorkbenchUi {
                 .view()],
             ),
         ];
-        let header = header.view("ai-workbench-header", true, 0.0, true);
+        let header = header.view("ai-workbench-header", crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
         let body = if self.show_config {
             let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
             let inner = (width - horizontal * 2.0).max(300.0).min(1040.0);

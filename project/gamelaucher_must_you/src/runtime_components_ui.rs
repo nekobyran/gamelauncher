@@ -703,7 +703,7 @@ impl RuntimeComponentsUi {
             return;
         }
         let mut modal = show_app_material_dialog_with_motion(
-            DialogPresentation::Desktop,
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
             reduce_motion,
             None,
             dialog_motion,
@@ -826,7 +826,7 @@ impl RuntimeComponentsUi {
         let header = AppPageHeader::new("引擎、模型与打包壳").view_with_options(
             "runtime-page-header",
             AppHeaderEnvironment {
-                desktop: true,
+                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
         );

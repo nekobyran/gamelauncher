@@ -12,15 +12,13 @@ use rustui::{
         Snapshot, TextFormat, View, Widget,
         model::{HitTargetStyle, PhysicalShadow, TextOverflow},
     },
-    flutterdesign::{
-        controls::{
-            AppAnchoredDropdown, AppDropdownItem, AppSlider, AppSwitch, DropdownOutput,
-            DropdownUiContent, DropdownUiOptions,
-        },
+    flutterdesign::controls::{
+        AppAnchoredDropdown, AppDropdownItem, AppSlider, AppSwitch, DropdownOutput,
+        DropdownUiContent, DropdownUiOptions,
     },
     material::{
-        AppButtonSize, AppConnectedButtonGroup, AppExpressiveButton, AppFabSize,
-        AppFabVariant, AppFloatingActionButton, Theme, measure_styled,
+        AppButtonSize, AppConnectedButtonGroup, AppExpressiveButton, AppFabSize, AppFabVariant,
+        AppFloatingActionButton, Theme, measure_styled,
     },
     render::{CpuRenderer, Rect},
 };
@@ -30,9 +28,7 @@ use crate::runtime_overlay_widgets::*;
 
 use crate::{
     state::AppSettings,
-    virtual_controls::{
-        VirtualControlElementType, VirtualControlProfile, VirtualControlStore,
-    },
+    virtual_controls::{VirtualControlElementType, VirtualControlProfile, VirtualControlStore},
 };
 
 pub const OVERLAY_MODE_FLAG: &str = "--gamelaucher-runtime-overlay";
@@ -212,7 +208,8 @@ impl Default for RuntimeOverlayInfo {
             graphics_evidence_sampling: false,
             enhancement_label: "off / off".into(),
             frame_interpolation_label: "关闭".into(),
-            frame_interpolation_tuning_label: "auto fps / budget auto / gap auto / auto drop".into(),
+            frame_interpolation_tuning_label: "auto fps / budget auto / gap auto / auto drop"
+                .into(),
             wine_profile_label: "Wine 11 native / per-ABI renderer".into(),
             wine_detail_label: "DXVK / Pulse / Auto / Auto".into(),
         }
@@ -273,8 +270,7 @@ fn apply_overlay_arguments(settings: &mut AppSettings, info: &RuntimeOverlayInfo
     settings.virtual_controls_long_press_enabled = info.virtual_controls_long_press_enabled;
     settings.virtual_controls_rapid_fire_enabled = info.virtual_controls_rapid_fire_enabled;
     settings.virtual_controls_joystick_mode = info.virtual_controls_joystick_mode.clone();
-    settings.virtual_controls_key_mouse_mapping =
-        info.virtual_controls_key_mouse_mapping.clone();
+    settings.virtual_controls_key_mouse_mapping = info.virtual_controls_key_mouse_mapping.clone();
     parse_overlay_anchor(&info.virtual_controls_dpad_anchor, settings, 'd');
     parse_overlay_anchor(&info.virtual_controls_face_anchor, settings, 'f');
     parse_overlay_anchor(&info.virtual_controls_system_anchor, settings, 's');
@@ -478,8 +474,7 @@ impl RuntimeOverlayState {
         } else {
             info.hud_style.clone()
         };
-        let sidebar_width =
-            settings.runtime_side_bar_width.clamp(260.0, 420.0) as f32;
+        let sidebar_width = settings.runtime_side_bar_width.clamp(260.0, 420.0) as f32;
         let (priority_menu, priority_item_ids, priority_trigger, priority_viewport) =
             initial_priority_menu_state(sidebar_width);
         Self {
@@ -630,8 +625,7 @@ impl RuntimeOverlayState {
             Command::ChangeBool { key, value }
                 if matches!(
                     key.as_str(),
-                    "windows-overlay-auto-translate"
-                        | "windows-overlay-auto-translate.switch"
+                    "windows-overlay-auto-translate" | "windows-overlay-auto-translate.switch"
                 ) =>
             {
                 if self.settings.screen_translation.active_profile().is_none() {
@@ -770,24 +764,18 @@ impl RuntimeOverlayState {
                 self.media_controls_loading = true;
                 RuntimeOverlayAction::RefreshMedia
             }
-            Command::ChangeNumber {
-                key,
-                value,
-            } if key == "windows-overlay-game-volume-slider" => {
+            Command::ChangeNumber { key, value } if key == "windows-overlay-game-volume-slider" => {
                 if self.audio_state.available {
                     self.audio_state.volume = f64::from(*value).clamp(0.0, 1.0);
                 }
                 RuntimeOverlayAction::None
             }
-            Command::ChangeNumber {
-                key,
-                value,
-            } if key == "windows-overlay-game-brightness-slider" => {
+            Command::ChangeNumber { key, value }
+                if key == "windows-overlay-game-brightness-slider" =>
+            {
                 if self.brightness_state.available {
-                    self.brightness_state.brightness = f64::from(*value).clamp(
-                        self.brightness_state.minimum,
-                        self.brightness_state.maximum,
-                    );
+                    self.brightness_state.brightness = f64::from(*value)
+                        .clamp(self.brightness_state.minimum, self.brightness_state.maximum);
                 }
                 RuntimeOverlayAction::None
             }
@@ -807,13 +795,7 @@ impl RuntimeOverlayState {
         }
     }
 
-    pub fn view(
-        &self,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-    ) -> View {
+    pub fn view(&self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         if self.expanded {
             self.expanded_view(width, height, theme, font)
         } else {
@@ -828,9 +810,10 @@ impl RuntimeOverlayState {
         let Command::Click { key } = command else {
             return None;
         };
-        let index = self.priority_item_ids.iter().position(|id| {
-            *key == format!("{PRIORITY_MENU_BASE}/item/id/{id}")
-        })?;
+        let index = self
+            .priority_item_ids
+            .iter()
+            .position(|id| *key == format!("{PRIORITY_MENU_BASE}/item/id/{id}"))?;
         let reduce_motion = self.settings.reduce_motion;
         match self.priority_menu.select(index, reduce_motion) {
             Some(DropdownOutput::Selected(priority)) => Some(priority),
@@ -893,10 +876,7 @@ impl RuntimeOverlayState {
         let mut measure = |label: &str, mut style: rustui::render::TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            rustui::render::Size::new(
-                f64::from(metrics.width),
-                f64::from(metrics.height),
-            )
+            rustui::render::Size::new(f64::from(metrics.width), f64::from(metrics.height))
         };
         let Some(overlay) = self.priority_menu.overlay_view_styled(
             options,
@@ -957,13 +937,11 @@ impl RuntimeOverlayState {
                 "windows-overlay-collapsed",
                 [centered("windows-overlay-collapsed-center", ball, width)],
             )
-            .with_layout(
-                Layout {
-                    width: Some(width),
-                    height: Some(height),
-                    ..Layout::default()
-                },
-            );
+            .with_layout(Layout {
+                width: Some(width),
+                height: Some(height),
+                ..Layout::default()
+            });
         }
         let panel = self.collapsed_panel(width, height, theme, font);
         let dock_left = self.settings.runtime_menu_dock_side == "left";
@@ -996,41 +974,43 @@ impl RuntimeOverlayState {
         let mut children = Vec::new();
         let running = self.metrics.as_ref().is_some_and(|metrics| metrics.running);
         if let Some(metrics) = &self.metrics {
-            children.push(View::group(
-                "windows-overlay-hud-status",
-                [
-                    View::new(
-                        "windows-overlay-hud-dot",
-                        Widget::Icon {
-                            icon: if running {
-                                MaterialIcon::Circle
-                            } else {
-                                MaterialIcon::StopCircle
+            children.push(
+                View::group(
+                    "windows-overlay-hud-status",
+                    [
+                        View::new(
+                            "windows-overlay-hud-dot",
+                            Widget::Icon {
+                                icon: if running {
+                                    MaterialIcon::Circle
+                                } else {
+                                    MaterialIcon::StopCircle
+                                },
+                                size: 10.0,
+                                color: if running {
+                                    ColorRole::Tertiary
+                                } else {
+                                    ColorRole::ErrorContainer
+                                },
                             },
-                            size: 10.0,
-                            color: if running {
-                                ColorRole::Tertiary
-                            } else {
-                                ColorRole::ErrorContainer
+                        ),
+                        View::new(
+                            "windows-overlay-hud-state",
+                            Widget::Text {
+                                text: if running { "运行中" } else { "已退出" }.into(),
+                                size: 11.0,
+                                color: ColorRole::InverseOnSurface,
+                                heading: false,
                             },
-                        },
-                    ),
-                    View::new(
-                        "windows-overlay-hud-state",
-                        Widget::Text {
-                            text: if running { "运行中" } else { "已退出" }.into(),
-                            size: 11.0,
-                            color: ColorRole::InverseOnSurface,
-                            heading: false,
-                        },
-                    ),
-                ],
-            )
-            .with_layout(Layout {
-                direction: Direction::Row,
-                gap: 6.0,
-                ..Layout::default()
-            }));
+                        ),
+                    ],
+                )
+                .with_layout(Layout {
+                    direction: Direction::Row,
+                    gap: 6.0,
+                    ..Layout::default()
+                }),
+            );
             let mut labels = hud_labels(metrics, &self.hud_style);
             if let Some(graphics) = self.graphics_pipeline.as_ref() {
                 labels.push(graphics.compact_evidence_label());
@@ -1114,7 +1094,10 @@ impl RuntimeOverlayState {
                     overflow: TextOverflow::Ellipsis,
                     ..TextFormat::default()
                 })
-                .with_layout(Layout { grow: 1.0, ..Layout::default() }),
+                .with_layout(Layout {
+                    grow: 1.0,
+                    ..Layout::default()
+                }),
             ],
         )
         .with_layout(Layout {
@@ -1183,16 +1166,10 @@ impl RuntimeOverlayState {
         let opacity = self.settings.floating_ball_opacity.clamp(0.45, 1.0) as f32;
         let pivot = (COLLAPSED_EXTENT - 56.0) * 0.5 + 28.0;
         let mut button = ball.view("windows-overlay-ball");
-        if !gamepad_icon
-            && let Some(icon) = self.icon.as_ref()
-        {
+        if !gamepad_icon && let Some(icon) = self.icon.as_ref() {
             install_fab_game_icon(&mut button, "windows-overlay-ball", icon, 40.0);
         }
-        centered(
-            "windows-overlay-ball-center",
-            button,
-            COLLAPSED_EXTENT,
-        )
+        centered("windows-overlay-ball-center", button, COLLAPSED_EXTENT)
             .with_layout(Layout {
                 width: Some(COLLAPSED_EXTENT),
                 height: Some(COLLAPSED_EXTENT),
@@ -1259,7 +1236,9 @@ impl RuntimeOverlayState {
         } else {
             format!(
                 "{} 秒 · 相同画面去重",
-                self.settings.screen_translation.auto_translate_interval_seconds
+                self.settings
+                    .screen_translation
+                    .auto_translate_interval_seconds
             )
         };
         content.push(runtime_switch_tile(
@@ -1299,7 +1278,14 @@ impl RuntimeOverlayState {
                 ("detailed".to_owned(), detailed_button),
             ];
             let mut selected = std::collections::BTreeSet::new();
-            selected.insert(if compact_selected { "compact" } else { "detailed" }.to_owned());
+            selected.insert(
+                if compact_selected {
+                    "compact"
+                } else {
+                    "detailed"
+                }
+                .to_owned(),
+            );
             let segments = AppConnectedButtonGroup::segments(&options, &selected, false)
                 .view("windows-overlay-hud-style");
             let segments = compact_segment_group(segments);
@@ -1338,10 +1324,19 @@ impl RuntimeOverlayState {
             } else {
                 ColorRole::Primary
             };
-            content.push(feedback_line("windows-overlay-feedback", message, color, inner_width));
+            content.push(feedback_line(
+                "windows-overlay-feedback",
+                message,
+                color,
+                inner_width,
+            ));
         }
-        content.push(View::new("windows-overlay-controls-divider", Widget::Divider)
-            .with_layout(Layout { height: Some(16.0), ..Layout::default() }));
+        content.push(
+            View::new("windows-overlay-controls-divider", Widget::Divider).with_layout(Layout {
+                height: Some(16.0),
+                ..Layout::default()
+            }),
+        );
         content.push(controls_section_title(
             "windows-overlay-controls-title",
             "键鼠与虚拟控制",
@@ -1358,12 +1353,13 @@ impl RuntimeOverlayState {
                 grow: 1.0,
                 ..Layout::default()
             })
-            .with_children([View::group("windows-overlay-scroll-content", content)
-                .with_layout(Layout {
+            .with_children([
+                View::group("windows-overlay-scroll-content", content).with_layout(Layout {
                     width: Some(inner_width),
                     gap: 0.0,
                     ..Layout::default()
-                })]);
+                }),
+            ]);
         let footer = View::group(
             "windows-overlay-footer-spaced",
             [
@@ -1386,9 +1382,7 @@ impl RuntimeOverlayState {
                 radius: 20.0,
             },
         )
-        .with_surface_alpha(
-            self.settings.runtime_side_bar_opacity.clamp(0.72, 1.0) as f32,
-        )
+        .with_surface_alpha(self.settings.runtime_side_bar_opacity.clamp(0.72, 1.0) as f32)
         .with_physical_shadow(PhysicalShadow {
             elevation: 8.0,
             color: ColorRole::Shadow,
@@ -1429,11 +1423,7 @@ impl RuntimeOverlayState {
                 },
             )
         } else {
-            game_icon_view(
-                "windows-overlay-header-icon",
-                self.icon.as_ref(),
-                28.0,
-            )
+            game_icon_view("windows-overlay-header-icon", self.icon.as_ref(), 28.0)
         };
         View::group(
             "windows-overlay-drag-header",
@@ -1463,7 +1453,11 @@ impl RuntimeOverlayState {
                     ..Layout::default()
                 }),
                 tile_spacer("windows-overlay-drag-header-action-gap", 10.0),
-                runtime_icon_button("windows-overlay-collapse", MaterialIcon::CloseFullscreen, true),
+                runtime_icon_button(
+                    "windows-overlay-collapse",
+                    MaterialIcon::CloseFullscreen,
+                    true,
+                ),
             ],
         )
         .with_layout(Layout {
@@ -1576,13 +1570,7 @@ impl RuntimeOverlayState {
             }
             for (slot, label, key) in ordered {
                 items.push((
-                    virtual_key_button(
-                        &format!("default-{slot}"),
-                        label,
-                        &[key],
-                        button_size,
-                        1.0,
-                    ),
+                    virtual_key_button(&format!("default-{slot}"), label, &[key], button_size, 1.0),
                     button_size,
                     button_size,
                 ));
@@ -1673,11 +1661,14 @@ impl RuntimeOverlayState {
             ..Layout::default()
         })
         .with_children([
-            View::new(format!("windows-overlay-touchpad-{slot}-leading"), Widget::Group)
-                .with_layout(Layout {
-                    grow: 1.0,
-                    ..Layout::default()
-                }),
+            View::new(
+                format!("windows-overlay-touchpad-{slot}-leading"),
+                Widget::Group,
+            )
+            .with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
             View::group(
                 format!("windows-overlay-touchpad-{slot}-content"),
                 [
@@ -1712,11 +1703,14 @@ impl RuntimeOverlayState {
                 gap: 8.0,
                 ..Layout::default()
             }),
-            View::new(format!("windows-overlay-touchpad-{slot}-trailing"), Widget::Group)
-                .with_layout(Layout {
-                    grow: 1.0,
-                    ..Layout::default()
-                }),
+            View::new(
+                format!("windows-overlay-touchpad-{slot}-trailing"),
+                Widget::Group,
+            )
+            .with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
         ])
     }
 
@@ -1732,11 +1726,7 @@ impl RuntimeOverlayState {
         let audio_trailing = if self.media_controls_loading {
             media_loading_indicator("windows-overlay-audio-refresh")
         } else {
-            runtime_icon_button(
-                "windows-overlay-audio-refresh",
-                MaterialIcon::Refresh,
-                true,
-            )
+            runtime_icon_button("windows-overlay-audio-refresh", MaterialIcon::Refresh, true)
         };
         let mut views = vec![media_tile(
             "windows-overlay-game-audio",
@@ -1874,7 +1864,10 @@ impl RuntimeOverlayState {
                 overflow: TextOverflow::Ellipsis,
                 ..TextFormat::default()
             })
-            .with_layout(Layout { grow: 1.0, ..Layout::default() }),
+            .with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
         ];
         if result.is_some() {
             header_children.push(

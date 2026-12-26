@@ -27,8 +27,12 @@ pub fn android_runtime_readiness_manifest_for(engine: GameEngineType) -> Value {
     };
     let launch_verified: Vec<&str> = if matches!(
         engine,
-        GameEngineType::Kr2 | GameEngineType::Ons | GameEngineType::Artemis
-            | GameEngineType::Tyrano | GameEngineType::Rmmz | GameEngineType::Vn
+        GameEngineType::Kr2
+            | GameEngineType::Ons
+            | GameEngineType::Artemis
+            | GameEngineType::Tyrano
+            | GameEngineType::Rmmz
+            | GameEngineType::Vn
             | GameEngineType::WebOther
     ) {
         vec!["arm64-v8a"]
@@ -171,26 +175,53 @@ pub(super) fn build_runtime_snapshot(
             "direct-package-default-runtime-menu"
         }),
     );
-    map.insert("runtimeLowLatencyMode".into(), bool_payload(data.low_latency_mode));
-    map.insert("runtimeBatterySaverMode".into(), bool_payload(data.battery_saver_mode));
-    map.insert("runtimeFpsLimitEnabled".into(), bool_payload(data.fps_limit_enabled));
+    map.insert(
+        "runtimeLowLatencyMode".into(),
+        bool_payload(data.low_latency_mode),
+    );
+    map.insert(
+        "runtimeBatterySaverMode".into(),
+        bool_payload(data.battery_saver_mode),
+    );
+    map.insert(
+        "runtimeFpsLimitEnabled".into(),
+        bool_payload(data.fps_limit_enabled),
+    );
     let target_fps_payload = if data.fps_limit_enabled {
         data.target_fps
     } else {
         0
     };
     map.insert("runtimeTargetFps".into(), int_payload(data.target_fps));
-    map.insert("runtimeFpsLimitValue".into(), int_payload(target_fps_payload));
-    map.insert("runtimeFpsLimitLabel".into(), json!(if data.fps_limit_enabled {
-        format!("{}fps limit", data.target_fps)
-    } else {
-        "unlimited fps".into()
-    }));
-    map.insert("runtimeRenderQueueMode".into(), json!(data.render_queue_mode));
+    map.insert(
+        "runtimeFpsLimitValue".into(),
+        int_payload(target_fps_payload),
+    );
+    map.insert(
+        "runtimeFpsLimitLabel".into(),
+        json!(if data.fps_limit_enabled {
+            format!("{}fps limit", data.target_fps)
+        } else {
+            "unlimited fps".into()
+        }),
+    );
+    map.insert(
+        "runtimeRenderQueueMode".into(),
+        json!(data.render_queue_mode),
+    );
     map.insert("runtimeThreadPolicy".into(), json!(data.thread_policy));
-    map.insert("runtimeCpuAffinityMode".into(), json!(data.cpu_affinity_mode));
-    map.insert("runtimeTextureCacheMode".into(), json!(data.texture_cache_mode));
-    map.insert("runtimeLowMemoryMode".into(), bool_payload(data.low_memory_mode));
+    map.insert(
+        "runtimeCpuAffinityMode".into(),
+        json!(data.cpu_affinity_mode),
+    );
+    map.insert(
+        "runtimeTextureCacheMode".into(),
+        json!(data.texture_cache_mode),
+    );
+    map.insert(
+        "runtimeLowMemoryMode".into(),
+        bool_payload(data.low_memory_mode),
+    );
     map.insert(
         "runtimePackageSizeOptimizationEnabled".into(),
         bool_payload(data.package_size_optimization_enabled),
@@ -203,36 +234,87 @@ pub(super) fn build_runtime_snapshot(
             "full assets allowed"
         }),
     );
-    map.insert("runtimeScreenAdaptiveEnabled".into(), bool_payload(data.screen_adaptive_enabled));
-    map.insert("runtimeAutoLandscapeEnabled".into(), bool_payload(data.auto_landscape_enabled));
-    map.insert("runtimeGraphicsVsyncMode".into(), json!(data.graphics_vsync_mode));
+    map.insert(
+        "runtimeScreenAdaptiveEnabled".into(),
+        bool_payload(data.screen_adaptive_enabled),
+    );
+    map.insert(
+        "runtimeAutoLandscapeEnabled".into(),
+        bool_payload(data.auto_landscape_enabled),
+    );
+    map.insert(
+        "runtimeGraphicsVsyncMode".into(),
+        json!(data.graphics_vsync_mode),
+    );
     map.insert(
         "runtimeGraphicsEvidenceExportEnabled".into(),
         bool_payload(data.graphics_evidence_export_enabled),
     );
-    map.insert("runtimeGraphicsPackageSizeEvidenceSource".into(), json!(PACKAGE_SIZE_EVIDENCE_SOURCE));
-    map.insert("runtimeGraphicsPackageSizeMissingEvidence".into(), json!(sizes.missing));
-    map.insert("runtimeGraphicsPackageSizeTrimReason".into(), json!(PACKAGE_SIZE_TRIM_REASON));
-    map.insert("runtimeGraphicsPackageSizeEvidenceSummary".into(), json!(sizes.summary));
+    map.insert(
+        "runtimeGraphicsPackageSizeEvidenceSource".into(),
+        json!(PACKAGE_SIZE_EVIDENCE_SOURCE),
+    );
+    map.insert(
+        "runtimeGraphicsPackageSizeMissingEvidence".into(),
+        json!(sizes.missing),
+    );
+    map.insert(
+        "runtimeGraphicsPackageSizeTrimReason".into(),
+        json!(PACKAGE_SIZE_TRIM_REASON),
+    );
+    map.insert(
+        "runtimeGraphicsPackageSizeEvidenceSummary".into(),
+        json!(sizes.summary),
+    );
     map.insert("runtimeClientRenderer".into(), json!(data.client_renderer));
-    map.insert("runtimeClientAngleBackend".into(), json!(data.client_angle_backend));
-    map.insert("runtimeFloatingBallOpacity".into(), fixed_payload(data.floating_ball_opacity, 2));
-    map.insert("runtimeFloatingBallScale".into(), fixed_payload(data.floating_ball_scale, 2));
-    map.insert("runtimeMenuDockSide".into(), json!(data.runtime_menu_dock_side));
+    map.insert(
+        "runtimeClientAngleBackend".into(),
+        json!(data.client_angle_backend),
+    );
+    map.insert(
+        "runtimeFloatingBallOpacity".into(),
+        fixed_payload(data.floating_ball_opacity, 2),
+    );
+    map.insert(
+        "runtimeFloatingBallScale".into(),
+        fixed_payload(data.floating_ball_scale, 2),
+    );
+    map.insert(
+        "runtimeMenuDockSide".into(),
+        json!(data.runtime_menu_dock_side),
+    );
     map.insert(
         "runtimeMenuDockRight".into(),
         bool_payload(data.runtime_menu_dock_side == "right"),
     );
-    map.insert("runtimeSideBarEnabled".into(), bool_payload(data.runtime_side_bar_enabled));
-    map.insert("runtimeSideBarWidth".into(), int_payload(data.runtime_side_bar_width.round() as i64));
-    map.insert("runtimeSideBarOpacity".into(), fixed_payload(data.runtime_side_bar_opacity, 2));
-    map.insert("runtimeFloatingBallIconMode".into(), json!(data.floating_ball_icon_mode));
+    map.insert(
+        "runtimeSideBarEnabled".into(),
+        bool_payload(data.runtime_side_bar_enabled),
+    );
+    map.insert(
+        "runtimeSideBarWidth".into(),
+        int_payload(data.runtime_side_bar_width.round() as i64),
+    );
+    map.insert(
+        "runtimeSideBarOpacity".into(),
+        fixed_payload(data.runtime_side_bar_opacity, 2),
+    );
+    map.insert(
+        "runtimeFloatingBallIconMode".into(),
+        json!(data.floating_ball_icon_mode),
+    );
     map.insert(
         "runtimeFloatingBallUsesAppIcon".into(),
         bool_payload(data.floating_ball_icon_mode == "app-icon"),
     );
-    map.insert("runtimeVirtualControlsEnabled".into(), bool_payload(data.virtual_controls_enabled));
-    map.insert("runtimeVirtualControlsLayout".into(), json!(data.virtual_controls_layout));
+    map.insert(
+        "runtimeVirtualControlsEnabled".into(),
+        bool_payload(data.virtual_controls_enabled),
+    );
+    map.insert(
+        "runtimeVirtualControlsLayout".into(),
+        json!(data.virtual_controls_layout),
+    );
     map.insert(
         "runtimeVirtualControlsOpacity".into(),
         fixed_payload(data.virtual_controls_opacity, 2),
@@ -245,7 +327,10 @@ pub(super) fn build_runtime_snapshot(
         "runtimeVirtualControlsSafeMargin".into(),
         int_payload(data.virtual_controls_safe_margin.round() as i64),
     );
-    map.insert("runtimeVirtualControlsHandedness".into(), json!(data.virtual_controls_handedness));
+    map.insert(
+        "runtimeVirtualControlsHandedness".into(),
+        json!(data.virtual_controls_handedness),
+    );
     map.insert(
         "runtimeVirtualControlsHapticFeedbackEnabled".into(),
         bool_payload(data.virtual_controls_haptic_feedback_enabled),
@@ -266,25 +351,55 @@ pub(super) fn build_runtime_snapshot(
         "runtimeVirtualControlsRapidFireEnabled".into(),
         bool_payload(data.virtual_controls_rapid_fire_enabled),
     );
-    map.insert("runtimeVirtualControlsDpadAnchorX".into(), fixed_payload(data.virtual_controls_dpad_anchor_x, 3));
-    map.insert("runtimeVirtualControlsDpadAnchorY".into(), fixed_payload(data.virtual_controls_dpad_anchor_y, 3));
-    map.insert("runtimeVirtualControlsFaceAnchorX".into(), fixed_payload(data.virtual_controls_face_anchor_x, 3));
-    map.insert("runtimeVirtualControlsFaceAnchorY".into(), fixed_payload(data.virtual_controls_face_anchor_y, 3));
-    map.insert("runtimeVirtualControlsSystemAnchorX".into(), fixed_payload(data.virtual_controls_system_anchor_x, 3));
-    map.insert("runtimeVirtualControlsSystemAnchorY".into(), fixed_payload(data.virtual_controls_system_anchor_y, 3));
+    map.insert(
+        "runtimeVirtualControlsDpadAnchorX".into(),
+        fixed_payload(data.virtual_controls_dpad_anchor_x, 3),
+    );
+    map.insert(
+        "runtimeVirtualControlsDpadAnchorY".into(),
+        fixed_payload(data.virtual_controls_dpad_anchor_y, 3),
+    );
+    map.insert(
+        "runtimeVirtualControlsFaceAnchorX".into(),
+        fixed_payload(data.virtual_controls_face_anchor_x, 3),
+    );
+    map.insert(
+        "runtimeVirtualControlsFaceAnchorY".into(),
+        fixed_payload(data.virtual_controls_face_anchor_y, 3),
+    );
+    map.insert(
+        "runtimeVirtualControlsSystemAnchorX".into(),
+        fixed_payload(data.virtual_controls_system_anchor_x, 3),
+    );
+    map.insert(
+        "runtimeVirtualControlsSystemAnchorY".into(),
+        fixed_payload(data.virtual_controls_system_anchor_y, 3),
+    );
     map.insert(
         "runtimeVirtualControlsDpadAnchor".into(),
-        anchor_payload(data.virtual_controls_dpad_anchor_x, data.virtual_controls_dpad_anchor_y),
+        anchor_payload(
+            data.virtual_controls_dpad_anchor_x,
+            data.virtual_controls_dpad_anchor_y,
+        ),
     );
     map.insert(
         "runtimeVirtualControlsFaceAnchor".into(),
-        anchor_payload(data.virtual_controls_face_anchor_x, data.virtual_controls_face_anchor_y),
+        anchor_payload(
+            data.virtual_controls_face_anchor_x,
+            data.virtual_controls_face_anchor_y,
+        ),
     );
     map.insert(
         "runtimeVirtualControlsSystemAnchor".into(),
-        anchor_payload(data.virtual_controls_system_anchor_x, data.virtual_controls_system_anchor_y),
+        anchor_payload(
+            data.virtual_controls_system_anchor_x,
+            data.virtual_controls_system_anchor_y,
+        ),
     );
-    map.insert("runtimeVirtualControlsJoystickMode".into(), json!(data.virtual_controls_joystick_mode));
+    map.insert(
+        "runtimeVirtualControlsJoystickMode".into(),
+        json!(data.virtual_controls_joystick_mode),
+    );
     map.insert(
         "runtimeVirtualControlsKeyMouseMapping".into(),
         json!(data.virtual_controls_key_mouse_mapping),
@@ -303,23 +418,39 @@ pub(super) fn build_runtime_snapshot(
         )),
     );
     map.insert("runtimeTouchMode".into(), json!(data.touch_mode));
-    map.insert("runtimeTouchGestureMenuEnabled".into(), bool_payload(data.touch_gesture_menu_enabled));
+    map.insert(
+        "runtimeTouchGestureMenuEnabled".into(),
+        bool_payload(data.touch_gesture_menu_enabled),
+    );
     map.insert(
         "runtimeTouchHapticFeedbackEnabled".into(),
         bool_payload(data.touch_haptic_feedback_enabled),
     );
-    map.insert("runtimeTouchSensitivity".into(), fixed_payload(data.touch_sensitivity, 2));
-    map.insert("runtimeTouchDeadZone".into(), fixed_payload(data.touch_dead_zone, 2));
+    map.insert(
+        "runtimeTouchSensitivity".into(),
+        fixed_payload(data.touch_sensitivity, 2),
+    );
+    map.insert(
+        "runtimeTouchDeadZone".into(),
+        fixed_payload(data.touch_dead_zone, 2),
+    );
     map.insert("runtimeUpscaleMode".into(), json!(data.upscale_mode));
     map.insert(
         "runtimeUpscaleSharpnessLevel".into(),
         int_payload(data.upscale_sharpness_percent),
     );
     let interpolation_enabled = data.frame_interpolation_mode != "off";
-    map.insert("runtimeFrameInterpolationMode".into(), json!(data.frame_interpolation_mode));
+    map.insert(
+        "runtimeFrameInterpolationMode".into(),
+        json!(data.frame_interpolation_mode),
+    );
     map.insert(
         "runtimeFrameInterpolationTargetFps".into(),
-        int_payload(if interpolation_enabled { data.frame_interpolation_target_fps } else { 0 }),
+        int_payload(if interpolation_enabled {
+            data.frame_interpolation_target_fps
+        } else {
+            0
+        }),
     );
     map.insert(
         "runtimeFrameInterpolationSyntheticBudget".into(),
@@ -345,26 +476,60 @@ pub(super) fn build_runtime_snapshot(
             "auto"
         }),
     );
-    map.insert("runtimeWineProfileLabel".into(), json!(validated
-        .wine_identity
-        .as_ref()
-        .map(|identity| identity.profile_label)
-        .unwrap_or("Native Wine 11 / WineAndroid")));
-    map.insert("runtimeWineDetailLabel".into(), json!(validated
-        .wine_identity
-        .as_ref()
-        .map(|identity| identity.detail_label)
-        .unwrap_or("Native Wine 11 系统图形栈")));
-    map.insert("runtimeWineCompatibilityLayer".into(), json!(data.wine_compatibility_layer));
+    map.insert(
+        "runtimeWineProfileLabel".into(),
+        json!(
+            validated
+                .wine_identity
+                .as_ref()
+                .map(|identity| identity.profile_label)
+                .unwrap_or("Native Wine 11 / WineAndroid")
+        ),
+    );
+    map.insert(
+        "runtimeWineDetailLabel".into(),
+        json!(
+            validated
+                .wine_identity
+                .as_ref()
+                .map(|identity| identity.detail_label)
+                .unwrap_or("Native Wine 11 系统图形栈")
+        ),
+    );
+    map.insert(
+        "runtimeWineCompatibilityLayer".into(),
+        json!(data.wine_compatibility_layer),
+    );
     map.insert("runtimeWineScreenSize".into(), json!(data.wine_screen_size));
-    map.insert("runtimeWineDisplayRenderer".into(), json!(data.wine_display_renderer));
-    map.insert("runtimeWinePresentMode".into(), json!(data.wine_present_mode));
-    map.insert("runtimeWineGraphicsDriver".into(), json!(data.wine_graphics_driver));
-    map.insert("runtimeWineDirectXMode".into(), json!(data.wine_direct_x_mode));
-    map.insert("runtimeWineCpuTranslator".into(), json!(data.wine_cpu_translator));
-    map.insert("runtimeWineAudioDriver".into(), json!(data.wine_audio_driver));
+    map.insert(
+        "runtimeWineDisplayRenderer".into(),
+        json!(data.wine_display_renderer),
+    );
+    map.insert(
+        "runtimeWinePresentMode".into(),
+        json!(data.wine_present_mode),
+    );
+    map.insert(
+        "runtimeWineGraphicsDriver".into(),
+        json!(data.wine_graphics_driver),
+    );
+    map.insert(
+        "runtimeWineDirectXMode".into(),
+        json!(data.wine_direct_x_mode),
+    );
+    map.insert(
+        "runtimeWineCpuTranslator".into(),
+        json!(data.wine_cpu_translator),
+    );
+    map.insert(
+        "runtimeWineAudioDriver".into(),
+        json!(data.wine_audio_driver),
+    );
     map.insert("runtimeWineInputMode".into(), json!(data.wine_input_mode));
-    map.insert("runtimeWineCpuCoreLimit".into(), json!(data.wine_cpu_core_limit));
+    map.insert(
+        "runtimeWineCpuCoreLimit".into(),
+        json!(data.wine_cpu_core_limit),
+    );
     map.insert(
         "runtimeWineSkipIntroVideoDecode".into(),
         bool_payload(data.wine_skip_intro_video_decode),
@@ -379,21 +544,60 @@ pub(super) fn build_runtime_snapshot(
             "wine-default"
         }),
     );
-    map.insert("runtimeWineDxvkVersion".into(), json!(data.wine_dxvk_version));
-    map.insert("runtimeWineVkd3dVersion".into(), json!(data.wine_vkd3d_version));
+    map.insert(
+        "runtimeWineDxvkVersion".into(),
+        json!(data.wine_dxvk_version),
+    );
+    map.insert(
+        "runtimeWineVkd3dVersion".into(),
+        json!(data.wine_vkd3d_version),
+    );
     map.insert("runtimeMenuRequired".into(), Value::Bool(true));
 
-    map.insert("selectedGameSourceFileCount".into(), json!(sizes.source.file_count));
-    map.insert("selectedGameSourceBytes".into(), json!(sizes.source.total_bytes));
-    map.insert("selectedGameStagingFileCount".into(), json!(sizes.staging.file_count));
-    map.insert("selectedGameStagingBytes".into(), json!(sizes.staging.total_bytes));
-    map.insert("selectedEngineAssetPath".into(), json!(path_to_string(&sizes.engine_path)));
-    map.insert("selectedEngineAssetFileCount".into(), json!(sizes.engine.file_count));
-    map.insert("selectedEngineAssetBytes".into(), json!(sizes.engine.total_bytes));
-    map.insert("fullEngineAssetFileCount".into(), json!(sizes.full_engine.file_count));
-    map.insert("fullEngineAssetBytes".into(), json!(sizes.full_engine.total_bytes));
-    map.insert("selectedAndroidAbiNativeLibFileCount".into(), json!(sizes.abi_libs.file_count));
-    map.insert("selectedAndroidAbiNativeLibBytes".into(), json!(sizes.abi_libs.total_bytes));
+    map.insert(
+        "selectedGameSourceFileCount".into(),
+        json!(sizes.source.file_count),
+    );
+    map.insert(
+        "selectedGameSourceBytes".into(),
+        json!(sizes.source.total_bytes),
+    );
+    map.insert(
+        "selectedGameStagingFileCount".into(),
+        json!(sizes.staging.file_count),
+    );
+    map.insert(
+        "selectedGameStagingBytes".into(),
+        json!(sizes.staging.total_bytes),
+    );
+    map.insert(
+        "selectedEngineAssetPath".into(),
+        json!(path_to_string(&sizes.engine_path)),
+    );
+    map.insert(
+        "selectedEngineAssetFileCount".into(),
+        json!(sizes.engine.file_count),
+    );
+    map.insert(
+        "selectedEngineAssetBytes".into(),
+        json!(sizes.engine.total_bytes),
+    );
+    map.insert(
+        "fullEngineAssetFileCount".into(),
+        json!(sizes.full_engine.file_count),
+    );
+    map.insert(
+        "fullEngineAssetBytes".into(),
+        json!(sizes.full_engine.total_bytes),
+    );
+    map.insert(
+        "selectedAndroidAbiNativeLibFileCount".into(),
+        json!(sizes.abi_libs.file_count),
+    );
+    map.insert(
+        "selectedAndroidAbiNativeLibBytes".into(),
+        json!(sizes.abi_libs.total_bytes),
+    );
     map.insert(
         "selectedAndroidAbiNativeLibSizeMatrix".into(),
         sizes.abi_matrix.clone(),
@@ -413,9 +617,24 @@ fn metadata_default(
 ) -> Value {
     let wine_mode = data.wine_direct_x_mode.as_str();
     let (dx_label, dx_api, dx_role, dx_backend) = match wine_mode {
-        "dxvk" => ("DXVK", "D3D9-D3D11 -> Vulkan", "d3d9-d3d11-vulkan-translator", "launcher-owned-dxvk"),
-        "vkd3d" => ("VKD3D", "D3D12 -> Vulkan", "d3d12-vulkan-translator", "launcher-owned-vkd3d"),
-        _ => ("WineD3D", "D3D -> OpenGL/GDI", "opengl-gdi-fallback", "launcher-owned-wined3d"),
+        "dxvk" => (
+            "DXVK",
+            "D3D9-D3D11 -> Vulkan",
+            "d3d9-d3d11-vulkan-translator",
+            "launcher-owned-dxvk",
+        ),
+        "vkd3d" => (
+            "VKD3D",
+            "D3D12 -> Vulkan",
+            "d3d12-vulkan-translator",
+            "launcher-owned-vkd3d",
+        ),
+        _ => (
+            "WineD3D",
+            "D3D -> OpenGL/GDI",
+            "opengl-gdi-fallback",
+            "launcher-owned-wined3d",
+        ),
     };
     let text = match key {
         "runtimePerformanceLabel" => format!(
@@ -549,5 +768,3 @@ fn metadata_default(
     };
     Value::String(text)
 }
-
-

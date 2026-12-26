@@ -3,10 +3,7 @@
 //! Rows and transitions come from `browser.download.*`; the UI never invents
 //! progress, completion or import state.
 
-use std::{
-    collections::HashSet,
-    time::Duration,
-};
+use std::{collections::HashSet, time::Duration};
 
 use rustui::{
     core::{
@@ -80,10 +77,7 @@ impl DownloadManagerUi {
         self.since_refresh = self.since_refresh.saturating_add(elapsed);
         let mut changed = false;
 
-        let refreshed = self
-            .pending_refresh
-            .as_mut()
-            .and_then(Pending::try_take);
+        let refreshed = self.pending_refresh.as_mut().and_then(Pending::try_take);
         if let Some(result) = refreshed {
             self.pending_refresh = None;
             self.loading = false;
@@ -118,7 +112,9 @@ impl DownloadManagerUi {
                             }
                         }
                     }
-                    None => self.pending_actions.push(PendingAction::Row { id, pending }),
+                    None => self
+                        .pending_actions
+                        .push(PendingAction::Row { id, pending }),
                 },
                 PendingAction::Forget { id, mut pending } => match pending.try_take() {
                     Some(result) => {
@@ -134,7 +130,9 @@ impl DownloadManagerUi {
                             }
                         }
                     }
-                    None => self.pending_actions.push(PendingAction::Forget { id, pending }),
+                    None => self
+                        .pending_actions
+                        .push(PendingAction::Forget { id, pending }),
                 },
             }
         }
@@ -153,9 +151,7 @@ impl DownloadManagerUi {
     pub fn handle_command(&mut self, command: &Command) -> DownloadsOutcome {
         match command {
             Command::Back => DownloadsOutcome::Close,
-            Command::Click { key }
-                if key == "downloads-back" || key == "downloads-close" =>
-            {
+            Command::Click { key } if key == "downloads-back" || key == "downloads-close" => {
                 DownloadsOutcome::Close
             }
             Command::Click { key }
@@ -194,13 +190,8 @@ impl DownloadManagerUi {
         let width = width.max(1.0);
         let height = height.max(1.0);
         let mut header = AppPageHeader::new("下载管理");
-        header.leading = Some(AppAutoPageBackButton.view_for_route(
-            "downloads-back",
-            32.0,
-            true,
-            "返回",
-            false,
-        ));
+        header.leading =
+            Some(AppAutoPageBackButton.view_for_route("downloads-back", 32.0, true, "返回", false));
         header.automatically_imply_leading = false;
         header.actions = vec![
             AppExpressiveButton::new("刷新下载", ButtonStyle::Text)
@@ -320,8 +311,10 @@ impl DownloadManagerUi {
             return;
         }
         let pending = self.service.browser_download_action(action, id);
-        self.pending_actions
-            .push(PendingAction::Row { id: id.to_string(), pending });
+        self.pending_actions.push(PendingAction::Row {
+            id: id.to_string(),
+            pending,
+        });
     }
 
     fn queue_forget(&mut self, id: &str) {
@@ -329,8 +322,10 @@ impl DownloadManagerUi {
             return;
         }
         let pending = self.service.browser_download_forget(id);
-        self.pending_actions
-            .push(PendingAction::Forget { id: id.to_string(), pending });
+        self.pending_actions.push(PendingAction::Forget {
+            id: id.to_string(),
+            pending,
+        });
     }
 
     fn upsert(&mut self, row: BrowserDownloadRow) {
@@ -384,17 +379,15 @@ impl DownloadManagerUi {
             }),
         ];
         if busy {
-            title.push(
-                View::new(
-                    format!("downloads-busy-{}", row.id),
-                    Widget::Text {
-                        text: "处理中…".into(),
-                        size: 12.0,
-                        color: ColorRole::OnSurfaceVariant,
-                        heading: false,
-                    },
-                ),
-            );
+            title.push(View::new(
+                format!("downloads-busy-{}", row.id),
+                Widget::Text {
+                    text: "处理中…".into(),
+                    size: 12.0,
+                    color: ColorRole::OnSurfaceVariant,
+                    heading: false,
+                },
+            ));
         }
         let mut children = vec![
             View::group(format!("downloads-title-row-{}", row.id), title).with_layout(Layout {
@@ -506,13 +499,12 @@ impl DownloadManagerUi {
         }
         if !actions.is_empty() {
             children.push(
-                View::group(format!("downloads-actions-{}", row.id), actions)
-                    .with_layout(Layout {
-                        width: Some(inner_width),
-                        direction: Direction::Wrap,
-                        gap: 8.0,
-                        ..Layout::default()
-                    }),
+                View::group(format!("downloads-actions-{}", row.id), actions).with_layout(Layout {
+                    width: Some(inner_width),
+                    direction: Direction::Wrap,
+                    gap: 8.0,
+                    ..Layout::default()
+                }),
             );
         }
 

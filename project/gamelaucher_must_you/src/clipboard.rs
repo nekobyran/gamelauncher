@@ -68,12 +68,22 @@ fn platform_get_text() -> Result<String, &'static str> {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "android")]
+fn platform_set_text(text: &str) -> Result<(), &'static str> {
+    crate::android_host::set_clipboard_text(text).map_err(|_| "Android 剪贴板写入失败")
+}
+
+#[cfg(target_os = "android")]
+fn platform_get_text() -> Result<String, &'static str> {
+    crate::android_host::get_clipboard_text().map_err(|_| "Android 剪贴板读取失败")
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
 fn platform_set_text(_text: &str) -> Result<(), &'static str> {
     Err("当前平台尚未接入剪贴板")
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
 fn platform_get_text() -> Result<String, &'static str> {
     Err("当前平台尚未接入剪贴板")
 }

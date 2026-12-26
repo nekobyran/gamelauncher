@@ -18,12 +18,10 @@ use rustui::{
     flutterdesign::{
         controls::{
             AppDialogAction, AppDialogViewport, AppMaterialDialog, AppMaterialDialogModal,
-            AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics,
-            DialogPresentation, show_app_material_dialog_with_motion,
+            AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
+            show_app_material_dialog_with_motion,
         },
-        settings::{
-            AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition,
-        },
+        settings::{AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition},
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     render::{CpuRenderer, Size as DrawSize},
@@ -44,9 +42,9 @@ const ROOT_PREFIX: &str = "game-source-picker-root-";
 const CONTENT_HEIGHT: f32 = 420.0;
 
 const LAUNCH_EXTENSIONS: [&str; 30] = [
-    "exe", "bat", "cmd", "com", "html", "htm", "xp3", "tjs", "iet", "nt2", "nt3", "nsa",
-    "sar", "utf", "ldb", "lmt", "lmu", "sh", "desktop", "appimage", "iso", "cso", "pbp",
-    "chd", "3ds", "3dsx", "cia", "cxi", "cci", "zip",
+    "exe", "bat", "cmd", "com", "html", "htm", "xp3", "tjs", "iet", "nt2", "nt3", "nsa", "sar",
+    "utf", "ldb", "lmt", "lmu", "sh", "desktop", "appimage", "iso", "cso", "pbp", "chd", "3ds",
+    "3dsx", "cia", "cxi", "cci", "zip",
 ];
 const KNOWN_DATA_ENTRIES: [&str; 8] = [
     "0.txt",
@@ -125,7 +123,10 @@ pub enum GameSourcePickerOutcome {
     Unchanged,
     Changed,
     Cancelled,
-    Selected { path: String, engine: GameEngineType },
+    Selected {
+        path: String,
+        engine: GameEngineType,
+    },
 }
 
 pub struct GameSourcePickerUi {
@@ -140,10 +141,7 @@ pub struct GameSourcePickerUi {
 }
 
 impl GameSourcePickerUi {
-    pub fn open(
-        reduce_motion: bool,
-        dialog_motion: AppMaterialDialogMotion,
-    ) -> Self {
+    pub fn open(reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) -> Self {
         let roots = existing_roots();
         let current_dir = std::env::current_dir()
             .ok()
@@ -304,11 +302,9 @@ impl GameSourcePickerUi {
             return host;
         };
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(660.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(660.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
@@ -341,8 +337,7 @@ impl GameSourcePickerUi {
                 platform_even_leading: true,
                 ..TextFormat::default()
             };
-            (measure_styled(font, theme, caption, 14.0, None, Some(format)).width + 48.0)
-                .max(64.0)
+            (measure_styled(font, theme, caption, 14.0, None, Some(format)).width + 48.0).max(64.0)
         };
         let mut actions = Vec::new();
         if self.step == PickerStep::Engine {
@@ -377,9 +372,7 @@ impl GameSourcePickerUi {
             660.0,
             AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
         );
-        let Some(snapshot) =
-            modal.geometry_at_width(viewport, intrinsic, f64::from(width))
-        else {
+        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
             return host;
         };
         let body_size = Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
@@ -402,15 +395,16 @@ impl GameSourcePickerUi {
             PickerStep::Engine => self.engine_content(body_size.width),
         };
         let child = dialog.view(
-            DIALOG_KEY,
-            body_size,
-            metrics,
-            None,
-            title,
-            content,
-            actions,
+            DIALOG_KEY, body_size, metrics, None, title, content, actions,
         );
-        modal.mount_at_width(DIALOG_KEY, host, child, viewport, intrinsic, f64::from(width))
+        modal.mount_at_width(
+            DIALOG_KEY,
+            host,
+            child,
+            viewport,
+            intrinsic,
+            f64::from(width),
+        )
     }
 
     fn browser_content(&self, width: f32) -> View {
@@ -473,12 +467,13 @@ impl GameSourcePickerUi {
                 )
             })
             .collect();
-        let roots_row = View::group(format!("{DIALOG_KEY}.roots"), root_buttons).with_layout(Layout {
-            direction: Direction::Wrap,
-            width: Some(width),
-            gap: 0.0,
-            ..Layout::default()
-        });
+        let roots_row =
+            View::group(format!("{DIALOG_KEY}.roots"), root_buttons).with_layout(Layout {
+                direction: Direction::Wrap,
+                width: Some(width),
+                gap: 0.0,
+                ..Layout::default()
+            });
         let list_height = 262.0;
         let body = if let Some(error) = &self.error {
             View::group(
@@ -555,11 +550,7 @@ impl GameSourcePickerUi {
                         .trailing(trailing)
                         .min_tile_height(44.0);
                     let motion = AppMasterDetailSelectionTransition::new(false, false);
-                    let mut tile = tile.view(
-                        &format!("{ENTRY_PREFIX}{index}"),
-                        &motion,
-                        true,
-                    );
+                    let mut tile = tile.view(&format!("{ENTRY_PREFIX}{index}"), &motion, true);
                     tile.layout.width = Some(width);
                     tile
                 })
@@ -816,10 +807,11 @@ fn list_directory(path: &str) -> Result<Vec<SourceEntry>, String> {
         }
     }
     output.sort_by(|left, right| {
-        right
-            .is_directory
-            .cmp(&left.is_directory)
-            .then_with(|| left.name.to_ascii_lowercase().cmp(&right.name.to_ascii_lowercase()))
+        right.is_directory.cmp(&left.is_directory).then_with(|| {
+            left.name
+                .to_ascii_lowercase()
+                .cmp(&right.name.to_ascii_lowercase())
+        })
     });
     Ok(output)
 }
@@ -845,7 +837,10 @@ fn is_relevant_game_file(name: &str) -> bool {
                     .strip_prefix(prefix)
                     .is_some_and(|rest| rest.starts_with(['.', '_', '-']))
         }) || (stem.starts_with("unins")
-            && stem.chars().skip(5).all(|character| character.is_ascii_digit())))
+            && stem
+                .chars()
+                .skip(5)
+                .all(|character| character.is_ascii_digit())))
     {
         return false;
     }
@@ -921,7 +916,11 @@ mod tests {
         });
         assert_eq!(outcome, GameSourcePickerOutcome::Changed);
         assert_eq!(ui.step, PickerStep::Engine);
-        assert!(ui.selected_path.as_deref().is_some_and(|path| path.ends_with("launcher.exe")));
+        assert!(
+            ui.selected_path
+                .as_deref()
+                .is_some_and(|path| path.ends_with("launcher.exe"))
+        );
         assert_eq!(ui.selected_engine, None);
 
         let view = ui.view(View::group("host", []), 1280.0, 820.0, &theme, &mut font);
@@ -956,7 +955,10 @@ mod tests {
             key: SELECT_DIRECTORY_KEY.into(),
         });
         assert_eq!(ui.step, PickerStep::Engine);
-        assert_eq!(ui.selected_path.as_deref(), Some(root.to_string_lossy().as_ref()));
+        assert_eq!(
+            ui.selected_path.as_deref(),
+            Some(root.to_string_lossy().as_ref())
+        );
         let _ = ui.handle_command(&Command::Click {
             key: BACK_KEY.into(),
         });

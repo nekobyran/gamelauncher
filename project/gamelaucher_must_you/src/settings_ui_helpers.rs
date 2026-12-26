@@ -1,7 +1,11 @@
 use super::*;
 use rustui::{
     core::{ColorRole, Direction, Layout, TextFormat, View, Widget, model::HitTargetStyle},
-    flutterdesign::{consistent_size::AppConsistentSize, settings::settings_info_row, settings_tiles::{AppSettingsButtonGroup, AppSettingsTile}},
+    flutterdesign::{
+        consistent_size::AppConsistentSize,
+        settings::settings_info_row,
+        settings_tiles::{AppSettingsButtonGroup, AppSettingsTile},
+    },
     material::Theme,
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
 };
@@ -146,11 +150,18 @@ pub(super) fn chip_choice(
     .view(key_base)
 }
 
-pub(super) fn toggle(key: &str, title: &str, subtitle: impl Into<String>, icon: MaterialIcon, checked: bool) -> View {
-    AppSettingsTile::new(title)
-        .subtitle(subtitle)
-        .icon(icon)
-        .switch_list_tile(key, checked)
+pub(super) fn toggle(
+    key: &str,
+    title: &str,
+    subtitle: impl Into<String>,
+    icon: Option<MaterialIcon>,
+    checked: bool,
+) -> View {
+    let mut tile = AppSettingsTile::new(title).subtitle(subtitle);
+    if let Some(icon) = icon {
+        tile = tile.icon(icon);
+    }
+    tile.switch_list_tile(key, checked)
 }
 
 pub(super) fn color_preset_row(settings: &AppSettings, width: f32, font: &mut CpuRenderer) -> View {
@@ -203,7 +214,12 @@ pub(super) fn metrics_strip(settings: &AppSettings) -> View {
         ("目标FPS", settings.fps_limit_label()),
         (
             "性能浮层",
-            if settings.perf_overlay { "开启" } else { "关闭" }.into(),
+            if settings.perf_overlay {
+                "开启"
+            } else {
+                "关闭"
+            }
+            .into(),
         ),
         ("渲染器", renderer.into()),
         ("ANGLE", angle.into()),
@@ -224,17 +240,32 @@ pub(super) fn metrics_strip(settings: &AppSettings) -> View {
         })
         .with_children([
             supporting(&format!("settings.metric.{label}.label"), label),
-            text(&format!("settings.metric.{label}.value"), &value, 14.0, ColorRole::OnSurface, false),
+            text(
+                &format!("settings.metric.{label}.value"),
+                &value,
+                14.0,
+                ColorRole::OnSurface,
+                false,
+            ),
         ])
     });
-    View::group("settings.performance.metrics", [
-        text("settings.performance.metrics.title", "性能指标", 14.0, ColorRole::OnSurface, true),
-        View::group("settings.performance.metrics.pills", pills).with_layout(Layout {
-            direction: Direction::Row,
-            gap: 8.0,
-            ..Layout::default()
-        }),
-    ])
+    View::group(
+        "settings.performance.metrics",
+        [
+            text(
+                "settings.performance.metrics.title",
+                "性能指标",
+                14.0,
+                ColorRole::OnSurface,
+                true,
+            ),
+            View::group("settings.performance.metrics.pills", pills).with_layout(Layout {
+                direction: Direction::Row,
+                gap: 8.0,
+                ..Layout::default()
+            }),
+        ],
+    )
     .with_layout(Layout {
         padding: 8.0,
         gap: 8.0,
@@ -260,20 +291,27 @@ pub(super) fn dialog_action(key: &str, caption: &str, color: ColorRole, width: f
     })
     .with_semantics_excluded();
     let margin = |side: &str| {
-        View::group(format!("{key}.{side}"), [])
-            .with_layout(Layout { grow: 1.0, ..Layout::default() })
-    };
-    View::new(key, Widget::HitTarget { label: caption.into() })
-        .with_layout(Layout {
-            direction: Direction::Row,
-            width: Some(width),
-            height: Some(32.0),
+        View::group(format!("{key}.{side}"), []).with_layout(Layout {
+            grow: 1.0,
             ..Layout::default()
         })
-        .with_hit_target_style(
-            HitTargetStyle::new(color, 16.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
-        )
-        .with_children([margin("start"), label, margin("end")])
+    };
+    View::new(
+        key,
+        Widget::HitTarget {
+            label: caption.into(),
+        },
+    )
+    .with_layout(Layout {
+        direction: Direction::Row,
+        width: Some(width),
+        height: Some(32.0),
+        ..Layout::default()
+    })
+    .with_hit_target_style(
+        HitTargetStyle::new(color, 16.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
+    )
+    .with_children([margin("start"), label, margin("end")])
 }
 
 pub(super) fn dropdown_text_format() -> TextFormat {

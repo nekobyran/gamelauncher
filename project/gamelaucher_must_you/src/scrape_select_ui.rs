@@ -26,9 +26,7 @@ use rustui::{
 use crate::{
     cover_loader::{CoverLoader, CoverPreview},
     local_cover::covers_directory_for_app_data,
-    metadata_scraper::{
-        GameMetadataCandidate, download_cover_to_library, search_vndb,
-    },
+    metadata_scraper::{GameMetadataCandidate, download_cover_to_library, search_vndb},
     state::{AppState, app_data_dir},
 };
 
@@ -302,11 +300,15 @@ impl ScrapeSelectUi {
                     self.game_title
                 ),
             )
-            .icon(MaterialIcon::SearchRounded)
+            .icon(MaterialIcon::SearchOffOutlined)
             .action(
-                AppExpressiveButton::new("返回", ButtonStyle::Filled)
-                    .icon(MaterialIcon::ArrowBackRounded)
-                    .view(BACK_EMPTY_KEY),
+                crate::game_launcher_layout::MaterialButton::new(
+                    BACK_EMPTY_KEY,
+                    "返回",
+                    ButtonStyle::Filled,
+                )
+                .icon(MaterialIcon::ArrowBack)
+                .view(),
             )
             .view("scrape-select-empty");
             empty.layout.width = Some(body_width);
@@ -336,30 +338,27 @@ impl ScrapeSelectUi {
             ..Layout::default()
         });
         let mut action_children = vec![
-            AppExpressiveButton::new("返回", ButtonStyle::Text)
-                .view(BACK_KEY),
+            AppExpressiveButton::new("返回", ButtonStyle::Text).view(BACK_KEY),
             View::group("scrape-select.actions-spacer", []).with_layout(Layout {
                 grow: 1.0,
                 ..Layout::default()
             }),
             AppExpressiveButton::new(
-                if self.applying { "正在应用" } else { "确认" },
+                if self.applying {
+                    "正在应用"
+                } else {
+                    "确认"
+                },
                 ButtonStyle::Filled,
             )
-            .icon(MaterialIcon::CheckRounded)
+            .icon(MaterialIcon::Check)
             .disabled(self.selected.is_none() || self.applying)
             .view(CONFIRM_KEY),
         ];
         if let Some(error) = &self.error {
             action_children.insert(
                 0,
-                text(
-                    "scrape-select-error",
-                    error,
-                    12.0,
-                    ColorRole::Error,
-                    false,
-                ),
+                text("scrape-select-error", error, 12.0, ColorRole::Error, false),
             );
         }
         let actions = View::group("scrape-select.actions", action_children).with_layout(Layout {
@@ -401,12 +400,7 @@ impl ScrapeSelectUi {
         .with_children([header, divider, body_row, bottom_divider, actions])
     }
 
-    fn compact_layout(
-        &self,
-        width: f32,
-        height: f32,
-        scale_factor: f64,
-    ) -> View {
+    fn compact_layout(&self, width: f32, height: f32, scale_factor: f64) -> View {
         let tiles: Vec<View> = self
             .candidates
             .iter()
@@ -416,12 +410,7 @@ impl ScrapeSelectUi {
         scroll_list(LIST_KEY, width, height, tiles)
     }
 
-    fn expanded_layout(
-        &self,
-        width: f32,
-        height: f32,
-        scale_factor: f64,
-    ) -> View {
+    fn expanded_layout(&self, width: f32, height: f32, scale_factor: f64) -> View {
         let left_width = 420.0_f32.min((width * 0.45).max(320.0));
         let tiles: Vec<View> = self
             .candidates
@@ -431,12 +420,7 @@ impl ScrapeSelectUi {
                 self.candidate_tile(index, candidate, left_width, scale_factor)
             })
             .collect();
-        let list = scroll_list(
-            "scrape-select-expanded-list",
-            left_width,
-            height,
-            tiles,
-        );
+        let list = scroll_list("scrape-select-expanded-list", left_width, height, tiles);
         let preview_width = (width - left_width - 24.0).max(240.0);
         let preview = self.preview(preview_width, height, scale_factor);
         View::group("scrape-select-expanded-layout", [list, preview]).with_layout(Layout {
@@ -457,9 +441,7 @@ impl ScrapeSelectUi {
     ) -> View {
         let selected = self.selected == Some(index);
         let image_url = candidate.display_image_url();
-        let preview = self
-            .covers
-            .preview(image_url, 56.0, 56.0, scale_factor);
+        let preview = self.covers.preview(image_url, 56.0, 56.0, scale_factor);
         let leading = cover_preview_view(
             &format!("{CANDIDATE_PREFIX}{index}.cover"),
             preview,
@@ -470,9 +452,9 @@ impl ScrapeSelectUi {
             format!("{CANDIDATE_PREFIX}{index}.check"),
             Widget::Icon {
                 icon: if selected {
-                    MaterialIcon::CheckCircleRounded
+                    MaterialIcon::CheckCircle
                 } else {
-                    MaterialIcon::CheckCircleOutlineRounded
+                    MaterialIcon::CircleOutlined
                 },
                 size: 22.0,
                 color: if selected {
@@ -505,21 +487,13 @@ impl ScrapeSelectUi {
         view
     }
 
-    fn preview(
-        &self,
-        width: f32,
-        height: f32,
-        scale_factor: f64,
-    ) -> View {
-        let Some(candidate) = self
-            .selected
-            .and_then(|index| self.candidates.get(index))
-        else {
+    fn preview(&self, width: f32, height: f32, scale_factor: f64) -> View {
+        let Some(candidate) = self.selected.and_then(|index| self.candidates.get(index)) else {
             let mut empty = AppEmptyState::new(
                 "选择一个结果",
                 "左侧选择后可在这里核对标题、来源和封面，再应用到游戏库。",
             )
-            .icon(MaterialIcon::SearchRounded)
+            .icon(MaterialIcon::TouchAppOutlined)
             .view(PREVIEW_KEY);
             empty.layout.width = Some(width);
             empty.layout.min_height = height;
@@ -530,16 +504,9 @@ impl ScrapeSelectUi {
         } else {
             &candidate.cover_image_url
         };
-        let preview = self
-            .covers
-            .preview(image_url, 180.0, 250.0, scale_factor);
+        let preview = self.covers.preview(image_url, 180.0, 250.0, scale_factor);
         let mut rows = vec![
-            cover_preview_view(
-                &format!("{PREVIEW_KEY}.cover"),
-                preview,
-                180.0,
-                250.0,
-            ),
+            cover_preview_view(&format!("{PREVIEW_KEY}.cover"), preview, 180.0, 250.0),
             text(
                 &format!("{PREVIEW_KEY}.title"),
                 &candidate.title,
@@ -576,21 +543,16 @@ impl ScrapeSelectUi {
                 grow: 1.0,
                 ..Layout::default()
             })
-            .with_children([View::group("scrape-select-preview-body", [card]).with_layout(
-                Layout {
+            .with_children([
+                View::group("scrape-select-preview-body", [card]).with_layout(Layout {
                     width: Some(width),
                     ..Layout::default()
-                },
-            )])
+                }),
+            ])
     }
 }
 
-fn cover_preview_view(
-    key: &str,
-    preview: Option<CoverPreview>,
-    width: f32,
-    height: f32,
-) -> View {
+fn cover_preview_view(key: &str, preview: Option<CoverPreview>, width: f32, height: f32) -> View {
     if let Some(preview) = preview {
         let radius = 8.0_f32.min(width.min(height) * 0.15);
         return View::new(
@@ -628,7 +590,7 @@ fn cover_preview_view(
     .with_children([View::new(
         format!("{key}.placeholder-icon"),
         Widget::Icon {
-            icon: MaterialIcon::ImageOutlined,
+            icon: MaterialIcon::ImageNotSupportedOutlined,
             size: 28.0_f32.min(width * 0.5),
             color: ColorRole::OnSurfaceVariant,
         },
@@ -680,10 +642,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "must-you-scrape-{}-{nonce}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("must-you-scrape-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState {
             section: crate::state::Section::Home,
@@ -726,11 +686,8 @@ mod tests {
             thumbnail_url: None,
             developer: Some("Studio".into()),
         };
-        let mut ui = ScrapeSelectUi::with_candidates(
-            "D:\\Games\\Example.exe",
-            "Old Title",
-            vec![candidate],
-        );
+        let mut ui =
+            ScrapeSelectUi::with_candidates("D:\\Games\\Example.exe", "Old Title", vec![candidate]);
         let theme = Theme::new(Default::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let view = ui.view(1280.0, 820.0, &theme, &mut font, 1.0);
@@ -780,11 +737,8 @@ mod tests {
     #[test]
     fn empty_results_and_back_close_follow_source_state() {
         let (mut state, root) = fixture();
-        let mut ui = ScrapeSelectUi::with_candidates(
-            "D:\\Games\\Example.exe",
-            "Old Title",
-            Vec::new(),
-        );
+        let mut ui =
+            ScrapeSelectUi::with_candidates("D:\\Games\\Example.exe", "Old Title", Vec::new());
         let theme = Theme::new(Default::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let view = ui.view(1280.0, 820.0, &theme, &mut font, 1.0);

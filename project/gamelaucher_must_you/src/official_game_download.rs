@@ -26,9 +26,7 @@ use url::Url;
 use zip::ZipArchive;
 
 use crate::{
-    game_scanner::{
-        ScannedStartFile, inspect_game_directory, inspect_start_file_candidates,
-    },
+    game_scanner::{ScannedStartFile, inspect_game_directory, inspect_start_file_candidates},
     official_game_catalog::{
         OfficialAssetArchitecture, OfficialAssetKind, OfficialAssetPlatform, OfficialGameAsset,
     },
@@ -78,10 +76,7 @@ impl OfficialGameDownloadStatus {
     }
 
     pub const fn is_active(self) -> bool {
-        matches!(
-            self,
-            Self::Queued | Self::Downloading | Self::Extracting
-        )
+        matches!(self, Self::Queued | Self::Downloading | Self::Extracting)
     }
 }
 
@@ -467,8 +462,7 @@ impl OfficialGameDownloadService {
         })?;
         let mut tasks = Vec::new();
         for entry in entries {
-            let Ok(mut task) =
-                serde_json::from_value::<OfficialGameDownloadTask>(entry.clone())
+            let Ok(mut task) = serde_json::from_value::<OfficialGameDownloadTask>(entry.clone())
             else {
                 continue;
             };
@@ -483,8 +477,7 @@ impl OfficialGameDownloadService {
             }
             if matches!(
                 task.status,
-                OfficialGameDownloadStatus::Downloading
-                    | OfficialGameDownloadStatus::Extracting
+                OfficialGameDownloadStatus::Downloading | OfficialGameDownloadStatus::Extracting
             ) {
                 task.status = OfficialGameDownloadStatus::Paused;
                 task.error_code = Some("interrupted".into());
@@ -575,11 +568,7 @@ impl OfficialGameDownloadService {
         self.begin_transfer(id, true)
     }
 
-    fn begin_transfer(
-        &self,
-        id: &str,
-        clear_error: bool,
-    ) -> Result<(), OfficialGameDownloadError> {
+    fn begin_transfer(&self, id: &str, clear_error: bool) -> Result<(), OfficialGameDownloadError> {
         let control = self.shared.control_for(id);
         control.clear();
         self.shared
@@ -705,7 +694,10 @@ impl OfficialGameDownloadService {
         Ok(())
     }
 
-    pub fn import_task(&self, id: &str) -> Result<OfficialGameImportResult, OfficialGameDownloadError> {
+    pub fn import_task(
+        &self,
+        id: &str,
+    ) -> Result<OfficialGameImportResult, OfficialGameDownloadError> {
         let task = self.require_task(id)?;
         if task.imported()
             && let Some(game) = self.imported_game(id)
@@ -825,12 +817,11 @@ impl OfficialGameDownloadService {
 
     fn fail_import(&self, id: &str, code: &str, error: String) -> OfficialGameDownloadError {
         let message = format!("导入失败：{error}");
-        self.shared
-            .mutate_task(id, |task| {
-                task.status = OfficialGameDownloadStatus::Failed;
-                task.error_code = Some(code.into());
-                task.error_message = Some(message.clone());
-            });
+        self.shared.mutate_task(id, |task| {
+            task.status = OfficialGameDownloadStatus::Failed;
+            task.error_code = Some(code.into());
+            task.error_message = Some(message.clone());
+        });
         self.shared.persist();
         self.shared.bump();
         OfficialGameDownloadError::new(code, message, Some(id), false)
@@ -909,7 +900,10 @@ impl OfficialGameDownloadService {
         })
     }
 
-    fn require_task(&self, id: &str) -> Result<OfficialGameDownloadTask, OfficialGameDownloadError> {
+    fn require_task(
+        &self,
+        id: &str,
+    ) -> Result<OfficialGameDownloadTask, OfficialGameDownloadError> {
         self.task_by_id(id).ok_or_else(|| task_unknown(id))
     }
 
@@ -954,7 +948,12 @@ impl Shared {
             task.touch();
             task.clone()
         };
-        if let Some(control) = self.controls.lock().unwrap_or_else(|e| e.into_inner()).get(&task.id) {
+        if let Some(control) = self
+            .controls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&task.id)
+        {
             control.clear();
         }
         self.persist();
@@ -1236,9 +1235,7 @@ impl Shared {
             };
             let trusted = response.status() == 206
                 && range.is_some_and(|range| {
-                    range.start == existing
-                        && range.end + 1 == total as u64
-                        && range.total == total
+                    range.start == existing && range.end + 1 == total as u64 && range.total == total
                 })
                 && etag.as_deref() == expected_etag.as_deref();
             if !trusted {
@@ -1402,10 +1399,7 @@ impl Shared {
         if task.expected_bytes > 0 && received != task.expected_bytes {
             return Err(TransferFailure::Error(OfficialGameDownloadError::new(
                 "truncated_download",
-                format!(
-                    "下载不完整：{received} / {} 字节。",
-                    task.expected_bytes
-                ),
+                format!("下载不完整：{received} / {} 字节。", task.expected_bytes),
                 Some(&task.id),
                 true,
             )));
@@ -1430,7 +1424,10 @@ impl Shared {
         task_id: &str,
         control: &TaskControl,
     ) -> Result<ureq::Response, TransferFailure> {
-        let initial_host = initial_url.host_str().unwrap_or_default().to_ascii_lowercase();
+        let initial_host = initial_url
+            .host_str()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let mut current = initial_url.clone();
         for redirects in 0..=REDIRECT_LIMIT {
             if let Some(reason) = control.stop_reason() {
@@ -1577,9 +1574,7 @@ fn install_note_for(kind: OfficialAssetKind) -> &'static str {
         OfficialAssetKind::Jar => "JAR 需要宿主已安装 Java 运行时。",
         OfficialAssetKind::TarArchive => "当前导入器只支持 ZIP；请手动解压后再添加。",
         OfficialAssetKind::Installer => "这是安装程序，启动器不会静默执行。",
-        OfficialAssetKind::PortableArchive => {
-            "仅支持 Windows/Linux/macOS 上的 ZIP 自动导入。"
-        }
+        OfficialAssetKind::PortableArchive => "仅支持 Windows/Linux/macOS 上的 ZIP 自动导入。",
         OfficialAssetKind::SourceArchive
         | OfficialAssetKind::Checksum
         | OfficialAssetKind::Metadata => "该文件不是可导入的游戏载荷。",
@@ -1617,9 +1612,7 @@ fn safe_filename(value: &str) -> String {
     let safe: String = value
         .chars()
         .map(|character| {
-            if character.is_ascii_alphanumeric()
-                || matches!(character, '.' | '_' | '-')
-            {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-') {
                 character
             } else {
                 '-'
@@ -1690,9 +1683,7 @@ pub fn extract_zip_for_import(
     let result = (|| -> Result<(), String> {
         let mut seen = std::collections::HashSet::new();
         for index in 0..archive.len() {
-            let mut entry = archive
-                .by_index(index)
-                .map_err(|error| error.to_string())?;
+            let mut entry = archive.by_index(index).map_err(|error| error.to_string())?;
             if entry.is_dir() || is_symbolic_link(&entry) {
                 continue;
             }
@@ -1710,11 +1701,9 @@ pub fn extract_zip_for_import(
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
             let mut output_file = File::create(&output).map_err(|error| error.to_string())?;
             let expected = entry.size();
-            let copied = std::io::copy(&mut entry, &mut output_file)
-                .map_err(|error| error.to_string())?;
-            output_file
-                .flush()
-                .map_err(|error| error.to_string())?;
+            let copied =
+                std::io::copy(&mut entry, &mut output_file).map_err(|error| error.to_string())?;
+            output_file.flush().map_err(|error| error.to_string())?;
             if copied != expected {
                 return Err(format!("ZIP 条目长度校验失败：{entry_name}"));
             }
@@ -1786,7 +1775,8 @@ mod tests {
         }
         let file = File::create(path).unwrap();
         let mut writer = ZipWriter::new(file);
-        let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (name, data) in entries {
             writer.start_file(*name, options).unwrap();
             writer.write_all(data).unwrap();
@@ -1938,7 +1928,10 @@ mod tests {
         let result = service.import_task("official-import").unwrap();
         assert_eq!(result.game.title, "Demo Official");
         assert_eq!(result.game.engine_id, "windows");
-        assert_eq!(result.game.launch_target.as_deref(), Some("Game/launcher.exe"));
+        assert_eq!(
+            result.game.launch_target.as_deref(),
+            Some("Game/launcher.exe")
+        );
         assert!(result.extracted_path.join("Game/launcher.exe").is_file());
         assert!(!result.extracted_path.join("__MACOSX").exists());
         assert!(result.game.developer.contains("官方发布 v2.0"));
@@ -1991,10 +1984,7 @@ mod tests {
         assert!(!root.join("escape.exe").exists());
 
         let duplicate = root.join("duplicate.zip");
-        create_zip(
-            &duplicate,
-            &[("Game.exe", b"MZ"), ("game.exe", b"MZ")],
-        );
+        create_zip(&duplicate, &[("Game.exe", b"MZ"), ("game.exe", b"MZ")]);
         let error = extract_zip_for_import(&duplicate, &root.join("out2")).unwrap_err();
         assert!(error.contains("重复路径"));
         fs::remove_dir_all(&root).unwrap();
@@ -2002,23 +1992,28 @@ mod tests {
 
     #[test]
     fn redirect_policy_only_accepts_https_github_owned_hosts() {
-        let initial = Url::parse("https://github.com/owner/repo/releases/download/v1/a.zip").unwrap();
-        assert!(validate_redirect_url(
-            &Url::parse("https://release-assets.githubusercontent.com/signed").unwrap(),
-            initial.host_str().unwrap()
-        )
-        .is_ok());
+        let initial =
+            Url::parse("https://github.com/owner/repo/releases/download/v1/a.zip").unwrap();
+        assert!(
+            validate_redirect_url(
+                &Url::parse("https://release-assets.githubusercontent.com/signed").unwrap(),
+                initial.host_str().unwrap()
+            )
+            .is_ok()
+        );
         let rejected = validate_redirect_url(
             &Url::parse("https://evil.example/a.zip").unwrap(),
             initial.host_str().unwrap(),
         )
         .unwrap_err();
         assert!(rejected.contains("not allowed"));
-        assert!(validate_redirect_url(
-            &Url::parse("http://github.com/a.zip").unwrap(),
-            initial.host_str().unwrap()
-        )
-        .is_err());
+        assert!(
+            validate_redirect_url(
+                &Url::parse("http://github.com/a.zip").unwrap(),
+                initial.host_str().unwrap()
+            )
+            .is_err()
+        );
         let mut unsafe_url = initial.clone();
         unsafe_url.set_username("user").unwrap();
         assert!(validate_initial_download_url(&unsafe_url).is_err());

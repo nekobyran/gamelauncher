@@ -113,10 +113,7 @@ pub fn install_component(
     let descriptor = component(&request.component_id)
         .ok_or_else(|| format!("未知运行组件：{}", request.component_id))?;
     if !descriptor.supports_platform(RuntimePlatform::Windows) {
-        return Err(format!(
-            "{} 不支持 Windows 客户端",
-            descriptor.display_name
-        ));
+        return Err(format!("{} 不支持 Windows 客户端", descriptor.display_name));
     }
     if let Some(blocker) = descriptor.blocker {
         return Err(format!(
@@ -156,7 +153,14 @@ pub fn install_component(
     )?;
     cancelled(cancel)?;
     progress(InstallProgress::Verifying);
-    let result = install_archive(support_root, descriptor, &resolved, &target, &archive, cancel);
+    let result = install_archive(
+        support_root,
+        descriptor,
+        &resolved,
+        &target,
+        &archive,
+        cancel,
+    );
     let _ = fs::remove_file(&archive);
     result
 }
@@ -209,10 +213,9 @@ pub fn check_component_version(
         force_reinstall: false,
     };
     let resolved = resolve_component(descriptor, &request)?;
-    let installed_version =
-        LocalInstallIndex::scan(support_root.to_path_buf())
-            .get(descriptor.id)
-            .map(|installed| installed.version.clone());
+    let installed_version = LocalInstallIndex::scan(support_root.to_path_buf())
+        .get(descriptor.id)
+        .map(|installed| installed.version.clone());
     Ok(VersionStatus {
         component_id: descriptor.id.into(),
         repository_version: resolved.version,
@@ -344,11 +347,7 @@ fn open_validated(agent: &ureq::Agent, raw: &str) -> Result<ureq::Response, Stri
     for _ in 0..=REDIRECT_LIMIT {
         let response = match agent.get(current.as_str()).call() {
             Ok(response) => response,
-            Err(ureq::Error::Status(code, response))
-                if (300..400).contains(&code) =>
-            {
-                response
-            }
+            Err(ureq::Error::Status(code, response)) if (300..400).contains(&code) => response,
             Err(ureq::Error::Status(code, _)) => {
                 return Err(format!("下载服务器返回 HTTP {code}"));
             }
@@ -394,16 +393,11 @@ fn validate_redirect(url: &Url, initial_host: &str) -> Result<(), String> {
     {
         return Err("跳转地址必须是无凭据 HTTPS URL".into());
     }
-    let host = url
-        .host_str()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     let allowed = host == initial_host
         || matches!(
             host.as_str(),
-            "github.com"
-                | "objects.githubusercontent.com"
-                | "release-assets.githubusercontent.com"
+            "github.com" | "objects.githubusercontent.com" | "release-assets.githubusercontent.com"
         )
         || host.ends_with(".githubusercontent.com");
     if !allowed {
@@ -558,9 +552,7 @@ fn validate_manifest(
         if portable && matches!(payload_class.as_str(), "runner" | "suite") {
             return Err("runner 与 suite 载荷不能使用通用便携构件".into());
         }
-        if !portable
-            && !tested_targets
-                .contains(&(artifact.platform.clone(), artifact.abi.clone()))
+        if !portable && !tested_targets.contains(&(artifact.platform.clone(), artifact.abi.clone()))
         {
             return Err(format!(
                 "artifact 选择器未在 testedTargets 中声明：{}/{}",
@@ -629,15 +621,12 @@ fn select_artifact(manifest: &RuntimeManifest) -> Result<RuntimeArtifact, String
         .artifacts
         .iter()
         .find(|artifact| artifact.platform == "any" && artifact.abi == "universal");
-    exact
-        .or(portable)
-        .cloned()
-        .ok_or_else(|| {
-            format!(
-                "{}@{} 没有适用于 windows/x64 的构件",
-                manifest.id, manifest.version
-            )
-        })
+    exact.or(portable).cloned().ok_or_else(|| {
+        format!(
+            "{}@{} 没有适用于 windows/x64 的构件",
+            manifest.id, manifest.version
+        )
+    })
 }
 
 fn download_artifact(
@@ -658,8 +647,7 @@ fn download_artifact(
         nonce()
     ));
     let agent = network_agent()?;
-    let trusted = descriptor.trusted_release.is_some()
-        && source != RuntimeComponentSource::Custom;
+    let trusted = descriptor.trusted_release.is_some() && source != RuntimeComponentSource::Custom;
     let mut candidates = vec![artifact.url.clone()];
     if !trusted && source == RuntimeComponentSource::Project {
         for prefix in [
@@ -785,8 +773,8 @@ fn install_archive(
     ));
     fs::create_dir(&staging).map_err(|error| format!("无法创建安装暂存目录：{error}"))?;
     let result = (|| -> Result<(), String> {
-        let file = File::open(archive_path)
-            .map_err(|error| format!("无法打开下载归档：{error}"))?;
+        let file =
+            File::open(archive_path).map_err(|error| format!("无法打开下载归档：{error}"))?;
         let mut archive =
             ZipArchive::new(file).map_err(|error| format!("组件归档无效：{error}"))?;
         if archive.len() > MAX_ARCHIVE_ENTRIES {
@@ -807,8 +795,7 @@ fn install_archive(
                 ));
             }
             if size > 0
-                && (compressed == 0
-                    || size > compressed.saturating_mul(MAX_COMPRESSION_RATIO))
+                && (compressed == 0 || size > compressed.saturating_mul(MAX_COMPRESSION_RATIO))
             {
                 return Err("组件归档压缩比超过 1000 倍上限".into());
             }
@@ -845,8 +832,8 @@ fn install_archive(
                 fs::create_dir_all(parent)
                     .map_err(|error| format!("创建组件子目录失败：{error}"))?;
             }
-            let mut output = File::create(&destination)
-                .map_err(|error| format!("创建组件文件失败：{error}"))?;
+            let mut output =
+                File::create(&destination).map_err(|error| format!("创建组件文件失败：{error}"))?;
             let written = io::copy(&mut entry, &mut output)
                 .map_err(|error| format!("解包组件文件失败：{error}"))?;
             written_total = written_total.saturating_add(written);
@@ -880,8 +867,7 @@ fn install_archive(
             {
                 return Err("拒绝替换链接形式的运行组件目录".into());
             }
-            fs::remove_dir_all(target)
-                .map_err(|error| format!("替换旧运行组件失败：{error}"))?;
+            fs::remove_dir_all(target).map_err(|error| format!("替换旧运行组件失败：{error}"))?;
         }
         fs::rename(&staging, target).map_err(|error| format!("安装运行组件失败：{error}"))?;
         Ok(())
@@ -1033,10 +1019,9 @@ fn valid_version(value: &str) -> bool {
     let bytes = value.as_bytes();
     !bytes.is_empty()
         && bytes[0].is_ascii_alphanumeric()
-        && bytes.iter().all(|byte| {
-            byte.is_ascii_alphanumeric()
-                || matches!(*byte, b'.' | b'+' | b'_' | b'-')
-        })
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'+' | b'_' | b'-'))
 }
 
 fn valid_abi(value: &str) -> bool {
@@ -1066,16 +1051,41 @@ fn valid_file_name(value: &str) -> bool {
         || value.ends_with('.')
         || value.ends_with(' ')
         || value.contains(['/', '\\'])
-        || value.chars().any(|ch| ch.is_control() || r#"<>:"|?*"#.contains(ch))
+        || value
+            .chars()
+            .any(|ch| ch.is_control() || r#"<>:"|?*"#.contains(ch))
     {
         return false;
     }
-    let stem = value.split('.').next().unwrap_or_default().to_ascii_lowercase();
+    let stem = value
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     !matches!(
         stem.as_str(),
-        "con" | "prn" | "aux" | "nul" | "com1" | "com2" | "com3" | "com4" | "com5"
-            | "com6" | "com7" | "com8" | "com9" | "lpt1" | "lpt2" | "lpt3" | "lpt4"
-            | "lpt5" | "lpt6" | "lpt7" | "lpt8" | "lpt9"
+        "con"
+            | "prn"
+            | "aux"
+            | "nul"
+            | "com1"
+            | "com2"
+            | "com3"
+            | "com4"
+            | "com5"
+            | "com6"
+            | "com7"
+            | "com8"
+            | "com9"
+            | "lpt1"
+            | "lpt2"
+            | "lpt3"
+            | "lpt4"
+            | "lpt5"
+            | "lpt6"
+            | "lpt7"
+            | "lpt8"
+            | "lpt9"
     )
 }
 
@@ -1124,8 +1134,7 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
     let year_of_era =
         (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let mut year = year_of_era + era * 400;
-    let day_of_year =
-        day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_prime = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
     let month = month_prime + if month_prime < 10 { 3 } else { -9 };
@@ -1136,10 +1145,7 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        io::Write,
-        time::SystemTime,
-    };
+    use std::{io::Write, time::SystemTime};
 
     fn isolated_root() -> PathBuf {
         let root = std::env::temp_dir().join(format!(
@@ -1184,9 +1190,7 @@ mod tests {
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         for (name, bytes) in entries {
-            writer
-                .start_file(*name, options)
-                .expect("start zip entry");
+            writer.start_file(*name, options).expect("start zip entry");
             writer.write_all(bytes).expect("write zip entry");
         }
         writer.finish().expect("finish zip fixture");
@@ -1195,11 +1199,7 @@ mod tests {
 
     #[test]
     fn manifest_contract_and_target_selection_reject_mismatches() {
-        let manifest = validate_manifest(
-            descriptor(),
-            manifest_json(),
-        )
-        .expect("valid manifest");
+        let manifest = validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
         assert_eq!(select_artifact(&manifest).unwrap().file_name, "krkr.zip");
         let mut wrong = manifest_json();
         wrong["runnerApi"] = json!("other-v1");
@@ -1212,8 +1212,7 @@ mod tests {
     #[test]
     fn install_archive_writes_flutter_compatible_manifest_and_payload() {
         let root = isolated_root();
-        let manifest =
-            validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
+        let manifest = validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
         let target = component_directory(&root, descriptor(), &manifest);
         let archive = archive_with(&[
             ("bin/krkr.exe", b"MZ-fixture-binary"),
@@ -1243,25 +1242,23 @@ mod tests {
     #[test]
     fn install_archive_rejects_path_traversal_and_cancel() {
         let root = isolated_root();
-        let manifest =
-            validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
+        let manifest = validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
         let target = component_directory(&root, descriptor(), &manifest);
         let archive = archive_with(&[("../escape.txt", b"no")]);
-        assert!(install_archive(
-            &root,
-            descriptor(),
-            &manifest,
-            &target,
-            &archive,
-            &AtomicBool::new(false),
-        )
-        .is_err());
+        assert!(
+            install_archive(
+                &root,
+                descriptor(),
+                &manifest,
+                &target,
+                &archive,
+                &AtomicBool::new(false),
+            )
+            .is_err()
+        );
         assert!(!root.join("escape.txt").exists());
         let cancel = AtomicBool::new(true);
-        assert_eq!(
-            cancelled(&cancel),
-            Err("运行组件下载已取消".into())
-        );
+        assert_eq!(cancelled(&cancel), Err("运行组件下载已取消".into()));
     }
 
     #[test]
@@ -1281,15 +1278,9 @@ mod tests {
             br#"{"schemaVersion":2,"version":"20221029"}"#,
         )
         .expect("manifest");
-        assert_eq!(
-            uninstall_component(&root, "rife"),
-            Ok(true)
-        );
+        assert_eq!(uninstall_component(&root, "rife"), Ok(true));
         assert!(!directory.exists());
-        assert_eq!(
-            uninstall_component(&root, "rife"),
-            Ok(false)
-        );
+        assert_eq!(uninstall_component(&root, "rife"), Ok(false));
     }
 
     #[test]

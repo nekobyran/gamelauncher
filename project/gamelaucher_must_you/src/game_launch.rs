@@ -50,17 +50,14 @@ impl GameLaunchConfig {
         if let Some(engine) = engine_type_of(game)
             && !engine.uses_wine_compatibility_runtime()
         {
-            let runtime_path =
-                crate::windows_engine_launcher::resolve_runtime_path(game, engine);
+            let runtime_path = crate::windows_engine_launcher::resolve_runtime_path(game, engine);
             let additional = [crate::resource_settings::default_storage_root()];
             if engine == crate::package_editor::GameEngineType::Kr2 {
-                if let Some(plan) =
-                    crate::windows_engine_launcher::resolve_preferred_external_krkr(
-                        &runtime_path,
-                        &additional,
-                        true,
-                    )
-                {
+                if let Some(plan) = crate::windows_engine_launcher::resolve_preferred_external_krkr(
+                    &runtime_path,
+                    &additional,
+                    true,
+                ) {
                     return Self {
                         title: game.display_title(),
                         game_path: game.path.clone(),
@@ -75,11 +72,10 @@ impl GameLaunchConfig {
                 if let Some(library_path) =
                     crate::krkr_engine::resolve_installed_krkr_engine(&additional, true)
                 {
-                    let game_input =
-                        crate::windows_engine_launcher::resolve_krkr_project_input(
-                            &runtime_path,
-                            runtime_path.is_file(),
-                        );
+                    let game_input = crate::windows_engine_launcher::resolve_krkr_project_input(
+                        &runtime_path,
+                        runtime_path.is_file(),
+                    );
                     let working_directory = runtime_path
                         .parent()
                         .filter(|parent| !parent.as_os_str().is_empty())
@@ -100,12 +96,8 @@ impl GameLaunchConfig {
                     };
                 }
             }
-            let plan = crate::windows_engine_launcher::resolve(
-                &runtime_path,
-                engine,
-                &additional,
-                true,
-            );
+            let plan =
+                crate::windows_engine_launcher::resolve(&runtime_path, engine, &additional, true);
             let (working_directory, executable, arguments, validation_error) = match plan {
                 Ok(plan) => (
                     plan.working_directory,
@@ -176,17 +168,12 @@ impl GameLaunchConfig {
         let (arguments, environment, validation_error) = if uses_pc_launch_settings {
             match crate::pc_engine_settings::parse_launch_arguments(&pc.launch_arguments) {
                 Ok(arguments) => (arguments, pc.environment_map(), None),
-                Err(error) => (
-                    Vec::new(),
-                    BTreeMap::new(),
-                    Some(error.to_owned()),
-                ),
+                Err(error) => (Vec::new(), BTreeMap::new(), Some(error.to_owned())),
             }
         } else {
             (Vec::new(), BTreeMap::new(), None)
         };
-        let (executable, arguments) =
-            resolve_windows_launch_command(&executable, arguments);
+        let (executable, arguments) = resolve_windows_launch_command(&executable, arguments);
         Self {
             title: game.display_title(),
             game_path: game.path.clone(),
@@ -424,7 +411,10 @@ impl GameLaunchSession {
             Ok(mut child) => {
                 self.process_id = Some(child.id());
                 self.phase = GameLaunchPhase::WaitingForWindow;
-                self.push_log("session", format!("Initializing engine for: {}", self.config.game_path));
+                self.push_log(
+                    "session",
+                    format!("Initializing engine for: {}", self.config.game_path),
+                );
                 let (sender, receiver) = mpsc::channel();
                 self.log_sender = Some(sender);
                 self.log_receiver = Some(receiver);
@@ -464,14 +454,12 @@ impl GameLaunchSession {
     pub fn snapshot(&self) -> GameLaunchSnapshot {
         let (progress, status_text) = match self.phase {
             GameLaunchPhase::Launching => (Some(0.06), "正在检查游戏".to_owned()),
-            GameLaunchPhase::WaitingForWindow => (
-                Some(0.42),
-                format!("正在启动 {}", self.config.title),
-            ),
-            GameLaunchPhase::WindowDetected => (
-                Some(0.72),
-                "游戏窗口已出现，正在验证首帧".to_owned(),
-            ),
+            GameLaunchPhase::WaitingForWindow => {
+                (Some(0.42), format!("正在启动 {}", self.config.title))
+            }
+            GameLaunchPhase::WindowDetected => {
+                (Some(0.72), "游戏窗口已出现，正在验证首帧".to_owned())
+            }
             GameLaunchPhase::Running => {
                 let elapsed = self
                     .first_frame
@@ -554,10 +542,11 @@ impl GameLaunchSession {
                     return true;
                 }
                 #[cfg(windows)]
-                let has_live_descendants = !crate::windows_runtime_targets::live_descendant_process_ids(
-                    self.process_id.unwrap_or_default(),
-                )
-                .is_empty();
+                let has_live_descendants =
+                    !crate::windows_runtime_targets::live_descendant_process_ids(
+                        self.process_id.unwrap_or_default(),
+                    )
+                    .is_empty();
                 #[cfg(not(windows))]
                 let has_live_descendants = false;
                 if !has_live_descendants {
@@ -576,7 +565,10 @@ impl GameLaunchSession {
             }
             None => {}
         }
-        if matches!(self.phase, GameLaunchPhase::Failed | GameLaunchPhase::Exited) {
+        if matches!(
+            self.phase,
+            GameLaunchPhase::Failed | GameLaunchPhase::Exited
+        ) {
             return changed;
         }
         if self.child.is_none() && self.first_frame.is_none() {
@@ -655,7 +647,10 @@ impl GameLaunchSession {
 
     pub fn cancel(&mut self) {
         self.terminate_child();
-        if !matches!(self.phase, GameLaunchPhase::Failed | GameLaunchPhase::Exited) {
+        if !matches!(
+            self.phase,
+            GameLaunchPhase::Failed | GameLaunchPhase::Exited
+        ) {
             self.fail("已取消启动".to_owned());
         }
     }
@@ -798,7 +793,8 @@ unsafe extern "system" fn enum_window(
         return 1;
     }
     let mut class_name = [0_u16; 128];
-    let class_length = unsafe { GetClassNameW(hwnd, class_name.as_mut_ptr(), class_name.len() as i32) };
+    let class_length =
+        unsafe { GetClassNameW(hwnd, class_name.as_mut_ptr(), class_name.len() as i32) };
     if class_length > 0 {
         let class = String::from_utf16_lossy(&class_name[..class_length as usize]);
         if matches!(
@@ -867,8 +863,9 @@ fn probe_first_frame(handle: isize) -> Result<Option<PaintedFrame>, String> {
     use windows_sys::Win32::{
         Foundation::RECT,
         Graphics::Gdi::{
-            BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CreateCompatibleBitmap, CreateCompatibleDC,
-            DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits, GetWindowDC, ReleaseDC, SelectObject,
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
+            DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits, GetWindowDC, ReleaseDC,
+            SelectObject,
         },
         UI::WindowsAndMessaging::PW_RENDERFULLCONTENT,
     };
@@ -876,8 +873,7 @@ fn probe_first_frame(handle: isize) -> Result<Option<PaintedFrame>, String> {
     const PW_CLIENT_ONLY: u32 = 0x1;
     let hwnd = handle as windows_sys::Win32::Foundation::HWND;
     let mut client = RECT::default();
-    if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut client) }
-        == 0
+    if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut client) } == 0
     {
         return Err("GetClientRect failed".into());
     }
@@ -908,13 +904,8 @@ fn probe_first_frame(handle: isize) -> Result<Option<PaintedFrame>, String> {
     }
     let previous = unsafe { SelectObject(memory_dc, bitmap) };
     let mut decoded = None;
-    let mut printed = unsafe {
-        PrintWindow(
-            hwnd,
-            memory_dc,
-            PW_CLIENT_ONLY | PW_RENDERFULLCONTENT,
-        )
-    };
+    let mut printed =
+        unsafe { PrintWindow(hwnd, memory_dc, PW_CLIENT_ONLY | PW_RENDERFULLCONTENT) };
     if printed == 0 {
         printed = unsafe { PrintWindow(hwnd, memory_dc, PW_CLIENT_ONLY) };
     }
@@ -935,7 +926,12 @@ fn probe_first_frame(handle: isize) -> Result<Option<PaintedFrame>, String> {
             biCompression: BI_RGB,
             ..BITMAPINFOHEADER::default()
         };
-        let mut pixels = vec![0_u8; (width as usize).saturating_mul(height as usize).saturating_mul(4)];
+        let mut pixels = vec![
+            0_u8;
+            (width as usize)
+                .saturating_mul(height as usize)
+                .saturating_mul(4)
+        ];
         let lines = unsafe {
             GetDIBits(
                 memory_dc,
@@ -958,11 +954,7 @@ fn probe_first_frame(handle: isize) -> Result<Option<PaintedFrame>, String> {
     }
     match decoded {
         None => Err("PrintWindow produced no pixels".into()),
-        Some(frame)
-            if frame.distinct_colors >= 2 && frame.non_black_pixels >= 8 =>
-        {
-            Ok(Some(frame))
-        }
+        Some(frame) if frame.distinct_colors >= 2 && frame.non_black_pixels >= 8 => Ok(Some(frame)),
         Some(frame) => Err(format!(
             "窗口客户区画面无效（{}×{}，{} 种颜色，{} 个非黑色采样点）",
             frame.width, frame.height, frame.distinct_colors, frame.non_black_pixels
@@ -989,9 +981,8 @@ fn analyze_bgra(pixels: &[u8], width: u32, height: u32) -> PaintedFrame {
             if u32::from(blue) + u32::from(green) + u32::from(red) > 24 {
                 non_black_pixels = non_black_pixels.saturating_add(1);
             }
-            let quantized = (u32::from(red) >> 4) << 8
-                | (u32::from(green) >> 4) << 4
-                | (u32::from(blue) >> 4);
+            let quantized =
+                (u32::from(red) >> 4) << 8 | (u32::from(green) >> 4) << 4 | (u32::from(blue) >> 4);
             colors.insert(quantized);
             x += step_x;
         }
@@ -1008,7 +999,7 @@ fn analyze_bgra(pixels: &[u8], width: u32, height: u32) -> PaintedFrame {
 #[cfg(windows)]
 fn focus_window(handle: isize) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetForegroundWindow, ShowWindow, SW_RESTORE,
+        SW_RESTORE, SetForegroundWindow, ShowWindow,
     };
 
     let hwnd = handle as windows_sys::Win32::Foundation::HWND;
@@ -1029,7 +1020,10 @@ mod tests {
     use super::*;
     use crate::state::GameEntry;
 
-    fn wait_until_terminal(session: &mut GameLaunchSession, timeout: Duration) -> GameLaunchSnapshot {
+    fn wait_until_terminal(
+        session: &mut GameLaunchSession,
+        timeout: Duration,
+    ) -> GameLaunchSnapshot {
         let started = Instant::now();
         loop {
             session.poll();
@@ -1046,10 +1040,8 @@ mod tests {
 
     #[test]
     fn missing_executable_is_a_real_failed_launch() {
-        let root = std::env::temp_dir().join(format!(
-            "must-you-launch-missing-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("must-you-launch-missing-{}", std::process::id()));
         let config = GameLaunchConfig {
             title: "Missing Game".into(),
             game_path: root.join("missing.exe").to_string_lossy().into_owned(),
@@ -1063,15 +1055,18 @@ mod tests {
         let session = GameLaunchSession::start_with_timeout(config, Duration::from_millis(100));
         let snapshot = session.snapshot();
         assert_eq!(snapshot.phase, GameLaunchPhase::Failed);
-        assert!(snapshot.error.unwrap_or_default().contains("找不到游戏启动文件"));
+        assert!(
+            snapshot
+                .error
+                .unwrap_or_default()
+                .contains("找不到游戏启动文件")
+        );
     }
 
     #[test]
     fn directory_game_resolves_relative_launch_target_and_working_directory() {
-        let root = std::env::temp_dir().join(format!(
-            "must-you-launch-config-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("must-you-launch-config-{}", std::process::id()));
         fs::create_dir_all(&root).expect("create config fixture directory");
         let game = GameEntry {
             title: "Config".into(),
@@ -1101,18 +1096,23 @@ mod tests {
             validation_error: None,
             embedded_engine: None,
         };
-        let mut session =
-            GameLaunchSession::start_with_timeout(config, Duration::from_secs(3));
+        let mut session = GameLaunchSession::start_with_timeout(config, Duration::from_secs(3));
         let snapshot = wait_until_terminal(&mut session, Duration::from_secs(5));
         assert!(snapshot.process_id.is_some());
         assert_eq!(snapshot.phase, GameLaunchPhase::Failed);
         assert!(snapshot.error.unwrap_or_default().contains("退出码 7"));
-        assert!(snapshot.logs.iter().any(|line| {
-            line.stream == "stdout" && line.text.contains("launch-ok")
-        }));
-        assert!(snapshot.logs.iter().any(|line| {
-            line.stream == "stderr" && line.text.contains("launch-warning")
-        }));
+        assert!(
+            snapshot
+                .logs
+                .iter()
+                .any(|line| { line.stream == "stdout" && line.text.contains("launch-ok") })
+        );
+        assert!(
+            snapshot
+                .logs
+                .iter()
+                .any(|line| { line.stream == "stderr" && line.text.contains("launch-warning") })
+        );
     }
 
     #[cfg(windows)]
@@ -1123,16 +1123,12 @@ mod tests {
             game_path: "cmd.exe".into(),
             executable: PathBuf::from("cmd.exe"),
             working_directory: std::env::temp_dir(),
-            arguments: vec![
-                "/C".into(),
-                "ping -n 30 127.0.0.1 >nul".into(),
-            ],
+            arguments: vec!["/C".into(), "ping -n 30 127.0.0.1 >nul".into()],
             environment: BTreeMap::new(),
             validation_error: None,
             embedded_engine: None,
         };
-        let mut session =
-            GameLaunchSession::start_with_timeout(config, Duration::from_secs(30));
+        let mut session = GameLaunchSession::start_with_timeout(config, Duration::from_secs(30));
         assert!(session.process_id.is_some());
         session.cancel();
         let snapshot = session.snapshot();
@@ -1143,10 +1139,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn real_visible_colored_window_reaches_running_with_first_frame_evidence() {
-        let script_path = std::env::temp_dir().join(format!(
-            "must-you-launch-window-{}.ps1",
-            std::process::id()
-        ));
+        let script_path =
+            std::env::temp_dir().join(format!("must-you-launch-window-{}.ps1", std::process::id()));
         fs::write(
             &script_path,
             r#"Add-Type -AssemblyName System.Windows.Forms
@@ -1169,8 +1163,12 @@ $timer.Start()
 "#,
         )
         .expect("write visible window fixture");
-        let powershell = PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe");
-        assert!(powershell.is_file(), "Windows PowerShell fixture host exists");
+        let powershell =
+            PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe");
+        assert!(
+            powershell.is_file(),
+            "Windows PowerShell fixture host exists"
+        );
         let config = GameLaunchConfig {
             title: "Visible Fixture".into(),
             game_path: script_path.to_string_lossy().into_owned(),
@@ -1188,14 +1186,16 @@ $timer.Start()
             validation_error: None,
             embedded_engine: None,
         };
-        let mut session =
-            GameLaunchSession::start_with_timeout(config, Duration::from_secs(20));
+        let mut session = GameLaunchSession::start_with_timeout(config, Duration::from_secs(20));
         let snapshot = wait_until_terminal(&mut session, Duration::from_secs(25));
         session.cancel();
         let _ = fs::remove_file(&script_path);
         assert_eq!(snapshot.phase, GameLaunchPhase::Running, "{snapshot:?}");
         let evidence = snapshot.first_frame.expect("verified client-area frame");
-        assert!(evidence.width >= 300 && evidence.height >= 160, "{evidence:?}");
+        assert!(
+            evidence.width >= 300 && evidence.height >= 160,
+            "{evidence:?}"
+        );
         assert!(evidence.distinct_colors >= 2, "{evidence:?}");
         assert!(evidence.non_black_pixels >= 8, "{evidence:?}");
         assert!(evidence.window_title.contains("Fixture"), "{evidence:?}");
@@ -1226,14 +1226,20 @@ $timer.Start()
             config.working_directory,
             PathBuf::from(r"C:\Windows\System32")
         );
-        assert_eq!(config.environment.get("MUST_YOU_ENV").map(String::as_str), Some("probe-value"));
+        assert_eq!(
+            config.environment.get("MUST_YOU_ENV").map(String::as_str),
+            Some("probe-value")
+        );
         assert_eq!(config.arguments.first().map(String::as_str), Some("/C"));
-        let mut session =
-            GameLaunchSession::start_with_timeout(config, Duration::from_secs(3));
+        let mut session = GameLaunchSession::start_with_timeout(config, Duration::from_secs(3));
         let snapshot = wait_until_terminal(&mut session, Duration::from_secs(5));
-        assert!(snapshot.logs.iter().any(|line| {
-            line.stream == "stdout" && line.text.contains("env=probe-value")
-        }), "{snapshot:?}");
+        assert!(
+            snapshot
+                .logs
+                .iter()
+                .any(|line| { line.stream == "stdout" && line.text.contains("env=probe-value") }),
+            "{snapshot:?}"
+        );
     }
 
     #[test]
@@ -1254,24 +1260,18 @@ $timer.Start()
             launch_arguments: r#""unclosed"#.into(),
             ..PcEngineSettings::default()
         };
-        let session = GameLaunchSession::start(GameLaunchConfig::from_game_with_pc_settings(
-            &game, &pc,
-        ));
+        let session =
+            GameLaunchSession::start(GameLaunchConfig::from_game_with_pc_settings(&game, &pc));
         let snapshot = session.snapshot();
         assert_eq!(snapshot.phase, GameLaunchPhase::Failed);
         assert!(snapshot.process_id.is_none());
-        assert!(snapshot
-            .error
-            .unwrap_or_default()
-            .contains("未闭合的引号"));
+        assert!(snapshot.error.unwrap_or_default().contains("未闭合的引号"));
     }
 
     #[test]
     fn windows_script_and_msi_commands_match_flutter_launcher() {
-        let root = std::env::temp_dir().join(format!(
-            "must-you-launch-command-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("must-you-launch-command-{}", std::process::id()));
         fs::create_dir_all(&root).expect("create command fixture directory");
         let script = root.join("start.cmd");
         let script_game = GameEntry {
@@ -1324,7 +1324,12 @@ $timer.Start()
         };
         let config = GameLaunchConfig::from_game_with_pc_settings(&native_engine, &pc);
         assert!(!config.arguments.iter().any(|argument| argument == "--flag"));
-        assert!(!config.arguments.iter().any(|argument| argument == "two words"));
+        assert!(
+            !config
+                .arguments
+                .iter()
+                .any(|argument| argument == "two words")
+        );
         assert!(config.environment.is_empty());
     }
 
@@ -1354,10 +1359,8 @@ $timer.Start()
 
     #[test]
     fn web_engine_game_resolves_index_html_protocol_handler() {
-        let root = std::env::temp_dir().join(format!(
-            "must-you-launch-web-engine-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("must-you-launch-web-engine-{}", std::process::id()));
         let entry = root.join("www").join("index.html");
         fs::create_dir_all(entry.parent().expect("www parent")).expect("create web fixture");
         fs::write(&entry, b"<html></html>").expect("write index.html");

@@ -13,29 +13,26 @@ use std::{
 
 use rustui::{
     core::{
-        AbsolutePosition, ButtonStyle, ColorRole, Command, Direction, Layout,
-        MaterialIcon, TextFormat, View, Widget,
-        model::TextOverflow,
+        AbsolutePosition, ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon,
+        TextFormat, View, Widget, model::TextOverflow,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
-    platform::{
-        AppEvent, ButtonState, Key, MouseButton, ScrollUnit, TouchPhase,
-    },
+    platform::{AppEvent, ButtonState, Key, MouseButton, ScrollUnit, TouchPhase},
     render::CpuRenderer,
 };
 
 use crate::{
     game_launch::{EmbeddedEngineConfig, GameLaunchConfig},
     krkr_engine::{
-        self, EngineError, EngineFrame, EngineSession, PressedInputs, INPUT_BACK,
-        INPUT_KEY_DOWN, INPUT_KEY_UP, INPUT_POINTER_DOWN, INPUT_POINTER_MOVE,
-        INPUT_POINTER_SCROLL, INPUT_POINTER_UP, key_input, pointer_input,
+        self, EngineError, EngineFrame, EngineSession, INPUT_BACK, INPUT_KEY_DOWN, INPUT_KEY_UP,
+        INPUT_POINTER_DOWN, INPUT_POINTER_MOVE, INPUT_POINTER_SCROLL, INPUT_POINTER_UP,
+        PressedInputs, key_input, pointer_input,
     },
+    runtime_media_control::RuntimeMediaControl,
     runtime_overlay::{
         RuntimeOverlayAction, RuntimeOverlayInfo, RuntimeOverlayMetrics, RuntimeOverlayState,
         RuntimeTranslationResult,
     },
-    runtime_media_control::RuntimeMediaControl,
     screen_translation::TranslationOutcome,
     state::AppSettings,
 };
@@ -171,8 +168,8 @@ impl KrkrRuntimeUi {
     }
 
     fn log(&mut self, message: impl Into<String>) {
-        let now = time::OffsetDateTime::now_local()
-            .unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+        let now =
+            time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
         self.logs.push(format!(
             "[{:02}:{:02}:{:02}] {}",
             now.hour(),
@@ -279,9 +276,7 @@ impl KrkrRuntimeUi {
             }
         } else {
             self.last_surface_error = None;
-            self.log(format!(
-                "surface resized: {width}x{height} (dpr=1.00)"
-            ));
+            self.log(format!("surface resized: {width}x{height} (dpr=1.00)"));
         }
     }
 
@@ -421,8 +416,7 @@ impl KrkrRuntimeUi {
             .map(|last| now.duration_since(last).as_millis().clamp(1, 100) as u32)
             .unwrap_or(16);
         self.last_tick_at = Some(now);
-        let Some(tick_result) = self.session.as_ref().map(|session| session.tick(delta_ms))
-        else {
+        let Some(tick_result) = self.session.as_ref().map(|session| session.tick(delta_ms)) else {
             return false;
         };
         if let Err(error) = tick_result {
@@ -445,11 +439,7 @@ impl KrkrRuntimeUi {
             ));
             return true;
         }
-        let Some(rendered) = self
-            .session
-            .as_ref()
-            .map(EngineSession::frame_rendered)
-        else {
+        let Some(rendered) = self.session.as_ref().map(EngineSession::frame_rendered) else {
             return false;
         };
         if !rendered {
@@ -496,12 +486,19 @@ impl KrkrRuntimeUi {
     }
 
     fn embedded_window_handle(&self) -> isize {
-        crate::windows_runtime_targets::find_main_window_for_process(
-            std::process::id(),
-            false,
-            &std::collections::HashMap::new(),
-        )
-        .unwrap_or(0)
+        #[cfg(windows)]
+        {
+            return crate::windows_runtime_targets::find_main_window_for_process(
+                std::process::id(),
+                false,
+                &std::collections::HashMap::new(),
+            )
+            .unwrap_or(0);
+        }
+        #[cfg(not(windows))]
+        {
+            return 0;
+        }
     }
 
     fn refresh_embedded_media_state(&mut self) {
@@ -605,11 +602,7 @@ impl KrkrRuntimeUi {
         }
     }
 
-    fn apply_embedded_translation(
-        &mut self,
-        profile_name: &str,
-        result: RuntimeTranslationResult,
-    ) {
+    fn apply_embedded_translation(&mut self, profile_name: &str, result: RuntimeTranslationResult) {
         self.overlay.set_translation_result(result);
         self.overlay
             .set_feedback(format!("屏幕翻译完成 · {profile_name}"));
@@ -643,8 +636,7 @@ impl KrkrRuntimeUi {
                 false
             }
             Err(TryRecvError::Disconnected) => {
-                self.overlay
-                    .set_translation_error("屏幕翻译线程提前退出。");
+                self.overlay.set_translation_error("屏幕翻译线程提前退出。");
                 true
             }
         }
@@ -695,8 +687,7 @@ impl KrkrRuntimeUi {
             RuntimeOverlayAction::ToggleFullscreen => KrkrUiOutcome::Fullscreen,
             RuntimeOverlayAction::SendKeys(keys) => {
                 if keys.is_empty() {
-                    self.overlay
-                        .set_error("当前虚拟控制动作尚未映射到目标按键");
+                    self.overlay.set_error("当前虚拟控制动作尚未映射到目标按键");
                 } else {
                     let mut sent = false;
                     for code in keys {
@@ -710,15 +701,16 @@ impl KrkrRuntimeUi {
                     if sent {
                         self.overlay.set_feedback("已发送虚拟按键");
                     } else {
-                        self.overlay
-                            .set_error("当前虚拟控制动作尚未映射到目标按键");
+                        self.overlay.set_error("当前虚拟控制动作尚未映射到目标按键");
                     }
                 }
                 KrkrUiOutcome::Changed
             }
             RuntimeOverlayAction::SaveScreenshot => {
                 match self.save_screenshot() {
-                    Ok(path) => self.overlay.set_feedback(format!("截图已保存：{}", path.display())),
+                    Ok(path) => self
+                        .overlay
+                        .set_feedback(format!("截图已保存：{}", path.display())),
                     Err(error) => self.overlay.set_error(error),
                 }
                 KrkrUiOutcome::Changed
@@ -791,8 +783,7 @@ impl KrkrRuntimeUi {
             RuntimeOverlayAction::RestoreMedia => {
                 match self.media_control.restore_all() {
                     Ok(()) => {
-                        self.overlay
-                            .set_feedback("会话音量与显示器亮度已恢复");
+                        self.overlay.set_feedback("会话音量与显示器亮度已恢复");
                         self.refresh_embedded_media_state();
                     }
                     Err(error) => self.overlay.set_error(error),
@@ -886,10 +877,8 @@ impl KrkrRuntimeUi {
         if destination_width <= 0.0 || destination_height <= 0.0 {
             return (local_x * dpr, local_y * dpr, dpr, dpr);
         }
-        let destination_left =
-            (f64::from(output_logical_width) - destination_width) * 0.5;
-        let destination_top =
-            (f64::from(output_logical_height) - destination_height) * 0.5;
+        let destination_left = (f64::from(output_logical_width) - destination_width) * 0.5;
+        let destination_top = (f64::from(output_logical_height) - destination_height) * 0.5;
         let destination_right = destination_left + destination_width;
         let destination_bottom = destination_top + destination_height;
         let clamped_x = local_x.clamp(destination_left, destination_right);
@@ -921,14 +910,8 @@ impl KrkrRuntimeUi {
                     && !self.overlay_can_capture_pointer(logical_width, logical_height)
                 {
                     let modifiers = self.pressed.modifiers();
-                    let (pointer_x, pointer_y, delta_scale_x, delta_scale_y) = self
-                        .map_pointer_to_surface(
-                            *x,
-                            *y,
-                            logical_width,
-                            logical_height,
-                            scale,
-                        );
+                    let (pointer_x, pointer_y, delta_scale_x, delta_scale_y) =
+                        self.map_pointer_to_surface(*x, *y, logical_width, logical_height, scale);
                     let event = pointer_input(
                         INPUT_POINTER_MOVE,
                         pointer_x,
@@ -961,31 +944,15 @@ impl KrkrRuntimeUi {
                     ButtonState::Pressed => {
                         self.pressed.buttons.insert(index);
                         let modifiers = self.pressed.modifiers();
-                        let event = pointer_input(
-                            INPUT_POINTER_DOWN,
-                            x,
-                            y,
-                            0.0,
-                            0.0,
-                            0,
-                            index,
-                            modifiers,
-                        );
+                        let event =
+                            pointer_input(INPUT_POINTER_DOWN, x, y, 0.0, 0.0, 0, index, modifiers);
                         self.send_input(event);
                     }
                     ButtonState::Released => {
                         self.pressed.buttons.remove(&index);
                         let modifiers = self.pressed.modifiers();
-                        let event = pointer_input(
-                            INPUT_POINTER_UP,
-                            x,
-                            y,
-                            0.0,
-                            0.0,
-                            0,
-                            index,
-                            modifiers,
-                        );
+                        let event =
+                            pointer_input(INPUT_POINTER_UP, x, y, 0.0, 0.0, 0, index, modifiers);
                         self.send_input(event);
                     }
                 }
@@ -1002,7 +969,11 @@ impl KrkrRuntimeUi {
                 {
                     return false;
                 }
-                let factor = if *unit == ScrollUnit::Lines { 40.0 } else { 1.0 };
+                let factor = if *unit == ScrollUnit::Lines {
+                    40.0
+                } else {
+                    1.0
+                };
                 let (pointer_x, pointer_y, delta_scale_x, delta_scale_y) = self
                     .map_pointer_to_surface(
                         self.cursor_logical.0,
@@ -1025,11 +996,7 @@ impl KrkrRuntimeUi {
                 false
             }
             AppEvent::Touch {
-                id,
-                phase,
-                x,
-                y,
-                ..
+                id, phase, x, y, ..
             } => {
                 if self.phase != KrkrRuntimePhase::Running
                     || self.overlay_can_capture_pointer(logical_width, logical_height)
@@ -1042,13 +1009,8 @@ impl KrkrRuntimeUi {
                     TouchPhase::Ended | TouchPhase::Cancelled => INPUT_POINTER_UP,
                 };
                 self.cursor_logical = (*x, *y);
-                let (pointer_x, pointer_y, _, _) = self.map_pointer_to_surface(
-                    *x,
-                    *y,
-                    logical_width,
-                    logical_height,
-                    scale,
-                );
+                let (pointer_x, pointer_y, _, _) =
+                    self.map_pointer_to_surface(*x, *y, logical_width, logical_height, scale);
                 let event = pointer_input(
                     event_type,
                     pointer_x,
@@ -1144,8 +1106,8 @@ impl KrkrRuntimeUi {
         let directory = screenshot_directory()?;
         std::fs::create_dir_all(&directory)
             .map_err(|error| format!("无法创建截图目录：{error}"))?;
-        let now = time::OffsetDateTime::now_local()
-            .unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+        let now =
+            time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
         let filename = format!(
             "gamelaucher-windows-{:04}{:02}{:02}-{:02}{:02}{:02}-{:03}-{}.png",
             now.year(),
@@ -1170,13 +1132,7 @@ impl KrkrRuntimeUi {
         Ok(path)
     }
 
-    pub fn view(
-        &mut self,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-    ) -> View {
+    pub fn view(&mut self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
         match self.phase {
@@ -1492,16 +1448,13 @@ impl KrkrRuntimeUi {
             height: Some(1.0),
             ..Layout::default()
         });
-        let status = View::group(
-            "game-boot-status-footer",
-            [status_border, status_row],
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            padding: 10.0,
-            gap: 0.0,
-            ..Layout::default()
-        });
+        let status = View::group("game-boot-status-footer", [status_border, status_row])
+            .with_layout(Layout {
+                width: Some(width),
+                padding: 10.0,
+                gap: 0.0,
+                ..Layout::default()
+            });
 
         View::new(
             "game-boot-page",
@@ -1517,23 +1470,10 @@ impl KrkrRuntimeUi {
             gap: 0.0,
             ..Layout::default()
         })
-        .with_children([
-            header,
-            header_border,
-            game_path,
-            log_scroll,
-            notice,
-            status,
-        ])
+        .with_children([header, header_border, game_path, log_scroll, notice, status])
     }
 
-    fn error_view(
-        &self,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-    ) -> View {
+    fn error_view(&self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let error = self.error.as_deref().unwrap_or("Unknown error");
         let box_width = (width - 64.0).clamp(220.0, 720.0);
         let error_text = measured_text(
@@ -1663,9 +1603,7 @@ impl KrkrRuntimeUi {
                 dpr,
             )
         });
-        let frame_child = if let (Some(frame), Some(placement)) =
-            (self.frame.as_ref(), placement)
-        {
+        let frame_child = if let (Some(frame), Some(placement)) = (self.frame.as_ref(), placement) {
             View::new(
                 "game-engine-frame",
                 Widget::RasterImage {
@@ -1684,11 +1622,7 @@ impl KrkrRuntimeUi {
                 ..Layout::default()
             })
         } else {
-            View::new(
-                "game-engine-frame-waiting",
-                Widget::Group,
-            )
-            .with_layout(Layout {
+            View::new("game-engine-frame-waiting", Widget::Group).with_layout(Layout {
                 width: Some(width),
                 height: Some(height),
                 ..Layout::default()
@@ -1709,30 +1643,29 @@ impl KrkrRuntimeUi {
         } else {
             (width - overlay_width - 16.0).max(0.0)
         };
-        let overlay_view = self.overlay.view(overlay_width, overlay_height, theme, font);
-        let overlay_layer = View::new(
-            "game-engine-runtime-overlay-layer",
-            Widget::Group,
-        )
-        .with_layout(Layout {
-            width: Some(overlay_width),
-            height: Some(overlay_height),
-            absolute: Some(AbsolutePosition { left, top: 16.0 }),
-            ..Layout::default()
-        })
-        .with_children([overlay_view]);
+        let overlay_view = self
+            .overlay
+            .view(overlay_width, overlay_height, theme, font);
+        let overlay_layer = View::new("game-engine-runtime-overlay-layer", Widget::Group)
+            .with_layout(Layout {
+                width: Some(overlay_width),
+                height: Some(overlay_height),
+                absolute: Some(AbsolutePosition { left, top: 16.0 }),
+                ..Layout::default()
+            })
+            .with_children([overlay_view]);
         let mut children = vec![surface];
         if let Some(translation) = translation_layer {
             children.push(translation);
         }
         children.push(overlay_layer);
         let root = View::group("game-engine-running-page", children).with_layout(Layout {
-                width: Some(width),
-                height: Some(height),
-                direction: Direction::Column,
-                gap: 0.0,
-                ..Layout::default()
-            });
+            width: Some(width),
+            height: Some(height),
+            direction: Direction::Column,
+            gap: 0.0,
+            ..Layout::default()
+        });
         self.overlay
             .mount_priority_overlay(root, width, height, theme, font)
     }
@@ -1790,18 +1723,14 @@ impl KrkrRuntimeUi {
                 0.000_001
             };
             let normalized_height = if region.height.is_finite() {
-                region
-                    .height
-                    .clamp(0.000_001, (1.0 - y).max(0.000_001))
+                region.height.clamp(0.000_001, (1.0 - y).max(0.000_001))
             } else {
                 0.000_001
             };
             let left = placement.left + x as f32 * placement.width;
             let top = placement.top + y as f32 * placement.height;
-            let region_width =
-                (normalized_width as f32 * placement.width).max(1.0);
-            let region_height =
-                (normalized_height as f32 * placement.height).max(1.0);
+            let region_width = (normalized_width as f32 * placement.width).max(1.0);
+            let region_height = (normalized_height as f32 * placement.height).max(1.0);
             let font_size = (region_height * 0.50).clamp(11.0, 24.0);
             let text = measured_text(
                 &format!("game-engine-translation-text-{index}"),
@@ -2076,13 +2005,12 @@ fn synthetic_frame_policy(settings: &AppSettings) -> SyntheticFramePolicy {
             drop_late: false,
         };
     }
-    let target_override = if [0, 60, 90, 120, 144, 165, 240]
-        .contains(&settings.frame_interpolation_target_fps)
-    {
-        settings.frame_interpolation_target_fps
-    } else {
-        0
-    };
+    let target_override =
+        if [0, 60, 90, 120, 144, 165, 240].contains(&settings.frame_interpolation_target_fps) {
+            settings.frame_interpolation_target_fps
+        } else {
+            0
+        };
     let target_fps = if target_override > 0 {
         target_override.clamp(30, 240)
     } else {
@@ -2093,8 +2021,7 @@ fn synthetic_frame_policy(settings: &AppSettings) -> SyntheticFramePolicy {
     } else {
         settings.frame_interpolation_synthetic_budget.clamp(-1, 4)
     };
-    let max_gap_override = if [0, 1, 2, 3, 4]
-        .contains(&settings.frame_interpolation_max_source_gap)
+    let max_gap_override = if [0, 1, 2, 3, 4].contains(&settings.frame_interpolation_max_source_gap)
         && settings.frame_interpolation_max_source_gap > 0
     {
         settings.frame_interpolation_max_source_gap.clamp(1, 4)
@@ -2206,9 +2133,8 @@ fn set_process_priority(process_id: u32, priority: &str) -> Result<(), String> {
         Foundation::{CloseHandle, GetLastError},
         System::Threading::{
             ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess,
-            HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
-            OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_INFORMATION,
-            SetPriorityClass,
+            HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, OpenProcess,
+            PROCESS_QUERY_INFORMATION, PROCESS_SET_INFORMATION, SetPriorityClass,
         },
     };
     let class = match priority {
@@ -2254,21 +2180,15 @@ fn set_process_priority(_process_id: u32, _priority: &str) -> Result<(), String>
 
 #[cfg(windows)]
 fn screenshot_directory() -> Result<PathBuf, String> {
-    use std::{ffi::OsString, ptr};
     use std::os::windows::ffi::OsStringExt;
+    use std::{ffi::OsString, ptr};
     use windows_sys::Win32::{
         System::Com::CoTaskMemFree,
         UI::Shell::{FOLDERID_Pictures, SHGetKnownFolderPath},
     };
     let mut raw = ptr::null_mut();
-    let result = unsafe {
-        SHGetKnownFolderPath(
-            &FOLDERID_Pictures,
-            0x0000_8000,
-            ptr::null_mut(),
-            &mut raw,
-        )
-    };
+    let result =
+        unsafe { SHGetKnownFolderPath(&FOLDERID_Pictures, 0x0000_8000, ptr::null_mut(), &mut raw) };
     if result < 0 || raw.is_null() {
         return Err("Windows Pictures folder is unavailable".into());
     }
@@ -2563,7 +2483,9 @@ mod tests {
             width: 2,
             height: 2,
             frame_serial: 1,
-            rgba: std::sync::Arc::from([255_u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]),
+            rgba: std::sync::Arc::from([
+                255_u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+            ]),
         });
         let view = ui.running_view(1280.0, 820.0, &theme, &mut font);
         fn contains_raster(view: &View) -> bool {
@@ -2615,8 +2537,8 @@ mod tests {
             }
             view.children.iter().find_map(|child| find(child, key))
         }
-        let region = find(&view, "game-engine-translation-region-0")
-            .expect("translated region node");
+        let region =
+            find(&view, "game-engine-translation-region-0").expect("translated region node");
         let absolute = region.layout.absolute.expect("absolute region position");
         let expected_left = placement.left + placement.width * 0.25;
         let expected_top = placement.top + placement.height * 0.5;

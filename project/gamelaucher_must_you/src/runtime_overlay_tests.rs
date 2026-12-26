@@ -166,7 +166,10 @@ fn commands_toggle_resize_priority_hud_and_translation_card() {
         regions: Vec::new(),
     });
     let card = keys(&state);
-    assert!(card.iter().any(|key| key == "windows-overlay-translation-card"));
+    assert!(
+        card.iter()
+            .any(|key| key == "windows-overlay-translation-card")
+    );
     assert_eq!(
         state.handle_command(&Command::Click {
             key: "windows-overlay-translation-copy".into()
@@ -194,7 +197,10 @@ fn priority_menu_mounts_the_shared_anchored_dropdown_overlay() {
     );
     state.advance_priority_menu(0.5);
     let keys = mounted_keys(&mut state);
-    assert!(keys.iter().any(|key| key == "windows-overlay-priority-dropdown/menu"));
+    assert!(
+        keys.iter()
+            .any(|key| key == "windows-overlay-priority-dropdown/menu")
+    );
     for priority in ["idle", "below_normal", "normal", "above_normal", "high"] {
         let key = format!("windows-overlay-priority-dropdown/item/id/{priority}");
         assert!(keys.iter().any(|item| item == &key), "missing {key}");
@@ -223,7 +229,10 @@ fn runtime_list_rows_use_flutter_theme_metrics_and_shared_controls() {
     let focus = snapshot_bounds(&state, "windows-overlay-focus-game");
     assert_eq!(focus.height(), 32.0);
     let focus_icon = snapshot_bounds(&state, "windows-overlay-focus-game.icon");
-    assert_eq!((focus_icon.x0, focus_icon.width(), focus_icon.height()), (18.0, 24.0, 24.0));
+    assert_eq!(
+        (focus_icon.x0, focus_icon.width(), focus_icon.height()),
+        (18.0, 24.0, 24.0)
+    );
     let focus_label = snapshot_bounds(&state, "windows-overlay-focus-game.label");
     assert_eq!((focus_label.x0, focus_label.height()), (52.0, 20.0));
     let auto = snapshot_bounds(&state, "windows-overlay-auto-translate.switch");
@@ -249,7 +258,10 @@ fn runtime_list_rows_use_flutter_theme_metrics_and_shared_controls() {
         ..RuntimeAudioState::default()
     };
     let slider = snapshot_bounds(&state, "windows-overlay-game-volume-slider");
-    assert_eq!((slider.x0, slider.width(), slider.height()), (64.0, 232.0, 32.0));
+    assert_eq!(
+        (slider.x0, slider.width(), slider.height()),
+        (64.0, 232.0, 32.0)
+    );
 }
 
 #[test]
@@ -326,9 +338,9 @@ fn virtual_key_commands_decode_multi_key_sequences() {
         }),
         RuntimeOverlayAction::SendKeys(vec![0x11, 0x5A])
     );
+    assert_eq!(virtual_keys_for_action("f12"), vec![0x7B]);
     assert_eq!(
-        virtual_keys_for_action("f12"),
-        vec![0x7B]
+        virtual_keys_from_command("windows-overlay-key-26/default-up"),
+        vec![0x26]
     );
-    assert_eq!(virtual_keys_from_command("windows-overlay-key-26/default-up"), vec![0x26]);
 }

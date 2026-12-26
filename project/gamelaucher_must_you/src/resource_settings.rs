@@ -93,7 +93,10 @@ impl fmt::Display for ResourceSettingsError {
         match self {
             Self::Dispatch { code, message } => write!(formatter, "{code}: {message}"),
             Self::InvalidResponse(field) => {
-                write!(formatter, "invalid_response: the resource dispatcher omitted {field}")
+                write!(
+                    formatter,
+                    "invalid_response: the resource dispatcher omitted {field}"
+                )
             }
         }
     }
@@ -282,17 +285,23 @@ impl ResourceSettingsController {
             TOUCHGAL_TOKEN_KEY => (
                 &self.touchgal_token,
                 self.clear_touchgal,
-                self.settings.as_ref().is_some_and(|settings| settings.touchgal_configured),
+                self.settings
+                    .as_ref()
+                    .is_some_and(|settings| settings.touchgal_configured),
             ),
             CHARLOTTE_KEY_KEY => (
                 &self.charlotte_key,
                 self.clear_charlotte_key,
-                self.settings.as_ref().is_some_and(|settings| settings.charlotte_key_configured),
+                self.settings
+                    .as_ref()
+                    .is_some_and(|settings| settings.charlotte_key_configured),
             ),
             JIULI_KEY_KEY => (
                 &self.jiuliacg_key,
                 self.clear_jiuliacg_key,
-                self.settings.as_ref().is_some_and(|settings| settings.jiuliacg_key_configured),
+                self.settings
+                    .as_ref()
+                    .is_some_and(|settings| settings.jiuliacg_key_configured),
             ),
             _ => {
                 return "尚未配置".into();
@@ -337,21 +346,34 @@ impl ResourceSettingsController {
         }
         let mut arguments = Map::new();
         arguments.insert("maxParallel".into(), json!(self.parallel.round() as u64));
-        let insert_secret = |arguments: &mut Map<String, Value>,
-                              name: &str,
-                              draft: &str,
-                              pending_clear: bool| {
-            if !draft.is_empty() {
-                arguments.insert(name.into(), json!(draft));
-            } else if pending_clear {
-                arguments.insert(name.into(), json!(""));
-            }
-        };
-        insert_secret(&mut arguments, "touchgalToken", &self.touchgal_token, self.clear_touchgal);
+        let insert_secret =
+            |arguments: &mut Map<String, Value>, name: &str, draft: &str, pending_clear: bool| {
+                if !draft.is_empty() {
+                    arguments.insert(name.into(), json!(draft));
+                } else if pending_clear {
+                    arguments.insert(name.into(), json!(""));
+                }
+            };
+        insert_secret(
+            &mut arguments,
+            "touchgalToken",
+            &self.touchgal_token,
+            self.clear_touchgal,
+        );
         arguments.insert("charlotteBaseUrl".into(), json!(self.charlotte_url));
-        insert_secret(&mut arguments, "charlotteApiKey", &self.charlotte_key, self.clear_charlotte_key);
+        insert_secret(
+            &mut arguments,
+            "charlotteApiKey",
+            &self.charlotte_key,
+            self.clear_charlotte_key,
+        );
         arguments.insert("jiuliacgBaseUrl".into(), json!(self.jiuliacg_url));
-        insert_secret(&mut arguments, "jiuliacgApiKey", &self.jiuliacg_key, self.clear_jiuliacg_key);
+        insert_secret(
+            &mut arguments,
+            "jiuliacgApiKey",
+            &self.jiuliacg_key,
+            self.clear_jiuliacg_key,
+        );
         match update(&self.storage_root, arguments) {
             Ok(settings) => {
                 self.parallel = settings.max_parallel as f64;
@@ -410,16 +432,14 @@ impl ResourceSettingsController {
             CHARLOTTE_URL_KEY => self.charlotte_url = value.to_owned(),
             JIULI_URL_KEY => self.jiuliacg_url = value.to_owned(),
             TOUCHGAL_TOKEN_KEY => {
-                self.touchgal_token =
-                    edit_secret(&self.touchgal_token, self.show_touchgal, value);
+                self.touchgal_token = edit_secret(&self.touchgal_token, self.show_touchgal, value);
             }
             CHARLOTTE_KEY_KEY => {
                 self.charlotte_key =
                     edit_secret(&self.charlotte_key, self.show_charlotte_key, value);
             }
             JIULI_KEY_KEY => {
-                self.jiuliacg_key =
-                    edit_secret(&self.jiuliacg_key, self.show_jiuliacg_key, value);
+                self.jiuliacg_key = edit_secret(&self.jiuliacg_key, self.show_jiuliacg_key, value);
             }
             _ => return false,
         }
@@ -518,7 +538,17 @@ fn open_external_url(url: &str) -> Result<(), std::io::Error> {
         launch.arg(url).spawn()?;
         Ok(())
     }
-    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_host::open_external_url(url)
+            .map_err(|message| std::io::Error::new(std::io::ErrorKind::Other, message))
+    }
+    #[cfg(not(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    )))]
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "当前平台没有可用的外部浏览器",
@@ -596,14 +626,35 @@ mod tests {
         assert!(controller.apply(&edit(JIULI_URL_KEY, "https://jiuli.example")));
         assert!(controller.apply(&edit(JIULI_KEY_KEY, "fixture-jiuli-key")));
         assert_eq!(controller.touchgal_helper(), "保存后更新");
-        assert_eq!(controller.secret_field_view(TOUCHGAL_TOKEN_KEY).chars().count(), 22);
-        assert!(!controller.secret_field_view(TOUCHGAL_TOKEN_KEY).contains("fixture"));
-        assert!(!controller.secret_field_view(CHARLOTTE_KEY_KEY).contains("fixture"));
+        assert_eq!(
+            controller
+                .secret_field_view(TOUCHGAL_TOKEN_KEY)
+                .chars()
+                .count(),
+            22
+        );
+        assert!(
+            !controller
+                .secret_field_view(TOUCHGAL_TOKEN_KEY)
+                .contains("fixture")
+        );
+        assert!(
+            !controller
+                .secret_field_view(CHARLOTTE_KEY_KEY)
+                .contains("fixture")
+        );
 
         assert!(controller.apply(&click(TOUCHGAL_SHOW_KEY)));
-        assert_eq!(controller.secret_field_view(TOUCHGAL_TOKEN_KEY), "fixture-touchgal-token");
+        assert_eq!(
+            controller.secret_field_view(TOUCHGAL_TOKEN_KEY),
+            "fixture-touchgal-token"
+        );
         assert!(controller.apply(&click(TOUCHGAL_SHOW_KEY)));
-        assert!(!controller.secret_field_view(TOUCHGAL_TOKEN_KEY).contains("fixture"));
+        assert!(
+            !controller
+                .secret_field_view(TOUCHGAL_TOKEN_KEY)
+                .contains("fixture")
+        );
 
         controller.save();
         assert_eq!(controller.status(), Some("已保存，下次搜索将使用新的配置"));
@@ -617,14 +668,24 @@ mod tests {
         assert!(stored.touchgal_configured);
         assert!(stored.charlotte_key_configured);
         assert!(stored.jiuliacg_key_configured);
-        assert_eq!(stored.charlotte_base_url.as_deref(), Some("https://charlotte.example"));
-        assert_eq!(stored.jiuliacg_base_url.as_deref(), Some("https://jiuli.example"));
+        assert_eq!(
+            stored.charlotte_base_url.as_deref(),
+            Some("https://charlotte.example")
+        );
+        assert_eq!(
+            stored.jiuliacg_base_url.as_deref(),
+            Some("https://jiuli.example")
+        );
 
         // Saving without touching a secret keeps it configured.
         let mut reloaded = ResourceSettingsController::new(root.clone());
         assert_eq!(reloaded.parallel(), 64);
         reloaded.save();
-        assert!(read(&root).expect("read kept credentials").touchgal_configured);
+        assert!(
+            read(&root)
+                .expect("read kept credentials")
+                .touchgal_configured
+        );
 
         // Explicit clear sends an empty update field while siblings stay.
         assert!(reloaded.apply(&click(CHARLOTTE_CLEAR_KEY)));
@@ -677,7 +738,10 @@ mod tests {
         let mut controller = ResourceSettingsController::new(root.clone());
         assert!(!controller.is_ready());
         let status = controller.status().expect("read failure is visible");
-        assert!(status.starts_with("读取设置失败：settings_json:"), "{status}");
+        assert!(
+            status.starts_with("读取设置失败：settings_json:"),
+            "{status}"
+        );
         assert!(!controller.apply(&Command::ChangeNumber {
             key: CONCURRENCY_KEY.into(),
             value: 8.0,

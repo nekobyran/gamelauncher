@@ -62,9 +62,9 @@ impl RuntimeComponentKind {
 
     pub const fn icon(self) -> MaterialIcon {
         match self {
-            Self::Engine => MaterialIcon::StorageRounded,
-            Self::Model => MaterialIcon::AutoAwesomeOutlined,
-            Self::Shell => MaterialIcon::AndroidRounded,
+            Self::Engine => MaterialIcon::Memory,
+            Self::Model => MaterialIcon::AutoAwesome,
+            Self::Shell => MaterialIcon::Android,
         }
     }
 }
@@ -140,8 +140,7 @@ const WINDOWS_X64: &[RuntimeTarget] = &[RuntimeTarget {
     abi: "x64",
 }];
 const ANDROID_ONLY: &[RuntimePlatform] = &[RuntimePlatform::Android];
-const ANDROID_WINDOWS: &[RuntimePlatform] =
-    &[RuntimePlatform::Android, RuntimePlatform::Windows];
+const ANDROID_WINDOWS: &[RuntimePlatform] = &[RuntimePlatform::Android, RuntimePlatform::Windows];
 const WINDOWS_ONLY: &[RuntimePlatform] = &[RuntimePlatform::Windows];
 
 const RIFE: RuntimeTrustedRelease = RuntimeTrustedRelease {
@@ -583,8 +582,7 @@ pub fn auxiliary_components() -> Vec<&'static RuntimeComponentDescriptor> {
     RUNTIME_COMPONENTS
         .iter()
         .filter(|component| {
-            component.kind != RuntimeComponentKind::Engine
-                || !mapped.contains(&component.id)
+            component.kind != RuntimeComponentKind::Engine || !mapped.contains(&component.id)
         })
         .collect()
 }
@@ -687,12 +685,13 @@ fn scan_installation(
         return None;
     }
     let data: serde_json::Value = serde_json::from_slice(&fs::read(&manifest).ok()?).ok()?;
-    if data.get("schemaVersion").and_then(serde_json::Value::as_u64) != Some(2)
+    if data
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+        != Some(2)
         || data.get("id").and_then(serde_json::Value::as_str) != Some(descriptor.id)
-        || data.get("kind").and_then(serde_json::Value::as_str)
-            != Some(descriptor.kind.wire_name())
-        || data.get("platform").and_then(serde_json::Value::as_str)
-            != Some(target.0.wire_name())
+        || data.get("kind").and_then(serde_json::Value::as_str) != Some(descriptor.kind.wire_name())
+        || data.get("platform").and_then(serde_json::Value::as_str) != Some(target.0.wire_name())
         || data.get("abi").and_then(serde_json::Value::as_str) != Some(target.1)
     {
         return None;

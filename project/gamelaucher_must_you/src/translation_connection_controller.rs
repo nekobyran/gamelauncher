@@ -62,8 +62,7 @@ impl TranslationConnectionController {
             });
         if spawn.is_err() {
             self.pending = self.pending.saturating_sub(1);
-            self.messages
-                .insert(id, "无法启动连接测试线程。".into());
+            self.messages.insert(id, "无法启动连接测试线程。".into());
         }
     }
 
@@ -72,8 +71,7 @@ impl TranslationConnectionController {
         loop {
             let reply = match self.receiver.try_recv() {
                 Ok(reply) => reply,
-                Err(mpsc::TryRecvError::Empty)
-                | Err(mpsc::TryRecvError::Disconnected) => break,
+                Err(mpsc::TryRecvError::Empty) | Err(mpsc::TryRecvError::Disconnected) => break,
             };
             self.pending = self.pending.saturating_sub(1);
             let (id, result) = reply;

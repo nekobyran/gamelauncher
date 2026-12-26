@@ -61,11 +61,7 @@ pub fn view(controller: &ResourceGuidesController, width: f32, prefix: &str) -> 
                         grow: 1.0,
                         ..Layout::default()
                     }),
-                    View::button(
-                        format!("{prefix}.retry"),
-                        "重试",
-                        ButtonStyle::Text,
-                    ),
+                    View::button(format!("{prefix}.retry"), "重试", ButtonStyle::Text),
                 ],
             )
             .with_layout(Layout {
@@ -113,17 +109,12 @@ pub fn view(controller: &ResourceGuidesController, width: f32, prefix: &str) -> 
         if crate::browser_ui::is_browsable_url(&selected.source_url) {
             children.push(
                 AppExpressiveButton::new("查看攻略来源", ButtonStyle::Text)
-                    .icon(MaterialIcon::OpenInNewRounded)
+            .icon(MaterialIcon::OpenInNew)
                     .view(format!("{prefix}.source")),
             );
         }
         for (route_index, route) in selected.routes.iter().enumerate() {
-            children.push(route_card(
-                route,
-                route_index,
-                width - 32.0,
-                prefix,
-            ));
+            children.push(route_card(route, route_index, width - 32.0, prefix));
         }
     }
     View::group(prefix, children).with_layout(Layout {
@@ -159,7 +150,12 @@ pub fn handle_command(
     let Some(id) = key.strip_prefix(&format!("{prefix}.guide.")) else {
         return false;
     };
-    let Some(guide) = controller.items().iter().find(|guide| guide.id == id).cloned() else {
+    let Some(guide) = controller
+        .items()
+        .iter()
+        .find(|guide| guide.id == id)
+        .cloned()
+    else {
         return false;
     };
     controller.select(guide);
@@ -185,19 +181,14 @@ fn guide_card(guide: &ResourceGuide, width: f32, prefix: &str, selected: bool) -
     let labels = View::group(
         format!("{key}.labels"),
         [
-            text(
-                &format!("{key}.title"),
-                &title,
-                16.0,
-                color,
-                false,
-            )
-            .with_text_format(TextFormat {
-                weight: 500.0,
-                line_height: Some(24.0 / 16.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            }),
+            text(&format!("{key}.title"), &title, 16.0, color, false).with_text_format(
+                TextFormat {
+                    weight: 500.0,
+                    line_height: Some(24.0 / 16.0),
+                    platform_even_leading: true,
+                    ..TextFormat::default()
+                },
+            ),
             text(
                 &format!("{key}.subtitle"),
                 &subtitle,
@@ -221,7 +212,7 @@ fn guide_card(guide: &ResourceGuide, width: f32, prefix: &str, selected: bool) -
     let chevron = View::new(
         format!("{key}.chevron"),
         Widget::Icon {
-            icon: MaterialIcon::ChevronRightRounded,
+            icon: MaterialIcon::ChevronRight,
             size: 24.0,
             color,
         },
@@ -379,21 +370,17 @@ fn route_card(route: &ResourceGuideRoute, index: usize, width: f32, prefix: &str
                     }),
                 );
             }
-            parts.push(
-                View::group(step_key, step_children).with_layout(Layout {
-                    width: Some(width),
-                    gap: 0.0,
-                    ..Layout::default()
-                }),
-            );
-        }
-        children.push(
-            View::group(segment_key, parts).with_layout(Layout {
+            parts.push(View::group(step_key, step_children).with_layout(Layout {
                 width: Some(width),
-                gap: 4.0,
+                gap: 0.0,
                 ..Layout::default()
-            }),
-        );
+            }));
+        }
+        children.push(View::group(segment_key, parts).with_layout(Layout {
+            width: Some(width),
+            gap: 4.0,
+            ..Layout::default()
+        }));
     }
     View::new(
         format!("{key}.surface"),
@@ -467,7 +454,8 @@ mod tests {
                         "sourceUrl": "https://guides.example/86", "language": "zh-Hans",
                         "endingCount": 3, "saveCount": 5, "routes": []
                     }]
-                }}).to_string(),
+                }})
+                .to_string(),
                 "catalog.guide" => json!({"ok": true, "error": null, "result": {
                     "id": "g1", "workId": "86", "source": "来源攻略",
                     "sourceUrl": "https://guides.example/86", "language": "zh-Hans",
@@ -477,7 +465,8 @@ mod tests {
                         "steps": [{"kind": "choice", "text": "相信她", "remark": "关键选项",
                                    "alternatives": ["离开", "等待"]}]
                     }]}]
-                }}).to_string(),
+                }})
+                .to_string(),
                 other => panic!("unexpected {other}"),
             }
         });
@@ -512,13 +501,13 @@ mod tests {
         let list = view(&controller, 900.0, prefix);
         let tree = layout(list, 900.0, 700.0, &theme, &mut font);
         let snapshot = tree.snapshot(3);
-        for expected in [
-            "来源攻略",
-            "zh-Hans · 3 个结局 · 5 个存档",
-        ] {
-            assert!(snapshot.nodes.iter().any(|node| {
-                matches!(&node.widget, Widget::Text { text, .. } if text == expected)
-            }), "missing {expected}");
+        for expected in ["来源攻略", "zh-Hans · 3 个结局 · 5 个存档"] {
+            assert!(
+                snapshot.nodes.iter().any(|node| {
+                    matches!(&node.widget, Widget::Text { text, .. } if text == expected)
+                }),
+                "missing {expected}"
+            );
         }
         assert!(handle_command(
             &mut controller,
@@ -539,12 +528,18 @@ mod tests {
             "关键选项",
             "可选：离开 / 等待",
         ] {
-            assert!(snapshot.nodes.iter().any(|node| {
-                matches!(&node.widget, Widget::Text { text, .. } if text == expected)
-            }), "missing {expected}");
+            assert!(
+                snapshot.nodes.iter().any(|node| {
+                    matches!(&node.widget, Widget::Text { text, .. } if text == expected)
+                }),
+                "missing {expected}"
+            );
         }
-        assert!(!snapshot.nodes.iter().any(|node| {
-            matches!(&node.widget, Widget::Text { text, .. } if text == "查看攻略来源")
-        }), "no dead browser action is shown");
+        assert!(
+            !snapshot.nodes.iter().any(|node| {
+                matches!(&node.widget, Widget::Text { text, .. } if text == "查看攻略来源")
+            }),
+            "no dead browser action is shown"
+        );
     }
 }

@@ -12,8 +12,7 @@ use serde_json::{Value, json};
 const VNDB_ENDPOINT: &str = "https://api.vndb.org/kana/vn";
 const RESULTS_LIMIT: u32 = 20;
 const MAX_DOWNLOAD_BYTES: u64 = 32 * 1024 * 1024;
-const USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; rv:109.0) Gecko/20100101 Firefox/119.0";
+const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; rv:109.0) Gecko/20100101 Firefox/119.0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameMetadataCandidate {
@@ -57,8 +56,8 @@ pub fn search_vndb(keyword: &str) -> Result<Vec<GameMetadataCandidate>, String> 
     let body = response
         .into_string()
         .map_err(|error| format!("VNDB 响应无效：{error}"))?;
-    let value: Value = serde_json::from_str(&body)
-        .map_err(|error| format!("VNDB 响应无效：{error}"))?;
+    let value: Value =
+        serde_json::from_str(&body).map_err(|error| format!("VNDB 响应无效：{error}"))?;
     Ok(parse_vndb_results(&value))
 }
 
@@ -71,7 +70,10 @@ fn parse_vndb_results(value: &Value) -> Vec<GameMetadataCandidate> {
         let Some(item) = item.as_object() else {
             continue;
         };
-        let id = item.get("id").map(value_text).filter(|text| !text.is_empty());
+        let id = item
+            .get("id")
+            .map(value_text)
+            .filter(|text| !text.is_empty());
         let mut title = item
             .get("title")
             .and_then(Value::as_str)
@@ -289,6 +291,9 @@ mod tests {
             Some("jpg")
         );
         assert_eq!(extension_from_content_type("image/png"), Some("png"));
-        assert_eq!(extension_from_content_type("application/octet-stream"), None);
+        assert_eq!(
+            extension_from_content_type("application/octet-stream"),
+            None
+        );
     }
 }

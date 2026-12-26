@@ -47,13 +47,7 @@ pub struct ResourceDetailUi {
 
 impl ResourceDetailUi {
     pub fn new(record: CatalogRecord, show_guides_first: bool, service: CatalogService) -> Self {
-        Self::new_with_context(
-            record,
-            show_guides_first,
-            String::new(),
-            service,
-            None,
-        )
+        Self::new_with_context(record, show_guides_first, String::new(), service, None)
     }
 
     pub fn new_with_context(
@@ -146,12 +140,15 @@ impl ResourceDetailUi {
                 }
             }
             Command::Click { key } if key.starts_with("resource-open-") => {
-                let url = key.strip_prefix("resource-open-").unwrap_or_default().to_string();
+                let url = key
+                    .strip_prefix("resource-open-")
+                    .unwrap_or_default()
+                    .to_string();
                 let search = self.controller.search();
                 let found = search.ordered_sources().into_iter().any(|source_id| {
-                    search.group(source_id).is_some_and(|group| {
-                        group.items.iter().any(|item| item.url == url)
-                    })
+                    search
+                        .group(source_id)
+                        .is_some_and(|group| group.items.iter().any(|item| item.url == url))
                 });
                 if found && crate::browser_ui::is_browsable_url(&url) {
                     return ResourceDetailOutcome::OpenUrl(url);
@@ -214,9 +211,7 @@ impl ResourceDetailUi {
                     }
                 }
             }
-            Command::Click { key }
-                if key == "resource-detail-characters-retry" =>
-            {
+            Command::Click { key } if key == "resource-detail-characters-retry" => {
                 if self.controller.characters_open {
                     self.controller.load_characters();
                     return ResourceDetailOutcome::Changed;
@@ -279,20 +274,10 @@ impl ResourceDetailUi {
 
         let body_width = width.min(1440.0);
         let inner_width = (body_width - 32.0).max(1.0);
-        let mut children = vec![self.header_content(
-            &record,
-            inner_width,
-            theme,
-            scale_factor,
-            font,
-        )];
+        let mut children =
+            vec![self.header_content(&record, inner_width, theme, scale_factor, font)];
         if let Some(error) = self.controller.detail_error() {
-            children.push(notice(
-                "resource-detail-error",
-                error,
-                true,
-                inner_width,
-            ));
+            children.push(notice("resource-detail-error", error, true, inner_width));
         } else if !self.controller.detail_failures().is_empty() {
             children.push(notice(
                 "resource-detail-partial-failure",
@@ -324,29 +309,15 @@ impl ResourceDetailUi {
         }
         children.push(metadata(&record, inner_width));
         if let Some(description) = &record.description {
-            children.push(self.description_section(
-                &record,
-                description,
-                inner_width,
-            ));
+            children.push(self.description_section(&record, description, inner_width));
         }
         let nextmoe = self.controller.nextmoe_work_id().is_some();
         if nextmoe {
             if self.show_guides_first {
                 children.push(self.guides_section(inner_width));
-                children.push(self.characters_section(
-                    inner_width,
-                    theme,
-                    font,
-                    scale_factor,
-                ));
+                children.push(self.characters_section(inner_width, theme, font, scale_factor));
             } else {
-                children.push(self.characters_section(
-                    inner_width,
-                    theme,
-                    font,
-                    scale_factor,
-                ));
+                children.push(self.characters_section(inner_width, theme, font, scale_factor));
                 children.push(self.guides_section(inner_width));
             }
         }
@@ -405,7 +376,7 @@ impl ResourceDetailUi {
                 icon_action(
                     "resource-detail-search-refresh",
                     "重新搜索全部名称",
-                    MaterialIcon::RefreshRounded,
+                    MaterialIcon::Refresh,
                     search.is_searching(),
                 ),
             ],
@@ -463,26 +434,20 @@ impl ResourceDetailUi {
                         false,
                     ),
                     AppExpressiveButton::new("搜索资源", ButtonStyle::Filled)
-                        .icon(MaterialIcon::SearchRounded)
+                        .icon(MaterialIcon::Search)
                         .width(180.0)
                         .view("resource-detail-start-search"),
                 ]),
             );
         } else {
             if search.is_searching() {
-                children.push(
-                    text(
-                        "resource-detail-search-progress-text",
-                        &format!(
-                            "来源进度：{} / {}",
-                            search.answered(),
-                            search.expected()
-                        ),
-                        12.0,
-                        ColorRole::OnSurfaceVariant,
-                        false,
-                    ),
-                );
+                children.push(text(
+                    "resource-detail-search-progress-text",
+                    &format!("来源进度：{} / {}", search.answered(), search.expected()),
+                    12.0,
+                    ColorRole::OnSurfaceVariant,
+                    false,
+                ));
                 children.push(
                     View::new(
                         "resource-detail-search-progress",
@@ -589,18 +554,10 @@ impl ResourceDetailUi {
         ];
         let mut tag_children = Vec::new();
         if let Some(developer) = &record.developer {
-            tag_children.push(chip(
-                "resource-detail-chip-developer",
-                developer,
-                false,
-            ));
+            tag_children.push(chip("resource-detail-chip-developer", developer, false));
         }
         if let Some(released) = &record.released {
-            tag_children.push(chip(
-                "resource-detail-chip-released",
-                released,
-                false,
-            ));
+            tag_children.push(chip("resource-detail-chip-released", released, false));
         }
         if let Some(rating) = &record.rating {
             tag_children.push(chip(
@@ -635,14 +592,14 @@ impl ResourceDetailUi {
             actions.push(link_button(
                 "resource-detail-source",
                 "访问来源页",
-                MaterialIcon::OpenInNewRounded,
+                MaterialIcon::OpenInNew,
             ));
         }
         for (index, link) in record.links.iter().enumerate() {
             actions.push(link_button(
                 &format!("resource-detail-link-{index}"),
                 &link.label,
-                MaterialIcon::OpenInNewRounded,
+                MaterialIcon::OpenInNew,
             ));
         }
         if record.tags.len() > 8 {
@@ -655,9 +612,9 @@ impl ResourceDetailUi {
                 "resource-detail-tags-toggle",
                 &tags_label,
                 if self.controller.show_all_tags {
-                    MaterialIcon::ArrowUpwardRounded
+                    MaterialIcon::ExpandLess
                 } else {
-                    MaterialIcon::UnfoldMoreRounded
+                    MaterialIcon::ExpandMore
                 },
             ));
         }
@@ -710,21 +667,20 @@ impl ResourceDetailUi {
             ..Layout::default()
         });
         if let Some(preview) = preview {
-            frame
-                .with_children([View::new(
-                    key,
-                    Widget::RasterImage {
-                        width: preview.width,
-                        height: preview.height,
-                        rgba: preview.rgba,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(width),
-                    height: Some(height),
-                    ..Layout::default()
-                })
-                .with_semantic_value(label.to_string())])
+            frame.with_children([View::new(
+                key,
+                Widget::RasterImage {
+                    width: preview.width,
+                    height: preview.height,
+                    rgba: preview.rgba,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(width),
+                height: Some(height),
+                ..Layout::default()
+            })
+            .with_semantic_value(label.to_string())])
         } else {
             frame.with_children([View::new(
                 format!("{key}.placeholder"),
@@ -780,9 +736,9 @@ impl ResourceDetailUi {
                     "resource-detail-description-chevron",
                     Widget::Icon {
                         icon: if self.controller.description_open {
-                            MaterialIcon::ArrowUpwardRounded
+                            MaterialIcon::ExpandLess
                         } else {
-                            MaterialIcon::UnfoldMoreRounded
+                            MaterialIcon::ExpandMore
                         },
                         size: 24.0,
                         color: ColorRole::OnSurfaceVariant,
@@ -904,12 +860,7 @@ impl ResourceDetailUi {
             );
             let mut children = vec![header];
             if self.controller.characters_open {
-                children.push(self.character_content(
-                    inner,
-                    theme,
-                    font,
-                    scale_factor,
-                ));
+                children.push(self.character_content(inner, theme, font, scale_factor));
             }
             children
         };
@@ -968,13 +919,7 @@ impl ResourceDetailUi {
                 let cards = items
                     .iter()
                     .map(|character| {
-                        character_card(
-                            character,
-                            &self.covers,
-                            theme,
-                            font,
-                            scale_factor,
-                        )
+                        character_card(character, &self.covers, theme, font, scale_factor)
                     })
                     .collect::<Vec<_>>();
                 View::group("resource-characters", cards).with_layout(Layout {
@@ -1008,9 +953,9 @@ fn notice(key: &str, message: &str, is_error: bool, width: f32) -> View {
             format!("{key}.icon"),
             Widget::Icon {
                 icon: if is_error {
-                    MaterialIcon::ErrorOutlineRounded
+                    MaterialIcon::ErrorOutline
                 } else {
-                    MaterialIcon::InfoOutlineRounded
+                    MaterialIcon::InfoOutline
                 },
                 size: 24.0,
                 color: if is_error {
@@ -1041,7 +986,7 @@ fn metadata(record: &CatalogRecord, width: f32) -> View {
         rows.push(metadata_row(
             "resource-detail-names",
             width,
-            MaterialIcon::LanguageRounded,
+            MaterialIcon::Translate,
             "名称",
             &names.join(" · "),
         ));
@@ -1050,7 +995,7 @@ fn metadata(record: &CatalogRecord, width: f32) -> View {
         rows.push(metadata_row(
             "resource-detail-developer",
             width,
-            MaterialIcon::WebAssetOutlined,
+            MaterialIcon::BusinessOutlined,
             "开发商",
             developer,
         ));
@@ -1059,7 +1004,7 @@ fn metadata(record: &CatalogRecord, width: f32) -> View {
         rows.push(metadata_row(
             "resource-detail-released",
             width,
-            MaterialIcon::FactCheckOutlined,
+            MaterialIcon::EventOutlined,
             "发售日期",
             released,
         ));
@@ -1097,13 +1042,7 @@ fn metadata(record: &CatalogRecord, width: f32) -> View {
     .with_children(separated)
 }
 
-fn metadata_row(
-    key: &str,
-    width: f32,
-    icon: MaterialIcon,
-    title: &str,
-    subtitle: &str,
-) -> View {
+fn metadata_row(key: &str, width: f32, icon: MaterialIcon, title: &str, subtitle: &str) -> View {
     View::group(
         key,
         [
@@ -1123,7 +1062,13 @@ fn metadata_row(
             View::group(
                 format!("{key}.labels"),
                 [
-                    text(&format!("{key}.title"), title, 16.0, ColorRole::OnSurface, false),
+                    text(
+                        &format!("{key}.title"),
+                        title,
+                        16.0,
+                        ColorRole::OnSurface,
+                        false,
+                    ),
                     text(
                         &format!("{key}.subtitle"),
                         subtitle,
@@ -1158,11 +1103,7 @@ fn identity_row(record: &CatalogRecord, width: f32) -> View {
                 "resource-detail-source-{}-{}",
                 reference.provider, reference.id
             );
-            let label = format!(
-                "{} {}",
-                provider_label(&reference.provider),
-                reference.id
-            );
+            let label = format!("{} {}", provider_label(&reference.provider), reference.id);
             chip(&key, &label, !reference.source_url.is_empty())
         })
         .collect::<Vec<_>>();
@@ -1173,7 +1114,7 @@ fn identity_row(record: &CatalogRecord, width: f32) -> View {
             View::new(
                 "resource-detail-identity.icon",
                 Widget::Icon {
-                    icon: MaterialIcon::LayersOutlined,
+                    icon: MaterialIcon::HubOutlined,
                     size: 24.0,
                     color: ColorRole::OnSurfaceVariant,
                 },
@@ -1241,26 +1182,32 @@ fn chip(key: &str, label: &str, interactive: bool) -> View {
         false,
     )]);
     if interactive {
-        View::new(key, Widget::HitTarget { label: label.into() }).with_children([surface])
+        View::new(
+            key,
+            Widget::HitTarget {
+                label: label.into(),
+            },
+        )
+        .with_children([surface])
     } else {
         surface
     }
 }
 
-fn section_header(
-    key: &str,
-    title: &str,
-    subtitle: &str,
-    open: bool,
-    width: f32,
-) -> View {
+fn section_header(key: &str, title: &str, subtitle: &str, open: bool, width: f32) -> View {
     let row = View::group(
         format!("{key}.header"),
         [
             View::group(
                 format!("{key}.labels"),
                 [
-                    text(&format!("{key}.title"), title, 16.0, ColorRole::OnSurface, false),
+                    text(
+                        &format!("{key}.title"),
+                        title,
+                        16.0,
+                        ColorRole::OnSurface,
+                        false,
+                    ),
                     text(
                         &format!("{key}.subtitle"),
                         subtitle,
@@ -1279,9 +1226,9 @@ fn section_header(
                 format!("{key}.chevron"),
                 Widget::Icon {
                     icon: if open {
-                        MaterialIcon::ArrowUpwardRounded
+                        MaterialIcon::ExpandLess
                     } else {
-                        MaterialIcon::UnfoldMoreRounded
+                        MaterialIcon::ExpandMore
                     },
                     size: 24.0,
                     color: ColorRole::OnSurfaceVariant,
@@ -1300,12 +1247,17 @@ fn section_header(
         gap: 8.0,
         ..Layout::default()
     });
-    View::new(key, Widget::HitTarget { label: title.into() })
-        .with_layout(Layout {
-            width: Some(width),
-            ..Layout::default()
-        })
-        .with_children([row])
+    View::new(
+        key,
+        Widget::HitTarget {
+            label: title.into(),
+        },
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        ..Layout::default()
+    })
+    .with_children([row])
 }
 
 fn character_card(
@@ -1361,14 +1313,7 @@ fn character_card(
         })
         .with_semantics_excluded()])
     };
-    let mut children = vec![
-        centered(
-            &format!("{key}.cover-center"),
-            120.0,
-            96.0,
-            cover,
-        ),
-    ];
+    let mut children = vec![centered(&format!("{key}.cover-center"), 120.0, 96.0, cover)];
     let name_format = TextFormat {
         weight: 400.0,
         line_height: Some(20.0 / 14.0),
@@ -1376,10 +1321,16 @@ fn character_card(
         overflow: rustui::core::model::TextOverflow::Ellipsis,
         ..TextFormat::default()
     };
-    let name_width =
-        measure_styled(font, theme, &character.name, 14.0, Some(120.0), Some(name_format))
-            .width
-            .clamp(1.0, 120.0);
+    let name_width = measure_styled(
+        font,
+        theme,
+        &character.name,
+        14.0,
+        Some(120.0),
+        Some(name_format),
+    )
+    .width
+    .clamp(1.0, 120.0);
     children.push(centered(
         &format!("{key}.name-center"),
         120.0,
@@ -1452,36 +1403,41 @@ fn centered(key: &str, available: f32, child_width: f32, child: View) -> View {
 }
 
 fn link_button(key: &str, label: &str, icon: MaterialIcon) -> View {
-    View::new(key, Widget::HitTarget { label: label.into() })
+    View::new(
+        key,
+        Widget::HitTarget {
+            label: label.into(),
+        },
+    )
+    .with_layout(Layout {
+        padding: 8.0,
+        direction: Direction::Row,
+        gap: 8.0,
+        ..Layout::default()
+    })
+    .with_children([
+        View::new(
+            format!("{key}.icon"),
+            Widget::Icon {
+                icon,
+                size: 18.0,
+                color: ColorRole::Primary,
+            },
+        )
         .with_layout(Layout {
-            padding: 8.0,
-            direction: Direction::Row,
-            gap: 8.0,
+            width: Some(18.0),
+            height: Some(18.0),
             ..Layout::default()
         })
-        .with_children([
-            View::new(
-                format!("{key}.icon"),
-                Widget::Icon {
-                    icon,
-                    size: 18.0,
-                    color: ColorRole::Primary,
-                },
-            )
-            .with_layout(Layout {
-                width: Some(18.0),
-                height: Some(18.0),
-                ..Layout::default()
-            })
-            .with_semantics_excluded(),
-            text(
-                &format!("{key}.label"),
-                label,
-                14.0,
-                ColorRole::Primary,
-                false,
-            ),
-        ])
+        .with_semantics_excluded(),
+        text(
+            &format!("{key}.label"),
+            label,
+            14.0,
+            ColorRole::Primary,
+            false,
+        ),
+    ])
 }
 
 fn icon_action(key: &str, label: &str, icon: MaterialIcon, disabled: bool) -> View {
@@ -1711,7 +1667,7 @@ fn search_item_card(
     }
     actions.push(
         AppExpressiveButton::new("浏览器打开", ButtonStyle::Text)
-            .icon(MaterialIcon::OpenInNewRounded)
+            .icon(MaterialIcon::OpenInBrowser)
             .view(format!("resource-open-{}", item.url)),
     );
     children.push(
@@ -1929,12 +1885,25 @@ mod tests {
             "resource-detail-source",
             "resource-detail-link-0",
         ] {
-            assert!(snapshot.nodes.iter().any(|node| node.key == key), "missing {key}");
+            assert!(
+                snapshot.nodes.iter().any(|node| node.key == key),
+                "missing {key}"
+            );
         }
-        for expected in ["来源一", "可用 1", "搜索结果标题", "DirectLink", "https://results.example/1"] {
-            assert!(snapshot.nodes.iter().any(|node| {
-                matches!(&node.widget, Widget::Text { text, .. } if text == expected)
-            }), "missing {text}", text = expected);
+        for expected in [
+            "来源一",
+            "可用 1",
+            "搜索结果标题",
+            "DirectLink",
+            "https://results.example/1",
+        ] {
+            assert!(
+                snapshot.nodes.iter().any(|node| {
+                    matches!(&node.widget, Widget::Text { text, .. } if text == expected)
+                }),
+                "missing {text}",
+                text = expected
+            );
         }
         assert!(matches!(
             ui.handle_command(&Command::Click {
@@ -1999,9 +1968,12 @@ mod tests {
         let guide_view = ui.view_page(1280.0, 1800.0, &theme, &mut font, 1.0);
         let guide_tree = layout(guide_view, 1280.0, 1800.0, &theme, &mut font);
         let guide_snapshot = guide_tree.snapshot(3);
-        assert!(guide_snapshot.nodes.iter().any(|node| {
-            node.key == format!("{GUIDE_PREFIX}.source")
-        }));
+        assert!(
+            guide_snapshot
+                .nodes
+                .iter()
+                .any(|node| { node.key == format!("{GUIDE_PREFIX}.source") })
+        );
         assert!(matches!(
             ui.handle_command(&Command::Click {
                 key: format!("{GUIDE_PREFIX}.source")
@@ -2026,9 +1998,12 @@ mod tests {
             "角色甲",
             "主角",
         ] {
-            assert!(snapshot.nodes.iter().any(|node| {
-                matches!(&node.widget, Widget::Text { text, .. } if text == expected)
-            }), "missing {expected}");
+            assert!(
+                snapshot.nodes.iter().any(|node| {
+                    matches!(&node.widget, Widget::Text { text, .. } if text == expected)
+                }),
+                "missing {expected}"
+            );
         }
         assert!(matches!(
             ui.handle_command(&Command::Click {

@@ -664,10 +664,7 @@ impl CatalogService {
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .ok_or_else(|| {
-                    CatalogFailure::new(
-                        "unexpected_payload",
-                        "下载队列响应缺少任务编号",
-                    )
+                    CatalogFailure::new("unexpected_payload", "下载队列响应缺少任务编号")
                 })
         })
     }
@@ -774,11 +771,7 @@ impl CatalogService {
     }
 
     pub fn browser_download_forget(&self, id: &str) -> Pending<Value> {
-        self.spawn(
-            "browser.download.forget",
-            json!({ "ids": [id] }),
-            Ok,
-        )
+        self.spawn("browser.download.forget", json!({ "ids": [id] }), Ok)
     }
 }
 
@@ -1007,11 +1000,7 @@ fn fold(
         .flatten();
     let mut tag_ids = base.tag_ids;
     tag_ids.extend(incoming.tag_ids);
-    let references = unique_references(
-        base_references
-            .into_iter()
-            .chain(incoming_references),
-    );
+    let references = unique_references(base_references.into_iter().chain(incoming_references));
     CatalogRecord {
         id: base.id,
         provider: base.provider,
@@ -1082,7 +1071,10 @@ pub fn merge_records(
             })
             .map(|(index, _)| index)
             .collect();
-        let Some(index) = matches.first().copied().or_else(|| find_by_name(&result, &record))
+        let Some(index) = matches
+            .first()
+            .copied()
+            .or_else(|| find_by_name(&result, &record))
         else {
             result.push(with_references(record, references));
             continue;
@@ -1125,24 +1117,17 @@ mod tests {
             "https://www.kungal.com/works/86",
         );
         nextmoe.description = Some("本地化简介".into());
-        nextmoe
-            .links
-            .push(CatalogLink {
-                label: "VNDB".into(),
-                url: "https://vndb.org/v123".into(),
-            });
+        nextmoe.links.push(CatalogLink {
+            label: "VNDB".into(),
+            url: "https://vndb.org/v123".into(),
+        });
         let merged = merge_records(&[], [vndb.clone(), nextmoe.clone()]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].provider, "vndb");
         assert_eq!(merged[0].description.as_deref(), Some("本地化简介"));
         assert_eq!(merged[0].source_references.len(), 2);
 
-        let mut same_provider = record(
-            "vndb",
-            "v124",
-            "Original",
-            "https://vndb.org/v124",
-        );
+        let mut same_provider = record("vndb", "v124", "Original", "https://vndb.org/v124");
         same_provider.aliases.push("Original".into());
         assert_eq!(merge_records(&merged, [same_provider]).len(), 2);
     }
@@ -1196,8 +1181,16 @@ mod tests {
             }
         });
         let providers = vec![
-            ResourceProvider { id: "vndb".into(), label: "VNDB".into(), home: String::new() },
-            ResourceProvider { id: "dlsite".into(), label: "DLsite".into(), home: String::new() },
+            ResourceProvider {
+                id: "vndb".into(),
+                label: "VNDB".into(),
+                home: String::new(),
+            },
+            ResourceProvider {
+                id: "dlsite".into(),
+                label: "DLsite".into(),
+                home: String::new(),
+            },
         ];
         let mut pending = service.list_merged(providers, String::new(), HashMap::new(), None);
         let aggregate = loop {
@@ -1208,7 +1201,12 @@ mod tests {
         };
         assert_eq!(aggregate.records.len(), 1);
         assert_eq!(aggregate.sources.len(), 2);
-        assert!(aggregate.sources[1].failure.as_ref().is_some_and(|failure| failure.message == "DLsite 暂不可用"));
+        assert!(
+            aggregate.sources[1]
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.message == "DLsite 暂不可用")
+        );
         assert!(!aggregate.all_failed());
     }
 }

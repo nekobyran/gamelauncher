@@ -106,13 +106,12 @@ impl CoverLoader {
                                 (key, read_local_image(&path))
                             }
                         };
-                        let fetched = std::panic::catch_unwind(
-                            std::panic::AssertUnwindSafe(|| {
+                        let fetched =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 let bytes = fetched?;
                                 decode_cover(&bytes)
-                            }),
-                        )
-                        .unwrap_or_else(|_| Err("图片解码线程异常".into()));
+                            }))
+                            .unwrap_or_else(|_| Err("图片解码线程异常".into()));
                         let message = match fetched {
                             Ok(image) => CoverResult::Ready(key, Arc::new(image)),
                             Err(_) => CoverResult::Failed(key),
@@ -215,15 +214,11 @@ impl CoverLoader {
         } else {
             1.0
         };
-        let target_width = ((f64::from(logical_width) * scale).ceil() as u32)
-            .clamp(1, MAX_PREVIEW_PIXELS);
-        let target_height = ((f64::from(logical_height) * scale).ceil() as u32)
-            .clamp(1, MAX_PREVIEW_PIXELS);
-        let cache_key = (
-            url.to_string(),
-            target_width as u16,
-            target_height as u16,
-        );
+        let target_width =
+            ((f64::from(logical_width) * scale).ceil() as u32).clamp(1, MAX_PREVIEW_PIXELS);
+        let target_height =
+            ((f64::from(logical_height) * scale).ceil() as u32).clamp(1, MAX_PREVIEW_PIXELS);
+        let cache_key = (url.to_string(), target_width as u16, target_height as u16);
         if let Some(preview) = self
             .previews
             .lock()
@@ -297,7 +292,12 @@ fn render_preview(source: &RgbaImage, target_width: u16, target_height: u16) -> 
     let source_aspect = source_width / source_height;
     let (crop_x, crop_y, crop_width, crop_height) = if source_aspect > target_aspect {
         let width = (source_height * target_aspect).max(1.0);
-        (((source_width - width) / 2.0).floor(), 0.0, width, source_height)
+        (
+            ((source_width - width) / 2.0).floor(),
+            0.0,
+            width,
+            source_height,
+        )
     } else {
         let height = (source_width / target_aspect).max(1.0);
         (
@@ -422,7 +422,11 @@ mod tests {
         loader.request("https://images.example/bad.webp");
         wait(&loader);
         assert_eq!(*calls.lock().expect("calls"), 1);
-        assert!(loader.preview("https://images.example/bad.webp", 160.0, 160.0, 1.0).is_none());
+        assert!(
+            loader
+                .preview("https://images.example/bad.webp", 160.0, 160.0, 1.0)
+                .is_none()
+        );
         loader.request("");
         assert!(!loader.is_busy());
     }

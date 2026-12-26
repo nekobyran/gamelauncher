@@ -12,7 +12,9 @@ use std::{
 };
 
 use rustui::{
-    core::{ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget},
+    core::{
+        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
+    },
     flutterdesign::controls::{
         AppDialogAction, AppDialogViewport, AppMaterialDialog, AppMaterialDialogModal,
         AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
@@ -49,10 +51,7 @@ pub struct EngineStatusUi {
 }
 
 impl EngineStatusUi {
-    pub fn new(
-        reduce_motion: bool,
-        dialog_motion: AppMaterialDialogMotion,
-    ) -> Self {
+    pub fn new(reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) -> Self {
         let mut modal = show_app_material_dialog_with_motion(
             DialogPresentation::Desktop,
             reduce_motion,
@@ -167,8 +166,7 @@ impl EngineStatusUi {
             });
         if spawned.is_err() {
             self.pending = self.pending.saturating_sub(1);
-            self.simulator =
-                SimulatorStatus::invalid("无法启动模拟器状态检查线程。", None);
+            self.simulator = SimulatorStatus::invalid("无法启动模拟器状态检查线程。", None);
         }
     }
 
@@ -231,23 +229,15 @@ impl EngineStatusUi {
             f64::from(preferred_width),
             AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
         );
-        let Some(snapshot) =
-            self.modal
-                .geometry_at_width(viewport, intrinsic, f64::from(width))
+        let Some(snapshot) = self
+            .modal
+            .geometry_at_width(viewport, intrinsic, f64::from(width))
         else {
             return host;
         };
-        let body_size = rustui::core::Size::new(
-            snapshot.body.width() as f32,
-            snapshot.body.height() as f32,
-        );
-        let content = status_content(
-            body_width,
-            dialog_height,
-            &self.simulator,
-            theme,
-            font,
-        );
+        let body_size =
+            rustui::core::Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
+        let content = status_content(body_width, dialog_height, &self.simulator, theme, font);
         let dialog = AppMaterialDialog {
             semantic_title: "引擎与外置应用状态".into(),
             ..AppMaterialDialog::default()
@@ -284,14 +274,8 @@ impl EngineStatusUi {
             content,
             actions,
         );
-        self.modal.mount_at_width(
-            DIALOG,
-            host,
-            child,
-            viewport,
-            intrinsic,
-            f64::from(width),
-        )
+        self.modal
+            .mount_at_width(DIALOG, host, child, viewport, intrinsic, f64::from(width))
     }
 }
 
@@ -334,7 +318,11 @@ fn status_content(
         ..Layout::default()
     });
     let mut rows = Vec::new();
-    rows.push(section_header("engine-status-native-heading", "原生内置引擎", width));
+    rows.push(section_header(
+        "engine-status-native-heading",
+        "原生内置引擎",
+        width,
+    ));
     for engine in BUILTIN_ENGINES {
         let available = engine.available();
         let targets = if engine.verified_targets.is_empty() {
@@ -593,9 +581,10 @@ fn simulator_row(status: &SimulatorStatus, width: f32) -> View {
         SimulatorState::Unavailable | SimulatorState::Invalid => {
             (MaterialIcon::ErrorOutlineRounded, ColorRole::Error)
         }
-        SimulatorState::Checking | SimulatorState::Launching => {
-            (MaterialIcon::BuildCircleOutlined, ColorRole::OnSurfaceVariant)
-        }
+        SimulatorState::Checking | SimulatorState::Launching => (
+            MaterialIcon::BuildCircleOutlined,
+            ColorRole::OnSurfaceVariant,
+        ),
     };
     let trailing = if status.can_launch() {
         let label = "启动";
@@ -653,9 +642,7 @@ fn external_launcher_row(
         ExternalAvailabilityState::Unsupported => {
             (MaterialIcon::BlockRounded, ColorRole::OutlineVariant)
         }
-        ExternalAvailabilityState::Unavailable => {
-            (MaterialIcon::CancelOutlined, ColorRole::Error)
-        }
+        ExternalAvailabilityState::Unavailable => (MaterialIcon::CancelOutlined, ColorRole::Error),
     };
     let mut subtitle = String::new();
     if let Some(version) = &availability.resolved_version_name {
@@ -738,7 +725,10 @@ mod tests {
 
     fn contains_text(view: &View, value: &str) -> bool {
         matches!(&view.widget, Widget::Text { text, .. } if text == value)
-            || view.children.iter().any(|child| contains_text(child, value))
+            || view
+                .children
+                .iter()
+                .any(|child| contains_text(child, value))
     }
 
     #[test]
@@ -774,14 +764,15 @@ mod tests {
         }
         assert!(contains_text(&mounted, "原生可用"));
         assert!(contains_text(&mounted, "缺少实机启动证据"));
-        assert!(contains_text(&mounted, "模拟器运行时未随当前 Windows 发行版安装。"));
+        assert!(contains_text(
+            &mounted,
+            "模拟器运行时未随当前 Windows 发行版安装。"
+        ));
         assert!(contains_text(&mounted, "当前平台不支持"));
         let mut tree = UiTree::default();
         tree.reconcile(mounted).expect("dialog keys are unique");
-        tree.layout(Size::new(1280.0, 820.0), |_, size, _| {
-            Size::new(size, 24.0)
-        })
-        .expect("dialog lays out");
+        tree.layout(Size::new(1280.0, 820.0), |_, size, _| Size::new(size, 24.0))
+            .expect("dialog lays out");
     }
 
     #[test]
@@ -796,9 +787,7 @@ mod tests {
         ));
         settle(&mut ui);
         assert!(matches!(
-            ui.handle_command(&Command::Click {
-                key: CLOSE.into()
-            }),
+            ui.handle_command(&Command::Click { key: CLOSE.into() }),
             EngineStatusOutcome::Close
         ));
     }
@@ -807,8 +796,6 @@ mod tests {
         if view.key == key {
             return Some(view);
         }
-        view.children
-            .iter()
-            .find_map(|child| find_key(child, key))
+        view.children.iter().find_map(|child| find_key(child, key))
     }
 }

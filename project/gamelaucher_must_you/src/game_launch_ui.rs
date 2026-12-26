@@ -3,17 +3,14 @@
 use rustui::{
     core::{
         ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, TextFormat,
-        View, Widget,
-        model::TextOverflow,
+        View, Widget, model::TextOverflow,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     render::CpuRenderer,
 };
 
 use crate::{
-    game_launch::{
-        GameLaunchConfig, GameLaunchPhase, GameLaunchSession, GameLaunchSnapshot,
-    },
+    game_launch::{GameLaunchConfig, GameLaunchPhase, GameLaunchSession, GameLaunchSnapshot},
     krkr_runtime::{KrkrRuntimePhase, KrkrRuntimeUi, KrkrUiOutcome},
     pc_engine_settings::PcEngineSettings,
     runtime_overlay::RuntimeOverlayInfo,
@@ -84,9 +81,8 @@ impl GameLaunchUi {
                 _ => "键鼠映射",
             },
         );
-        let frame_interpolation_mode = normalized_frame_interpolation_mode(
-            &settings.frame_interpolation_mode,
-        );
+        let frame_interpolation_mode =
+            normalized_frame_interpolation_mode(&settings.frame_interpolation_mode);
         let upscale_mode = normalized_upscale_mode(&settings.upscale_mode);
         let touch_mode_label = match settings.touch_mode.as_str() {
             "trackpad" => "触控板（轻触点击）",
@@ -186,8 +182,8 @@ impl GameLaunchUi {
             virtual_controls_scale: settings.virtual_controls_scale,
             virtual_controls_safe_margin: settings.virtual_controls_safe_margin,
             virtual_controls_handedness: settings.virtual_controls_handedness.clone(),
-            virtual_controls_haptic_feedback_enabled:
-                settings.virtual_controls_haptic_feedback_enabled,
+            virtual_controls_haptic_feedback_enabled: settings
+                .virtual_controls_haptic_feedback_enabled,
             virtual_controls_interaction_label,
             virtual_controls_edit_mode_enabled: settings.virtual_controls_edit_mode_enabled,
             virtual_controls_combo_keys_enabled: settings.virtual_controls_combo_keys_enabled,
@@ -227,16 +223,9 @@ impl GameLaunchUi {
             ..RuntimeOverlayInfo::default()
         };
         let krkr = config.embedded_engine.clone().map(|embedded| {
-            KrkrRuntimeUi::new(
-                &config,
-                embedded,
-                settings.clone(),
-                overlay_info.clone(),
-            )
+            KrkrRuntimeUi::new(&config, embedded, settings.clone(), overlay_info.clone())
         });
-        let session = krkr
-            .is_none()
-            .then(|| GameLaunchSession::start(config));
+        let session = krkr.is_none().then(|| GameLaunchSession::start(config));
         Self {
             session,
             krkr,
@@ -410,7 +399,9 @@ impl GameLaunchUi {
                 }
                 GameLaunchOutcome::Back
             }
-            Command::Click { key } if key == "game-launch-focus" && phase == GameLaunchPhase::Running => {
+            Command::Click { key }
+                if key == "game-launch-focus" && phase == GameLaunchPhase::Running =>
+            {
                 session.focus_game_window();
                 GameLaunchOutcome::Changed
             }
@@ -445,7 +436,7 @@ fn game_launch_view(
         let icon = if loading {
             MaterialIcon::HourglassEmptyRounded
         } else if error.is_some() {
-            MaterialIcon::ErrorOutlineRounded
+            MaterialIcon::ErrorOutline
         } else if snapshot.phase == GameLaunchPhase::Running {
             MaterialIcon::VerifiedOutlined
         } else {
@@ -467,11 +458,7 @@ fn game_launch_view(
             },
         )
     };
-    children.push(centered(
-        "game-launch-leading",
-        leading,
-        column_width,
-    ));
+    children.push(centered("game-launch-leading", leading, column_width));
     children.push(spacer("game-launch-leading-gap", 24.0));
 
     let title = if error.is_some() {
@@ -522,16 +509,12 @@ fn game_launch_view(
             height: Some(6.0),
             ..Layout::default()
         });
-        children.push(centered(
-            "game-launch-progress-row",
-            progress,
-            column_width,
-        ));
+        children.push(centered("game-launch-progress-row", progress, column_width));
         children.push(spacer("game-launch-cancel-gap", 16.0));
         children.push(centered(
             "game-launch-cancel-row",
             AppExpressiveButton::new("取消安装", ButtonStyle::Outlined)
-                .icon(MaterialIcon::CloseRounded)
+                .icon(MaterialIcon::Close)
                 .view("game-launch-cancel"),
             column_width,
         ));
@@ -558,10 +541,10 @@ fn game_launch_view(
                 "game-launch-actions",
                 [
                     AppExpressiveButton::new("返回游戏库", ButtonStyle::Outlined)
-                        .icon(MaterialIcon::ArrowBackRounded)
+                        .icon(MaterialIcon::ArrowBack)
                         .view("game-launch-back"),
                     AppExpressiveButton::new("重新启动", ButtonStyle::Filled)
-                        .icon(MaterialIcon::RefreshRounded)
+                        .icon(MaterialIcon::Refresh)
                         .view("game-launch-retry"),
                 ],
             )
@@ -580,10 +563,10 @@ fn game_launch_view(
                 "game-launch-actions",
                 [
                     AppExpressiveButton::new("返回游戏库", ButtonStyle::Outlined)
-                        .icon(MaterialIcon::ArrowBackRounded)
+                        .icon(MaterialIcon::ArrowBack)
                         .view("game-launch-back"),
                     AppExpressiveButton::new("切回游戏", ButtonStyle::Filled)
-                        .icon(MaterialIcon::PlayArrowRounded)
+                        .icon(MaterialIcon::PlayArrow)
                         .view("game-launch-focus"),
                 ],
             )
@@ -602,10 +585,10 @@ fn game_launch_view(
                 "game-launch-actions",
                 [
                     AppExpressiveButton::new("返回游戏库", ButtonStyle::Outlined)
-                        .icon(MaterialIcon::ArrowBackRounded)
+                        .icon(MaterialIcon::ArrowBack)
                         .view("game-launch-back"),
                     AppExpressiveButton::new("重新启动", ButtonStyle::Filled)
-                        .icon(MaterialIcon::RefreshRounded)
+                        .icon(MaterialIcon::Refresh)
                         .view("game-launch-retry"),
                 ],
             )
@@ -964,11 +947,11 @@ fn resolve_packaged_game_icon(config: &GameLaunchConfig) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use rustui::{
         core::{Size, UiTree},
         material::ThemeConfig,
     };
+    use std::path::PathBuf;
 
     fn snapshot(phase: GameLaunchPhase, error: Option<&str>) -> GameLaunchSnapshot {
         GameLaunchSnapshot {
@@ -1003,10 +986,19 @@ mod tests {
     fn contains_text(view: &View, value: &str) -> bool {
         matches!(&view.widget, Widget::Text { text, .. } if text == value)
             || matches!(&view.widget, Widget::Button { label, .. } if label == value)
-            || view.children.iter().any(|child| contains_text(child, value))
+            || view
+                .children
+                .iter()
+                .any(|child| contains_text(child, value))
     }
 
-    fn layout(view: View, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> UiTree {
+    fn layout(
+        view: View,
+        width: f32,
+        height: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> UiTree {
         let mut tree = UiTree::default();
         tree.reconcile(view).expect("launch view keys are unique");
         tree.layout_styled(Size::new(width, height), |text, size, width, format| {
@@ -1109,18 +1101,17 @@ mod tests {
         let theme = Theme::new(ThemeConfig::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let view = game_launch_view(
-            &snapshot(GameLaunchPhase::Failed, Some("启动失败：系统找不到指定的文件。")),
+            &snapshot(
+                GameLaunchPhase::Failed,
+                Some("启动失败：系统找不到指定的文件。"),
+            ),
             1280.0,
             820.0,
             &theme,
             &mut font,
             false,
         );
-        for key in [
-            "game-launch-back",
-            "game-launch-retry",
-            "game-launch-error",
-        ] {
+        for key in ["game-launch-back", "game-launch-retry", "game-launch-error"] {
             assert!(contains_key(&view, key), "missing {key}");
         }
         assert!(!contains_key(&view, "game-launch-progress"));

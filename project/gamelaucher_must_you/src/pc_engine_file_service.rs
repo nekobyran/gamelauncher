@@ -71,7 +71,9 @@ impl PcEngineFileService {
             existing.path
         };
         let mut entries = Vec::new();
-        for item in fs::read_dir(&directory).map_err(|error| format!("读取容器目录失败：{error}"))? {
+        for item in
+            fs::read_dir(&directory).map_err(|error| format!("读取容器目录失败：{error}"))?
+        {
             let item = item.map_err(|error| format!("读取容器条目失败：{error}"))?;
             let path = item.path();
             let metadata = fs::symlink_metadata(&path)
@@ -172,8 +174,7 @@ impl PcEngineFileService {
                 }
             }
             let changed = count_entries(&existing.path)?;
-            fs::remove_dir_all(&existing.path)
-                .map_err(|error| format!("删除目录失败：{error}"))?;
+            fs::remove_dir_all(&existing.path).map_err(|error| format!("删除目录失败：{error}"))?;
             Ok(PcEngineFileOperationResult {
                 operation: "delete".into(),
                 relative_path: relative,
@@ -286,8 +287,8 @@ impl PcEngineFileService {
             metadata = Some(current);
         }
         let metadata = metadata.ok_or_else(|| "容器条目不存在".to_owned())?;
-        let canonical = fs::canonicalize(&path)
-            .map_err(|error| format!("解析容器条目失败：{error}"))?;
+        let canonical =
+            fs::canonicalize(&path).map_err(|error| format!("解析容器条目失败：{error}"))?;
         if !path_within_case_insensitive(&canonical, &root) {
             return Err("容器条目越过安全根边界".into());
         }
@@ -301,8 +302,8 @@ impl PcEngineFileService {
     fn resolve_target_parent(&self, parent: &str) -> Result<ExistingEntry, String> {
         let root = self.canonical_root()?;
         if parent.is_empty() {
-            let metadata = fs::symlink_metadata(&root)
-                .map_err(|error| format!("读取容器根失败：{error}"))?;
+            let metadata =
+                fs::symlink_metadata(&root).map_err(|error| format!("读取容器根失败：{error}"))?;
             return Ok(ExistingEntry {
                 path: root.clone(),
                 canonical: root,
@@ -372,7 +373,10 @@ fn join_relative(parent: &str, name: &str) -> String {
 }
 
 fn path_within_case_insensitive(candidate: &Path, root: &Path) -> bool {
-    let candidate = candidate.to_string_lossy().replace('\\', "/").to_lowercase();
+    let candidate = candidate
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_lowercase();
     let root = root.to_string_lossy().replace('\\', "/").to_lowercase();
     candidate == root
         || candidate
@@ -380,18 +384,14 @@ fn path_within_case_insensitive(candidate: &Path, root: &Path) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn copy_directory_contents(
-    source: &Path,
-    target: &Path,
-    count_root: u64,
-) -> Result<u64, String> {
+fn copy_directory_contents(source: &Path, target: &Path, count_root: u64) -> Result<u64, String> {
     fs::create_dir(target).map_err(|error| format!("创建目标目录失败：{error}"))?;
     let mut count = count_root;
     for item in fs::read_dir(source).map_err(|error| format!("读取源目录失败：{error}"))? {
         let item = item.map_err(|error| format!("读取源条目失败：{error}"))?;
         let path = item.path();
-        let metadata = fs::symlink_metadata(&path)
-            .map_err(|error| format!("读取源条目信息失败：{error}"))?;
+        let metadata =
+            fs::symlink_metadata(&path).map_err(|error| format!("读取源条目信息失败：{error}"))?;
         if metadata.file_type().is_symlink() {
             return Err("源目录包含符号链接，复制已取消".into());
         }
@@ -399,8 +399,7 @@ fn copy_directory_contents(
         if metadata.is_dir() {
             count += copy_directory_contents(&path, &destination, 1)?;
         } else if metadata.is_file() {
-            fs::copy(&path, &destination)
-                .map_err(|error| format!("复制文件失败：{error}"))?;
+            fs::copy(&path, &destination).map_err(|error| format!("复制文件失败：{error}"))?;
             count += 1;
         }
     }
@@ -499,15 +498,23 @@ mod tests {
         assert_eq!(created.relative_path, "新建");
         assert!(service.create_directory("", "新建").is_err());
 
-        let copied = service.copy("source", "destination", Some("copied")).unwrap();
+        let copied = service
+            .copy("source", "destination", Some("copied"))
+            .unwrap();
         assert_eq!(copied.changed_entries, 4);
         assert_eq!(
             fs::read(root.join("destination/copied/nested/two.txt")).unwrap(),
             b"two"
         );
-        assert!(service.copy("source", "destination", Some("copied")).is_err());
+        assert!(
+            service
+                .copy("source", "destination", Some("copied"))
+                .is_err()
+        );
 
-        let renamed = service.rename("destination/copied/one.txt", "renamed.txt").unwrap();
+        let renamed = service
+            .rename("destination/copied/one.txt", "renamed.txt")
+            .unwrap();
         assert_eq!(renamed.relative_path, "destination/copied/renamed.txt");
         assert!(root.join("destination/copied/renamed.txt").is_file());
 

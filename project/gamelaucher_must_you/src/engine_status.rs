@@ -158,6 +158,180 @@ pub const PROBED_EXTERNAL_LAUNCHERS: &[ExternalLauncherStatusDescriptor] = &[
     },
 ];
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AndroidPackageProbe {
+    pub package_id: String,
+    pub installed: bool,
+    pub launchable: bool,
+    pub version_name: Option<String>,
+    pub version_code: Option<i64>,
+}
+
+struct AndroidLauncherSpec {
+    id: &'static str,
+    launch_packages: &'static [&'static str],
+    required_packages: &'static [&'static str],
+    required_version_names: &'static [(&'static str, &'static str)],
+    target_passing_verified: bool,
+}
+
+const ANDROID_LAUNCHER_SPECS: &[AndroidLauncherSpec] = &[
+    AndroidLauncherSpec {
+        id: "ppsspp",
+        launch_packages: &[
+            "org.ppsspp.ppsspp",
+            "org.ppsspp.ppssppgold",
+            "org.ppsspp.ppsspplegacy",
+        ],
+        required_packages: &[],
+        required_version_names: &[],
+        target_passing_verified: true,
+    },
+    AndroidLauncherSpec {
+        id: "winlator",
+        launch_packages: &["com.winlator"],
+        required_packages: &[],
+        required_version_names: &[],
+        target_passing_verified: false,
+    },
+    AndroidLauncherSpec {
+        id: "gameHub",
+        launch_packages: &["com.xiaoji.egggame", "com.xj.landscape.launcher"],
+        required_packages: &[],
+        required_version_names: &[],
+        target_passing_verified: false,
+    },
+    AndroidLauncherSpec {
+        id: "azaharPlus",
+        launch_packages: &["org.azahar_emu.azahar", "io.github.lime3ds.android"],
+        required_packages: &[],
+        required_version_names: &[],
+        target_passing_verified: false,
+    },
+    AndroidLauncherSpec {
+        id: "joiPlayRpgm",
+        launch_packages: &["cyou.joiplay.joiplay"],
+        required_packages: &["cyou.joiplay.rpgm"],
+        required_version_names: &[("cyou.joiplay.rpgm", "1.22.00")],
+        target_passing_verified: false,
+    },
+];
+
+fn android_launcher_spec(id: &str) -> Option<&'static AndroidLauncherSpec> {
+    ANDROID_LAUNCHER_SPECS.iter().find(|spec| spec.id == id)
+}
+
+fn android_probe_packages(spec: &AndroidLauncherSpec) -> Vec<&'static str> {
+    let mut packages = Vec::new();
+    for package in spec
+        .launch_packages
+        .iter()
+        .chain(spec.required_packages.iter())
+    {
+        if !packages.contains(package) {
+            packages.push(*package);
+        }
+    }
+    packages
+}
+
+fn evaluate_android_launcher(id: &str, probes: &[AndroidPackageProbe]) -> ExternalAvailability {
+    let Some(spec) = android_launcher_spec(id) else {
+        return ExternalAvailability {
+            state: ExternalAvailabilityState::Unsupported,
+            reason: "未知的 Android 外置启动器。".into(),
+            evidence: format!("launcherId={id}"),
+            resolved_version_name: None,
+        };
+    };
+    let evidence = if probes.is_empty() {
+        format!(
+            "packages={}; response=empty",
+            android_probe_packages(spec).join(",")
+        )
+    } else {
+        probes
+            .iter()
+            .map(|probe| {
+                format!(
+                    "{}:installed={},launchable={},version={},code={}",
+                    probe.package_id,
+                    probe.installed,
+                    probe.launchable,
+                    probe.version_name.as_deref().unwrap_or("unknown"),
+                    probe
+                        .version_code
+                        .map(|value| value.to_string())
+                        .unwrap_or_else(|| "unknown".to_owned())
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    let probe_for = |package_id: &str| probes.iter().find(|probe| probe.package_id == package_id);
+    let launch_probe = spec.launch_packages.iter().find_map(|package_id| {
+        probe_for(package_id).filter(|probe| probe.installed && probe.launchable)
+    });
+    let Some(launch_probe) = launch_probe else {
+        return ExternalAvailability {
+            state: ExternalAvailabilityState::Unavailable,
+            reason: "未检测到可启动的外置应用。".into(),
+            evidence,
+            resolved_version_name: None,
+        };
+    };
+    let missing_required: Vec<&str> = spec
+        .required_packages
+        .iter()
+        .copied()
+        .filter(|package_id| !probe_for(package_id).is_some_and(|probe| probe.installed))
+        .collect();
+    if !missing_required.is_empty() {
+        return ExternalAvailability {
+            state: ExternalAvailabilityState::Unavailable,
+            reason: format!("缺少必需插件：{}", missing_required.join(", ")),
+            evidence,
+            resolved_version_name: launch_probe.version_name.clone(),
+        };
+    }
+    let version_mismatches: Vec<String> = spec
+        .required_version_names
+        .iter()
+        .filter_map(|(package_id, required)| {
+            let actual = probe_for(package_id)
+                .and_then(|probe| probe.version_name.as_deref())
+                .unwrap_or("unknown");
+            (actual != *required).then(|| format!("{package_id}={actual}，要求 {required}"))
+        })
+        .collect();
+    if !version_mismatches.is_empty() {
+        return ExternalAvailability {
+            state: ExternalAvailabilityState::Degraded,
+            reason: format!(
+                "应用可启动，但插件版本不匹配：{}",
+                version_mismatches.join("; ")
+            ),
+            evidence,
+            resolved_version_name: launch_probe.version_name.clone(),
+        };
+    }
+    if spec.target_passing_verified {
+        ExternalAvailability {
+            state: ExternalAvailabilityState::Available,
+            reason: "外置应用及目标传递契约可用。".into(),
+            evidence,
+            resolved_version_name: launch_probe.version_name.clone(),
+        }
+    } else {
+        ExternalAvailability {
+            state: ExternalAvailabilityState::Degraded,
+            reason: "可打开外置应用，但需在应用内选择游戏文件。".into(),
+            evidence,
+            resolved_version_name: launch_probe.version_name.clone(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExternalAvailabilityState {
     Available,
@@ -185,29 +359,45 @@ impl ExternalAvailability {
     }
 }
 
-pub fn probe_external_launcher(_id: &str) -> ExternalAvailability {
-    if cfg!(target_os = "android") {
-        return ExternalAvailability {
-            state: ExternalAvailabilityState::Unavailable,
-            reason: "Android 包管理器探测尚未接入。".into(),
-            evidence: "android_package_manager=not_implemented".into(),
-            resolved_version_name: None,
+pub fn probe_external_launcher(id: &str) -> ExternalAvailability {
+    #[cfg(target_os = "android")]
+    {
+        let Some(spec) = android_launcher_spec(id) else {
+            return evaluate_android_launcher(id, &[]);
         };
+        let mut probes = Vec::new();
+        for package_id in android_probe_packages(spec) {
+            match crate::android_host::probe_package(package_id) {
+                Ok(probe) => probes.push(probe),
+                Err(error) => {
+                    return ExternalAvailability {
+                        state: ExternalAvailabilityState::Unavailable,
+                        reason: format!("Android 包管理器探测失败：{error}"),
+                        evidence: format!("package={package_id}"),
+                        resolved_version_name: None,
+                    };
+                }
+            }
+        }
+        return evaluate_android_launcher(id, &probes);
     }
-    let host = if cfg!(target_os = "windows") {
-        "windows"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else if cfg!(target_os = "linux") {
-        "linux"
-    } else {
-        "unsupported"
-    };
-    ExternalAvailability {
-        state: ExternalAvailabilityState::Unsupported,
-        reason: "当前平台尚未实现应用程序包探测。".into(),
-        evidence: format!("host={host}"),
-        resolved_version_name: None,
+    #[cfg(not(target_os = "android"))]
+    {
+        let host = if cfg!(target_os = "windows") {
+            "windows"
+        } else if cfg!(target_os = "macos") {
+            "macos"
+        } else if cfg!(target_os = "linux") {
+            "linux"
+        } else {
+            "unsupported"
+        };
+        ExternalAvailability {
+            state: ExternalAvailabilityState::Unsupported,
+            reason: "当前平台尚未实现应用程序包探测。".into(),
+            evidence: format!("host={host}"),
+            resolved_version_name: None,
+        }
     }
 }
 
@@ -335,7 +525,10 @@ pub fn launch_simulator(runtime_root: &Path) -> SimulatorStatus {
 fn run_hidden(helper: &Path, flags: &[&str], runtime_root: &Path) -> Result<Output, String> {
     let root = runtime_root.to_string_lossy();
     let mut command = Command::new(helper);
-    command.args(flags).arg(root.as_ref()).current_dir(runtime_root);
+    command
+        .args(flags)
+        .arg(root.as_ref())
+        .current_dir(runtime_root);
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -390,12 +583,58 @@ mod tests {
     fn desktop_external_launcher_probe_reports_platform_unsupported() {
         let availability = probe_external_launcher("ppsspp");
         if !cfg!(target_os = "android") {
-            assert_eq!(
-                availability.state,
-                ExternalAvailabilityState::Unsupported
-            );
+            assert_eq!(availability.state, ExternalAvailabilityState::Unsupported);
             assert_eq!(availability.reason, "当前平台尚未实现应用程序包探测。");
             assert!(availability.evidence.starts_with("host="));
+        }
+    }
+
+    #[test]
+    fn android_launcher_probe_matches_target_and_plugin_rules() {
+        let ppsspp =
+            android_package_probe("org.ppsspp.ppsspp", true, true, Some("1.18"), Some(11800));
+        let availability = evaluate_android_launcher("ppsspp", &[ppsspp]);
+        assert_eq!(availability.state, ExternalAvailabilityState::Available);
+        assert_eq!(availability.resolved_version_name.as_deref(), Some("1.18"));
+        assert!(availability.reason.contains("目标传递契约可用"));
+
+        let joiplay = android_package_probe(
+            "cyou.joiplay.joiplay",
+            true,
+            true,
+            Some("1.22.00"),
+            Some(122),
+        );
+        let missing = evaluate_android_launcher("joiPlayRpgm", &[joiplay.clone()]);
+        assert_eq!(missing.state, ExternalAvailabilityState::Unavailable);
+        assert!(missing.reason.contains("缺少必需插件"));
+        assert!(missing.reason.contains("cyou.joiplay.rpgm"));
+
+        let wrong_plugin =
+            android_package_probe("cyou.joiplay.rpgm", true, false, Some("1.21.00"), Some(121));
+        let degraded = evaluate_android_launcher("joiPlayRpgm", &[joiplay, wrong_plugin]);
+        assert_eq!(degraded.state, ExternalAvailabilityState::Degraded);
+        assert!(degraded.reason.contains("插件版本不匹配"));
+        assert!(
+            degraded
+                .evidence
+                .contains("cyou.joiplay.rpgm:installed=true")
+        );
+    }
+
+    fn android_package_probe(
+        package_id: &str,
+        installed: bool,
+        launchable: bool,
+        version_name: Option<&str>,
+        version_code: Option<i64>,
+    ) -> AndroidPackageProbe {
+        AndroidPackageProbe {
+            package_id: package_id.into(),
+            installed,
+            launchable,
+            version_name: version_name.map(str::to_owned),
+            version_code,
         }
     }
 
@@ -406,10 +645,7 @@ mod tests {
         fs::create_dir_all(&root).expect("temp root");
         let status = probe_simulator_at(&executable, true);
         assert_eq!(status.state, SimulatorState::Unavailable);
-        assert_eq!(
-            status.message,
-            "模拟器运行时未随当前 Windows 发行版安装。"
-        );
+        assert_eq!(status.message, "模拟器运行时未随当前 Windows 发行版安装。");
         assert_eq!(status.runtime_root, Some(root.join("android-simulator")));
         assert!(!simulator_manifest_present(&root.join("android-simulator")));
         let _ = fs::remove_dir_all(root);

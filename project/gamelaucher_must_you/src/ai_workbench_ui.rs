@@ -5,9 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use rustui::{
-    core::{
-        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, View, Widget,
-    },
+    core::{ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, View, Widget},
     flutterdesign::{
         controls::AppTextButtonIcon,
         settings::{
@@ -80,11 +78,7 @@ impl AiWorkbenchUi {
                 AiWorkbenchConfig::default()
             }
         };
-        let credential_saved = secret_store
-            .read_api_key()
-            .ok()
-            .flatten()
-            .is_some();
+        let credential_saved = secret_store.read_api_key().ok().flatten().is_some();
         let client = AiWorkbenchClient::new(secret_store);
         let workspace = match selected_game(state) {
             Some(game) => match game_root(game) {
@@ -404,7 +398,8 @@ impl AiWorkbenchUi {
                         text: format!("工具执行：{event}"),
                     });
                 }
-                self.history.push(json!({"role": "user", "content": trimmed}));
+                self.history
+                    .push(json!({"role": "user", "content": trimmed}));
                 self.history
                     .push(json!({"role": "assistant", "content": answer}));
                 if self.history.len() > 40 {
@@ -481,7 +476,11 @@ impl AiWorkbenchUi {
         };
         let centered = View::group(
             "ai-workbench-centered",
-            [spacer("ai-workbench-side-start"), content, spacer("ai-workbench-side-end")],
+            [
+                spacer("ai-workbench-side-start"),
+                content,
+                spacer("ai-workbench-side-end"),
+            ],
         )
         .with_layout(Layout {
             width: Some(width),
@@ -530,12 +529,7 @@ impl AiWorkbenchUi {
                 &self.endpoint_draft,
                 width - 24.0,
             ),
-            input(
-                "ai-config-model",
-                "模型",
-                &self.model_draft,
-                width - 24.0,
-            ),
+            input("ai-config-model", "模型", &self.model_draft, width - 24.0),
             input(
                 "ai-config-credential",
                 "API 密钥",
@@ -562,22 +556,17 @@ impl AiWorkbenchUi {
             View::group(
                 "ai-config-actions",
                 [
-                    outline_action(
-                        "ai-config-cancel",
-                        "取消",
-                        MaterialIcon::CloseRounded,
-                        true,
-                    ),
+                    outline_action("ai-config-cancel", "取消", MaterialIcon::Close, true),
                     filled_action(
                         "ai-config-credential-save",
                         "保存密钥",
-                        MaterialIcon::LockOutlineRounded,
+                        MaterialIcon::KeyOutlined,
                         true,
                     ),
                     filled_action(
                         "ai-config-credential-delete",
                         "删除已保存密钥",
-                        MaterialIcon::DeleteForeverOutlined,
+                        MaterialIcon::DeleteOutline,
                         self.credential_saved,
                     ),
                     filled_action(
@@ -606,13 +595,13 @@ impl AiWorkbenchUi {
                     outline_action(
                         "ai-test-connection",
                         "测试连接",
-                        MaterialIcon::FactCheckOutlined,
+                        MaterialIcon::NetworkCheckOutlined,
                         game.is_some(),
                     ),
                     outline_action(
                         "ai-config-open",
                         "配置",
-                        MaterialIcon::SettingsOutlined,
+                        MaterialIcon::Tune,
                         true,
                     ),
                 ],
@@ -651,14 +640,19 @@ impl AiWorkbenchUi {
             )]
         };
         children.push(
-            AppSettingsSectionCard::new("当前游戏", game_rows)
-                .view("ai-current-game-section"),
+            AppSettingsSectionCard::new("当前游戏", game_rows).view("ai-current-game-section"),
         );
 
         let tool_names = AiWorkbenchToolCatalog::names();
         let descriptions = [
-            ("inspect_game_project", "只读检查当前工程文件，不修改任何内容"),
-            ("stage_virtual_controls", "生成虚拟键位方案并暂存，等待人工应用"),
+            (
+                "inspect_game_project",
+                "只读检查当前工程文件，不修改任何内容",
+            ),
+            (
+                "stage_virtual_controls",
+                "生成虚拟键位方案并暂存，等待人工应用",
+            ),
             ("stage_translation", "生成严格校验的翻译替换并暂存"),
             ("save_game_project", "保存工程说明，等待人工应用"),
         ];
@@ -694,10 +688,8 @@ impl AiWorkbenchUi {
                 })
             })
             .collect::<Vec<_>>();
-        children.push(
-            AppSettingsSectionCard::new("官方函数工具", tool_rows)
-                .view("ai-tool-catalog"),
-        );
+        children
+            .push(AppSettingsSectionCard::new("官方函数工具", tool_rows).view("ai-tool-catalog"));
 
         let pending = self
             .workspace
@@ -722,7 +714,7 @@ impl AiWorkbenchUi {
                         outline_action(
                             "ai-discard-all",
                             "全部放弃",
-                            MaterialIcon::DeleteSweepOutlined,
+                            MaterialIcon::DeleteOutline,
                             true,
                         ),
                         filled_action(
@@ -757,7 +749,10 @@ impl AiWorkbenchUi {
                     .with_children([
                         text(
                             "ai-apply-all-question",
-                            &format!("应用 {} 项修改？写入前会为已有文件保存备份。", pending.len()),
+                            &format!(
+                                "应用 {} 项修改？写入前会为已有文件保存备份。",
+                                pending.len()
+                            ),
                             13.0,
                             ColorRole::OnSurface,
                             false,
@@ -768,13 +763,13 @@ impl AiWorkbenchUi {
                                 outline_action(
                                     "ai-apply-all-cancel",
                                     "取消",
-                                    MaterialIcon::CloseRounded,
+                                    MaterialIcon::Close,
                                     true,
                                 ),
                                 filled_action(
                                     "ai-apply-all-confirm",
                                     "应用并保存工程",
-                                    MaterialIcon::CheckRounded,
+                                    MaterialIcon::Check,
                                     true,
                                 ),
                             ],
@@ -792,11 +787,8 @@ impl AiWorkbenchUi {
             }
         }
         children.push(
-            AppSettingsSectionCard::new(
-                "待应用修改（暂存，不直接写入游戏）",
-                change_rows,
-            )
-            .view("ai-changes"),
+            AppSettingsSectionCard::new("待应用修改（暂存，不直接写入游戏）", change_rows)
+                .view("ai-changes"),
         );
 
         let quick_actions = View::group(
@@ -805,19 +797,19 @@ impl AiWorkbenchUi {
                 outline_action(
                     "ai-analyze",
                     "先分析当前游戏",
-                    MaterialIcon::SearchRounded,
+                    MaterialIcon::FolderOpenOutlined,
                     game.is_some(),
                 ),
                 outline_action(
                     "ai-prompt-virtual-controls",
                     "一键添加键位",
-                    MaterialIcon::SmartButtonRounded,
+                    MaterialIcon::GamepadOutlined,
                     game.is_some(),
                 ),
                 outline_action(
                     "ai-prompt-translation",
                     "翻译游戏文本",
-                    MaterialIcon::LanguageRounded,
+                    MaterialIcon::TranslateOutlined,
                     game.is_some(),
                 ),
                 outline_action(
@@ -892,9 +884,7 @@ impl AiWorkbenchUi {
                 );
             }
         }
-        children.push(
-            AppSettingsSectionCard::new("对话", chat_rows).view("ai-chat"),
-        );
+        children.push(AppSettingsSectionCard::new("对话", chat_rows).view("ai-chat"));
         children.push(
             AppSettingsSectionCard::new(
                 "任务输入",
@@ -910,7 +900,7 @@ impl AiWorkbenchUi {
                         [filled_action(
                             "ai-send",
                             "发送",
-                            MaterialIcon::ArrowForwardRounded,
+                            MaterialIcon::ArrowUpward,
                             game.is_some(),
                         )],
                     ),
@@ -944,10 +934,7 @@ fn game_root(game: &GameEntry) -> Option<PathBuf> {
     }
 }
 
-fn change_row(
-    change: &crate::ai_workbench::StagedPatch,
-    width: f32,
-) -> View {
+fn change_row(change: &crate::ai_workbench::StagedPatch, width: f32) -> View {
     let _ = (change, width);
     let kind = match change.kind {
         StagedChangeKind::VirtualControls => "虚拟键位",
@@ -985,13 +972,13 @@ fn change_row(
                     outline_action(
                         &format!("ai-discard-change-{}", change.id),
                         "放弃",
-                        MaterialIcon::DeleteForeverOutlined,
+                        MaterialIcon::DeleteOutline,
                         true,
                     ),
                     filled_action(
                         &format!("ai-apply-change-{}", change.id),
                         "应用此修改",
-                        MaterialIcon::CheckRounded,
+                        MaterialIcon::Check,
                         true,
                     ),
                 ],
@@ -1224,8 +1211,14 @@ mod tests {
             .to_owned();
         let pending_view = ui.view(1280.0, 900.0, &theme, &mut font, true);
         assert!(has_key(&pending_view, &format!("ai-change-{change_id}")));
-        assert!(has_key(&pending_view, &format!("ai-apply-change-{change_id}")));
-        assert!(has_key(&pending_view, &format!("ai-discard-change-{change_id}")));
+        assert!(has_key(
+            &pending_view,
+            &format!("ai-apply-change-{change_id}")
+        ));
+        assert!(has_key(
+            &pending_view,
+            &format!("ai-discard-change-{change_id}")
+        ));
         ui.handle_command(
             &Command::Click {
                 key: format!("ai-apply-change-{change_id}"),
@@ -1238,7 +1231,11 @@ mod tests {
             "hello 世界"
         );
         assert!(ui.workspace.as_ref().unwrap().staged_changes().is_empty());
-        assert!(ui.message.as_deref().is_some_and(|message| message.contains("已应用 1 项修改")));
+        assert!(
+            ui.message
+                .as_deref()
+                .is_some_and(|message| message.contains("已应用 1 项修改"))
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1277,7 +1274,10 @@ mod tests {
             "ai-config-credential-delete",
             "ai-config-cancel",
         ] {
-            assert!(has_key(&view, key), "missing shared config component key {key}");
+            assert!(
+                has_key(&view, key),
+                "missing shared config component key {key}"
+            );
         }
         for (key, value) in [
             ("ai-config-endpoint", "https://example.test/v1"),
@@ -1329,11 +1329,7 @@ mod tests {
         assert!((loaded.temperature - 0.7).abs() < 1e-6);
         assert_eq!(loaded.max_tool_rounds, 4);
         assert_eq!(
-            ui.client
-                .secret_store()
-                .read_api_key()
-                .unwrap()
-                .as_deref(),
+            ui.client.secret_store().read_api_key().unwrap().as_deref(),
             Some("sk-ui-test-not-real")
         );
         let raw = std::fs::read_to_string(secret_path).unwrap();

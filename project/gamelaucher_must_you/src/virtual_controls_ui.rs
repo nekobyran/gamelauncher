@@ -9,10 +9,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rustui::{
     core::{
-        AbsolutePosition, ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, Size,
-        Snapshot, TextFormat, View, Widget, model::HitTargetStyle,
+        AbsolutePosition, ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout,
+        MaterialIcon, Size, Snapshot, TextFormat, View, Widget, model::HitTargetStyle,
     },
     flutterdesign::{
+        consistent_size::AppConsistentSize,
         controls::{
             AppDialogAction, AppDialogViewport, AppMaterialDialog, AppMaterialDialogModal,
             AppMaterialDialogMotion, AppMaterialModalEvent, AppTextButtonIcon, DialogChildMetrics,
@@ -21,19 +22,16 @@ use rustui::{
         feedback::AppEmptyState,
         settings::{AppPageHeader, AppSettingsSectionCard, settings_info_row},
         settings_tiles::AppSettingsTile,
-        consistent_size::AppConsistentSize,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     platform::{AppEvent, ButtonState, MouseButton},
     render::{CpuRenderer, Rect, Size as DrawSize},
 };
 
+use crate::virtual_control_macro_editor_ui::{MacroEditorOutcome, VirtualControlMacroEditorUi};
 use crate::virtual_controls::{
-    VirtualControlElement, VirtualControlElementType, VirtualControlMacro,
-    VirtualControlProfile, VirtualControlStore,
-};
-use crate::virtual_control_macro_editor_ui::{
-    MacroEditorOutcome, VirtualControlMacroEditorUi,
+    VirtualControlElement, VirtualControlElementType, VirtualControlMacro, VirtualControlProfile,
+    VirtualControlStore,
 };
 
 const PROFILE_PAGE_KEY: &str = "virtual-controls";
@@ -87,9 +85,12 @@ impl EditorState {
     }
 
     fn selected_element(&self) -> Option<&VirtualControlElement> {
-        self.selected
-            .as_deref()
-            .and_then(|id| self.profile.elements.iter().find(|element| element.id == id))
+        self.selected.as_deref().and_then(|id| {
+            self.profile
+                .elements
+                .iter()
+                .find(|element| element.id == id)
+        })
     }
 
     fn selected_element_mut(&mut self) -> Option<&mut VirtualControlElement> {
@@ -249,9 +250,7 @@ impl VirtualControlsUi {
                     .element_rects
                     .iter()
                     .rev()
-                    .find(|(_, rect)| {
-                        x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1
-                    })
+                    .find(|(_, rect)| x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1)
                     .cloned();
                 let Some((id, rect)) = hit else {
                     return false;
@@ -259,7 +258,12 @@ impl VirtualControlsUi {
                 let Screen::Editor(editor) = &mut self.screen else {
                     return false;
                 };
-                if !editor.profile.elements.iter().any(|element| element.id == id) {
+                if !editor
+                    .profile
+                    .elements
+                    .iter()
+                    .any(|element| element.id == id)
+                {
                     return false;
                 }
                 editor.selected = Some(id.clone());
@@ -299,9 +303,7 @@ impl VirtualControlsUi {
                         .macro_editor
                         .take()
                         .map(|editor| editor.target_element_id().to_owned());
-                    if let (Some(target), Screen::Editor(editor)) =
-                        (target, &mut self.screen)
-                    {
+                    if let (Some(target), Screen::Editor(editor)) = (target, &mut self.screen) {
                         editor.record(None);
                         if let Some(element) = editor
                             .profile
@@ -341,7 +343,9 @@ impl VirtualControlsUi {
         };
         if key == "virtual-controls.create" {
             self.open_dialog(
-                DialogKind::Create { draft: String::new() },
+                DialogKind::Create {
+                    draft: String::new(),
+                },
                 reduce_motion,
                 dialog_motion,
             );
@@ -389,10 +393,7 @@ impl VirtualControlsUi {
                         .iter()
                         .find(|profile| profile.id == id)
                         .map(|profile| profile.name.clone());
-                    self.refresh_profiles(
-                        profiles,
-                        name.map(|name| format!("已应用“{name}”")),
-                    );
+                    self.refresh_profiles(profiles, name.map(|name| format!("已应用“{name}”")));
                 }
                 Err(error) => self.message = Some(format!("应用失败：{error}")),
             }
@@ -408,12 +409,10 @@ impl VirtualControlsUi {
         if let Some(id) = key.strip_prefix("virtual-controls.export.") {
             if let Some(profile) = self.profiles.iter().find(|profile| profile.id == id) {
                 let encoded = self.store.export_profile(profile);
-                self.message = Some(
-                    match crate::clipboard::set_text(&encoded) {
-                        Ok(()) => "已导出到剪贴板".into(),
-                        Err(error) => format!("导出失败：{error}"),
-                    },
-                );
+                self.message = Some(match crate::clipboard::set_text(&encoded) {
+                    Ok(()) => "已导出到剪贴板".into(),
+                    Err(error) => format!("导出失败：{error}"),
+                });
             }
             return VirtualControlsOutcome::Changed;
         }
@@ -613,8 +612,11 @@ impl VirtualControlsUi {
                         .iter()
                         .any(|element| Some(element.id.as_str()) == editor.selected.as_deref())
                     {
-                        editor.selected =
-                            editor.profile.elements.first().map(|element| element.id.clone());
+                        editor.selected = editor
+                            .profile
+                            .elements
+                            .first()
+                            .map(|element| element.id.clone());
                     }
                 }
                 VirtualControlsOutcome::Changed
@@ -630,8 +632,11 @@ impl VirtualControlsUi {
                         .iter()
                         .any(|element| Some(element.id.as_str()) == editor.selected.as_deref())
                     {
-                        editor.selected =
-                            editor.profile.elements.first().map(|element| element.id.clone());
+                        editor.selected = editor
+                            .profile
+                            .elements
+                            .first()
+                            .map(|element| element.id.clone());
                     }
                 }
                 VirtualControlsOutcome::Changed
@@ -657,8 +662,11 @@ impl VirtualControlsUi {
                 if let Some(id) = editor.selected.clone() {
                     editor.record(None);
                     editor.profile.elements.retain(|element| element.id != id);
-                    editor.selected =
-                        editor.profile.elements.first().map(|element| element.id.clone());
+                    editor.selected = editor
+                        .profile
+                        .elements
+                        .first()
+                        .map(|element| element.id.clone());
                 }
                 VirtualControlsOutcome::Changed
             }
@@ -745,9 +753,7 @@ impl VirtualControlsUi {
                 }
                 VirtualControlsOutcome::Changed
             }
-            Command::ChangeNumber { key, value }
-                if key.starts_with("virtual-controls.editor.") =>
-            {
+            Command::ChangeNumber { key, value } if key.starts_with("virtual-controls.editor.") => {
                 let field = key
                     .trim_start_matches("virtual-controls.editor.")
                     .trim_end_matches(".slider")
@@ -843,7 +849,7 @@ impl VirtualControlsUi {
                     .view("virtual-controls.import"),
                     AppTextButtonIcon {
                         label: "新建".into(),
-                        icon: MaterialIcon::AddRounded,
+                        icon: MaterialIcon::Add,
                         icon_size: 18.0,
                         font_size: 14.0,
                         line_height: 20.0 / 14.0,
@@ -867,12 +873,10 @@ impl VirtualControlsUi {
             children.push(message_banner("virtual-controls.message", message));
         }
         if self.profiles.is_empty() {
-            let mut empty = AppEmptyState::new(
-                "没有可用方案",
-                "新建或导入一个虚拟控制方案后即可编辑布局。",
-            )
-            .icon(MaterialIcon::SmartButtonRounded)
-            .view("virtual-controls.empty");
+            let mut empty =
+                AppEmptyState::new("没有可用方案", "新建或导入一个虚拟控制方案后即可编辑布局。")
+                    .icon(MaterialIcon::GamepadOutlined)
+                    .view("virtual-controls.empty");
             empty.layout.width = Some(content_width);
             empty.layout.min_height = (height - 160.0).max(240.0);
             children.push(empty);
@@ -881,21 +885,24 @@ impl VirtualControlsUi {
                 children.push(profile_card(profile, &self.profiles, content_width));
             }
         }
-        let content = View::group("virtual-controls.content", children)
-            .with_layout(Layout {
-                width: Some(content_width),
-                gap: 16.0,
-                padding: 8.0,
-                ..Layout::default()
-            });
+        let content = View::group("virtual-controls.content", children).with_layout(Layout {
+            width: Some(content_width),
+            gap: 16.0,
+            padding: 8.0,
+            ..Layout::default()
+        });
         View::group(
             "virtual-controls.centered",
             [
-                View::group("virtual-controls.side-start", [])
-                    .with_layout(Layout { width: Some(side), ..Layout::default() }),
+                View::group("virtual-controls.side-start", []).with_layout(Layout {
+                    width: Some(side),
+                    ..Layout::default()
+                }),
                 content,
-                View::group("virtual-controls.side-end", [])
-                    .with_layout(Layout { width: Some(side), ..Layout::default() }),
+                View::group("virtual-controls.side-end", []).with_layout(Layout {
+                    width: Some(side),
+                    ..Layout::default()
+                }),
             ],
         )
         .with_layout(Layout {
@@ -923,21 +930,21 @@ impl VirtualControlsUi {
                 text_action(
                     "virtual-controls.editor.undo",
                     "撤销",
-                    MaterialIcon::ArrowBackRounded,
+                    MaterialIcon::Undo,
                     ColorRole::Primary,
                     !editor.undo.is_empty(),
                 ),
                 text_action(
                     "virtual-controls.editor.redo",
                     "重做",
-                    MaterialIcon::ArrowForwardRounded,
+                    MaterialIcon::Redo,
                     ColorRole::Primary,
                     !editor.redo.is_empty(),
                 ),
                 text_action(
                     "virtual-controls.editor.save",
                     "保存",
-                    MaterialIcon::SaveOutlined,
+                    MaterialIcon::Check,
                     ColorRole::Primary,
                     true,
                 ),
@@ -950,7 +957,7 @@ impl VirtualControlsUi {
         });
         let add_actions = View::group(
             "virtual-controls.editor.add-actions",
-            std::iter::once(("macro", "一键宏", MaterialIcon::PlayArrowRounded))
+            std::iter::once(("macro", "一键宏", MaterialIcon::PlaylistPlayRounded))
                 .chain(
                     VirtualControlElementType::ALL
                         .into_iter()
@@ -977,16 +984,24 @@ impl VirtualControlsUi {
         }
         let add_card = AppSettingsSectionCard::new("添加控件", add_section)
             .view("virtual-controls.editor.add-section");
-        let canvas = self.canvas_view(editor, if wide { inner_width - 368.0 } else { inner_width });
+        let canvas = self.canvas_view(
+            editor,
+            if wide {
+                inner_width - 368.0
+            } else {
+                inner_width
+            },
+        );
         let properties = self.properties_view(editor, if wide { 344.0 } else { inner_width });
         let workspace = if wide {
-            View::group("virtual-controls.editor.workspace", [canvas, properties])
-                .with_layout(Layout {
+            View::group("virtual-controls.editor.workspace", [canvas, properties]).with_layout(
+                Layout {
                     direction: Direction::Row,
                     gap: 12.0,
                     stretch_children: true,
                     ..Layout::default()
-                })
+                },
+            )
         } else {
             View::group("virtual-controls.editor.workspace", [canvas, properties]).with_layout(
                 Layout {
@@ -1017,29 +1032,33 @@ impl VirtualControlsUi {
     fn canvas_view(&self, editor: &EditorState, available_width: f32) -> View {
         let canvas_width = (available_width - 16.0).clamp(300.0, 920.0);
         let canvas_height = (canvas_width * 9.0 / 16.0).max(220.0);
-        let mut children = vec![View::new(
-            "virtual-controls.editor.canvas.hint",
-            Widget::Text {
-                text: "拖动控件调整位置，也可使用数值坐标精确布局".into(),
-                size: 13.0,
-                color: ColorRole::OnSurfaceVariant,
-                heading: false,
-            },
-        )
-        .with_layout(Layout {
-            absolute: Some(AbsolutePosition { left: 16.0, top: 12.0 }),
-            ..Layout::default()
-        })];
+        let mut children = vec![
+            View::new(
+                "virtual-controls.editor.canvas.hint",
+                Widget::Text {
+                    text: "拖动控件调整位置，也可使用数值坐标精确布局".into(),
+                    size: 13.0,
+                    color: ColorRole::OnSurfaceVariant,
+                    heading: false,
+                },
+            )
+            .with_layout(Layout {
+                absolute: Some(AbsolutePosition {
+                    left: 16.0,
+                    top: 12.0,
+                }),
+                ..Layout::default()
+            }),
+        ];
         for element in &editor.profile.elements {
             let selected = editor.selected.as_deref() == Some(element.id.as_str());
             let left = element.x as f32 * canvas_width;
             let top = element.y as f32 * canvas_height;
             let element_width = element.width as f32 * canvas_width;
             let element_height = element.height as f32 * canvas_height;
-            let radius = (element.corner_radius_ratio as f32
-                * element_width.min(element_height)
-                * 0.5)
-                .max(4.0);
+            let radius =
+                (element.corner_radius_ratio as f32 * element_width.min(element_height) * 0.5)
+                    .max(4.0);
             let color = if selected {
                 ColorRole::PrimaryContainer
             } else {
@@ -1122,7 +1141,7 @@ impl VirtualControlsUi {
         if editor.profile.elements.is_empty() {
             rows.push(
                 AppEmptyState::new("尚未添加控件", "从上方添加一个控件后即可调整标签和动作。")
-                    .icon(MaterialIcon::SmartButtonRounded)
+                    .icon(MaterialIcon::GamepadOutlined)
                     .view("virtual-controls.editor.properties-empty"),
             );
         } else {
@@ -1139,7 +1158,11 @@ impl VirtualControlsUi {
                     element.r#type.label(),
                     element.action,
                     element.layer,
-                    if element.has_macro() { " · 一键宏" } else { "" }
+                    if element.has_macro() {
+                        " · 一键宏"
+                    } else {
+                        ""
+                    }
                 ),
                 12.0,
                 ColorRole::OnSurfaceVariant,
@@ -1157,7 +1180,7 @@ impl VirtualControlsUi {
                                 format!("循环 {} 次", macro_.loop_count)
                             }
                         ))
-                        .icon(MaterialIcon::PlayArrowRounded)
+                        .icon(MaterialIcon::PlaylistPlayRounded)
                         .open("edit-one-key-macro", "编辑"),
                 );
             }
@@ -1175,66 +1198,54 @@ impl VirtualControlsUi {
             ));
             let max_x = (1.0 - element.width).max(0.0) as f32;
             let max_y = (1.0 - element.height).max(0.0) as f32;
-            rows.push(
-                AppSettingsTile::new("水平位置").slider_with_label(
-                    "virtual-controls.editor.x",
-                    element.x as f32,
-                    0.0,
-                    max_x,
-                    0.01,
-                    format!("{:.0}%", element.x * 100.0),
-                ),
-            );
-            rows.push(
-                AppSettingsTile::new("垂直位置").slider_with_label(
-                    "virtual-controls.editor.y",
-                    element.y as f32,
-                    0.0,
-                    max_y,
-                    0.01,
-                    format!("{:.0}%", element.y * 100.0),
-                ),
-            );
-            rows.push(
-                AppSettingsTile::new("宽度").slider_with_label(
-                    "virtual-controls.editor.width",
-                    element.width as f32,
-                    0.06,
-                    0.8,
-                    0.01,
-                    format!("{:.0}%", element.width * 100.0),
-                ),
-            );
-            rows.push(
-                AppSettingsTile::new("高度").slider_with_label(
-                    "virtual-controls.editor.height",
-                    element.height as f32,
-                    0.06,
-                    0.8,
-                    0.01,
-                    format!("{:.0}%", element.height * 100.0),
-                ),
-            );
-            rows.push(
-                AppSettingsTile::new("透明度").slider_with_label(
-                    "virtual-controls.editor.opacity",
-                    element.opacity as f32,
-                    0.15,
-                    1.0,
-                    0.01,
-                    format!("{:.0}%", element.opacity * 100.0),
-                ),
-            );
-            rows.push(
-                AppSettingsTile::new("圆角").slider_with_label(
-                    "virtual-controls.editor.corner_radius",
-                    element.corner_radius_ratio as f32,
-                    0.0,
-                    1.0,
-                    0.01,
-                    format!("{:.0}%", element.corner_radius_ratio * 100.0),
-                ),
-            );
+            rows.push(AppSettingsTile::new("水平位置").slider_with_label(
+                "virtual-controls.editor.x",
+                element.x as f32,
+                0.0,
+                max_x,
+                0.01,
+                format!("{:.0}%", element.x * 100.0),
+            ));
+            rows.push(AppSettingsTile::new("垂直位置").slider_with_label(
+                "virtual-controls.editor.y",
+                element.y as f32,
+                0.0,
+                max_y,
+                0.01,
+                format!("{:.0}%", element.y * 100.0),
+            ));
+            rows.push(AppSettingsTile::new("宽度").slider_with_label(
+                "virtual-controls.editor.width",
+                element.width as f32,
+                0.06,
+                0.8,
+                0.01,
+                format!("{:.0}%", element.width * 100.0),
+            ));
+            rows.push(AppSettingsTile::new("高度").slider_with_label(
+                "virtual-controls.editor.height",
+                element.height as f32,
+                0.06,
+                0.8,
+                0.01,
+                format!("{:.0}%", element.height * 100.0),
+            ));
+            rows.push(AppSettingsTile::new("透明度").slider_with_label(
+                "virtual-controls.editor.opacity",
+                element.opacity as f32,
+                0.15,
+                1.0,
+                0.01,
+                format!("{:.0}%", element.opacity * 100.0),
+            ));
+            rows.push(AppSettingsTile::new("圆角").slider_with_label(
+                "virtual-controls.editor.corner_radius",
+                element.corner_radius_ratio as f32,
+                0.0,
+                1.0,
+                0.01,
+                format!("{:.0}%", element.corner_radius_ratio * 100.0),
+            ));
             rows.push(
                 View::group(
                     "virtual-controls.editor.layer-actions",
@@ -1242,21 +1253,21 @@ impl VirtualControlsUi {
                         text_action(
                             "virtual-controls.editor.layer.down",
                             "下移层级",
-                            MaterialIcon::ArrowUpwardRounded,
+                            MaterialIcon::ArrowDownward,
                             ColorRole::Primary,
                             element.layer > 0,
                         ),
                         text_action(
                             "virtual-controls.editor.layer.up",
                             "上移层级",
-                            MaterialIcon::AddRounded,
+                            MaterialIcon::ArrowUpward,
                             ColorRole::Primary,
                             element.layer < 99,
                         ),
                         text_action(
                             "virtual-controls.editor.delete",
                             "删除控件",
-                            MaterialIcon::DeleteForeverOutlined,
+                            MaterialIcon::DeleteOutline,
                             ColorRole::Error,
                             true,
                         ),
@@ -1277,14 +1288,14 @@ impl VirtualControlsUi {
                 grow: 1.0,
                 ..Layout::default()
             })
-            .with_children([View::group(
-                "virtual-controls.editor.properties-body",
-                [card],
-            )
-            .with_layout(Layout {
-                width: Some(width),
-                ..Layout::default()
-            })])
+            .with_children([
+                View::group("virtual-controls.editor.properties-body", [card]).with_layout(
+                    Layout {
+                        width: Some(width),
+                        ..Layout::default()
+                    },
+                ),
+            ])
     }
 
     pub fn mount_overlays(
@@ -1298,14 +1309,7 @@ impl VirtualControlsUi {
     ) -> View {
         if let Some(editor) = self.macro_editor.as_mut() {
             editor.set_viewport(width, height);
-            return editor.mount(
-                host,
-                width,
-                height,
-                theme,
-                font,
-                reduce_motion,
-            );
+            return editor.mount(host, width, height, theme, font, reduce_motion);
         }
         self.mount_dialog(host, width, height, theme, font)
     }
@@ -1325,12 +1329,12 @@ impl VirtualControlsUi {
             return host;
         };
         match kind {
-            DialogKind::Create { draft } => self.mount_create_dialog(
-                modal, host, width, height, theme, font, draft,
-            ),
-            DialogKind::Delete { name, .. } => self.mount_delete_dialog(
-                modal, host, width, height, theme, font, name,
-            ),
+            DialogKind::Create { draft } => {
+                self.mount_create_dialog(modal, host, width, height, theme, font, draft)
+            }
+            DialogKind::Delete { name, .. } => {
+                self.mount_delete_dialog(modal, host, width, height, theme, font, name)
+            }
         }
     }
 
@@ -1345,11 +1349,9 @@ impl VirtualControlsUi {
         draft: &str,
     ) -> View {
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(380.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(380.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = (probe.body.width() - 48.0).max(220.0) as f32;
@@ -1444,11 +1446,9 @@ impl VirtualControlsUi {
         name: &str,
     ) -> View {
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(380.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(380.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let body_text = format!("删除“{name}”？删除后无法撤销。至少会保留一个方案。");
@@ -1550,45 +1550,57 @@ impl VirtualControlsUi {
     }
 }
 
-fn profile_card(profile: &VirtualControlProfile, profiles: &[VirtualControlProfile], width: f32) -> View {
+fn profile_card(
+    profile: &VirtualControlProfile,
+    profiles: &[VirtualControlProfile],
+    width: f32,
+) -> View {
     let subtitle = format!(
         "{} 个控件{}",
         profile.elements.len(),
-        if profile.is_applied { " · 应用中" } else { "" }
+        if profile.is_applied {
+            " · 应用中"
+        } else {
+            ""
+        }
     );
     let actions = [
         text_action(
             &format!("virtual-controls.edit.{}", profile.id),
             "编辑布局",
-            MaterialIcon::EditNoteRounded,
+            MaterialIcon::EditOutlined,
             ColorRole::Primary,
             true,
         ),
         text_action(
             &format!("virtual-controls.apply.{}", profile.id),
-            if profile.is_applied { "已应用" } else { "应用" },
-            MaterialIcon::CheckCircleRounded,
+            if profile.is_applied {
+                "已应用"
+            } else {
+                "应用"
+            },
+            MaterialIcon::DownloadDone,
             ColorRole::Primary,
             !profile.is_applied,
         ),
         text_action(
             &format!("virtual-controls.duplicate.{}", profile.id),
             "复制",
-            MaterialIcon::ContentCopyRounded,
+            MaterialIcon::CopyOutlined,
             ColorRole::Primary,
             true,
         ),
         text_action(
             &format!("virtual-controls.export.{}", profile.id),
             "导出",
-            MaterialIcon::ShareOutlined,
+            MaterialIcon::IosShareOutlined,
             ColorRole::Primary,
             true,
         ),
         text_action(
             &format!("virtual-controls.delete.{}", profile.id),
             "删除",
-            MaterialIcon::DeleteForeverOutlined,
+            MaterialIcon::DeleteOutline,
             ColorRole::Error,
             profiles.len() > 1,
         ),
@@ -1601,9 +1613,9 @@ fn profile_card(profile: &VirtualControlProfile, profiles: &[VirtualControlProfi
             Some(&subtitle),
             None,
             Some(if profile.is_applied {
-                MaterialIcon::CheckCircleRounded
+                MaterialIcon::CheckCircle
             } else {
-                MaterialIcon::SmartButtonRounded
+                MaterialIcon::GamepadOutlined
             }),
         ),
         View::group(
@@ -1658,7 +1670,11 @@ fn element_row(element: &VirtualControlElement, selected: bool) -> View {
         },
     )
     .with_hit_target_style(HitTargetStyle::new(
-        if selected { ColorRole::Primary } else { ColorRole::OnSurface },
+        if selected {
+            ColorRole::Primary
+        } else {
+            ColorRole::OnSurface
+        },
         8.0,
         0.08,
         0.10,
@@ -1683,7 +1699,11 @@ fn element_row(element: &VirtualControlElement, selected: bool) -> View {
                 }
             ),
             14.0,
-            if selected { ColorRole::Primary } else { ColorRole::OnSurface },
+            if selected {
+                ColorRole::Primary
+            } else {
+                ColorRole::OnSurface
+            },
             false,
         ),
         text(
@@ -1795,11 +1815,11 @@ fn dialog_action(key: &str, caption: &str, _color: ColorRole, width: f32) -> Vie
 
 fn element_icon(kind: VirtualControlElementType) -> MaterialIcon {
     match kind {
-        VirtualControlElementType::Button => MaterialIcon::SmartButtonRounded,
-        VirtualControlElementType::Dpad => MaterialIcon::NavigationRounded,
-        VirtualControlElementType::Joystick => MaterialIcon::TuneRounded,
-        VirtualControlElementType::Touchpad => MaterialIcon::SwipeRightAltRounded,
-        VirtualControlElementType::Group => MaterialIcon::WorkspacesOutline,
+        VirtualControlElementType::Button => MaterialIcon::RadioButtonChecked,
+        VirtualControlElementType::Dpad => MaterialIcon::SportsEsportsOutlined,
+        VirtualControlElementType::Joystick => MaterialIcon::TouchAppOutlined,
+        VirtualControlElementType::Touchpad => MaterialIcon::ControlCameraOutlined,
+        VirtualControlElementType::Group => MaterialIcon::JoinInner,
     }
 }
 
@@ -1901,13 +1921,7 @@ mod tests {
             VirtualControlsOutcome::Changed
         );
         assert!(ui.has_dialog());
-        let dialog = ui.mount_dialog(
-            View::group("host", []),
-            1280.0,
-            820.0,
-            &theme(),
-            &mut font,
-        );
+        let dialog = ui.mount_dialog(View::group("host", []), 1280.0, 820.0, &theme(), &mut font);
         for key in [
             "virtual-controls.create.dialog/dialog",
             "virtual-controls.create.name",
@@ -2024,7 +2038,11 @@ mod tests {
             AppMaterialDialogMotion::default(),
         );
         assert!(matches!(ui.screen, Screen::Editor(_)));
-        assert!(ui.message.as_deref().is_some_and(|message| message.contains("保存失败")));
+        assert!(
+            ui.message
+                .as_deref()
+                .is_some_and(|message| message.contains("保存失败"))
+        );
         assert_eq!(store.load().unwrap()[0].elements.len(), 4);
 
         ui.update(
@@ -2108,13 +2126,7 @@ mod tests {
             AppMaterialDialogMotion::default(),
         );
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
-        let dialog = ui.mount_dialog(
-            View::group("host", []),
-            1280.0,
-            820.0,
-            &theme(),
-            &mut font,
-        );
+        let dialog = ui.mount_dialog(View::group("host", []), 1280.0, 820.0, &theme(), &mut font);
         assert!(has_key(&dialog, "virtual-controls.delete.dialog/dialog"));
         assert!(has_key(&dialog, "virtual-controls.delete.cancel"));
         assert!(has_key(&dialog, "virtual-controls.delete.confirm"));

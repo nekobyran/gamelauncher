@@ -17,8 +17,8 @@ use std::{
 
 use rustui::{
     core::{
-        AbsolutePosition, ButtonStyle, ColorRole, Command, CornerRadii, Direction, KeyInput, Layout,
-        MaterialIcon, Size, TextFormat, View, Widget,
+        AbsolutePosition, ButtonStyle, ColorRole, Command, CornerRadii, Direction, KeyInput,
+        Layout, MaterialIcon, Size, TextFormat, View, Widget,
         model::{HitTargetStyle, TextOverflow},
     },
     flutterdesign::{
@@ -28,18 +28,17 @@ use rustui::{
         },
         controls::{
             AppDialogAction, AppDialogViewport, AppFileFilter, AppFilePickerButton,
-            AppFilePickerMotion, AppMaterialDialog,
-            AppMaterialDialogModal, AppMaterialDialogMotion, AppMaterialModalEvent,
-            DialogChildMetrics, DialogPresentation, FilePickerEvent, FilePickerReply,
-            FilePickerWork, IoAppFileBrowserPlatform,
+            AppFilePickerMotion, AppMaterialDialog, AppMaterialDialogModal,
+            AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
+            FilePickerEvent, FilePickerReply, FilePickerWork, IoAppFileBrowserPlatform,
             show_app_material_dialog_with_motion,
         },
-        feedback::AppEmptyState,
         layouts::{
-            AppPageIconSlots, AppPagedProjectList, AppPagedProjectListViewOptions,
-            GridPadding, resolve_adaptive_column_count, resolve_adaptive_item_width,
+            AppPageIconSlots, AppPagedProjectList, AppPagedProjectListViewOptions, GridPadding,
+            resolve_adaptive_column_count, resolve_adaptive_item_width,
         },
         settings_tiles::AppSettingsTile,
+        theme::AppDesktopDensity,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     platform::{AppEvent, ButtonState, Key, Modifiers, MouseButton},
@@ -48,6 +47,10 @@ use rustui::{
 
 use crate::{
     cover_loader::CoverPreview,
+    game_launcher_layout::{
+        MaterialButton, SPACING_LG, SPACING_MD, SPACING_XS, centered_row, flex_spacer, spacer,
+        vertical_spacer,
+    },
     game_scanner::ScannedGame,
     local_cover::{covers_directory_for_app_data, import_local_cover},
     state::{AppState, GameEntry, app_data_dir},
@@ -81,8 +84,12 @@ pub enum HomeOutcome {
 enum DialogKind {
     #[default]
     Add,
-    Rename { path: String },
-    Delete { path: String },
+    Rename {
+        path: String,
+    },
+    Delete {
+        path: String,
+    },
     Scan {
         candidates: Vec<ScannedGame>,
         selected: Vec<bool>,
@@ -117,6 +124,7 @@ pub struct HomeUi {
     pending_picker_requests: usize,
     pending_cover_imports: usize,
     last_cursor: Option<(f64, f64)>,
+    packaging: bool,
 }
 
 impl HomeUi {
@@ -153,14 +161,11 @@ impl HomeUi {
             pending_picker_requests: 0,
             pending_cover_imports: 0,
             last_cursor: None,
+            packaging: false,
         }
     }
 
-    pub fn open_add_dialog(
-        &mut self,
-        reduce_motion: bool,
-        dialog_motion: AppMaterialDialogMotion,
-    ) {
+    pub fn open_add_dialog(&mut self, reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) {
         self.close_menu_now(reduce_motion);
         self.open_material_dialog(DialogKind::Add, reduce_motion, dialog_motion);
     }
@@ -203,9 +208,7 @@ impl HomeUi {
     }
 
     pub fn has_overlay(&self) -> bool {
-        self.dialog.is_some()
-            || self.picker.is_some()
-            || self.menu.is_visible()
+        self.dialog.is_some() || self.picker.is_some() || self.menu.is_visible()
     }
 
     pub fn set_content_origin(&mut self, x: f32, y: f32) {
@@ -216,6 +219,10 @@ impl HomeUi {
         if scale_factor.is_finite() && scale_factor > 0.0 {
             self.scale_factor = scale_factor;
         }
+    }
+
+    pub fn set_packaging(&mut self, packaging: bool) {
+        self.packaging = packaging;
     }
 
     pub fn is_animating(&self) -> bool {
@@ -316,14 +323,19 @@ impl HomeUi {
                 let hit = self
                     .tile_rects
                     .iter()
-                    .find(|(_, rect)| {
-                        rect.contains(rustui::render::Point::new(x, y))
-                    })
+                    .find(|(_, rect)| rect.contains(rustui::render::Point::new(x, y)))
                     .map(|(path, rect)| (path.clone(), *rect));
                 if let Some((path, rect)) = hit {
                     state.selected_game_path = Some(path.clone());
+                    let title = state
+                        .games
+                        .iter()
+                        .find(|game| game.path == path)
+                        .map(|game| game.display_title())
+                        .unwrap_or_else(|| path.clone());
                     self.open_game_menu(
                         &path,
+                        &title,
                         rect,
                         AppMenuTrigger::Secondary(rustui::render::Point::new(x, y)),
                         reduce_motion,
@@ -379,12 +391,22 @@ impl HomeUi {
         else {
             return false;
         };
-        let Some((_, rect)) = self.tile_rects.iter().find(|(candidate, _)| *candidate == path) else {
+        let Some((_, rect)) = self
+            .tile_rects
+            .iter()
+            .find(|(candidate, _)| *candidate == path)
+        else {
             return false;
         };
         let rect = *rect;
         state.selected_game_path = Some(path.clone());
-        self.open_game_menu(&path, rect, AppMenuTrigger::Keyboard, reduce_motion)
+        let title = state
+            .games
+            .iter()
+            .find(|game| game.path == path)
+            .map(|game| game.display_title())
+            .unwrap_or_else(|| path.clone());
+        self.open_game_menu(&path, &title, rect, AppMenuTrigger::Keyboard, reduce_motion)
     }
 
     pub fn handle_command(
@@ -446,17 +468,17 @@ impl HomeUi {
             self.open_add_dialog(reduce_motion, dialog_motion);
             return HomeOutcome::Changed;
         }
-        if self.pager.handle_command(command, state.games.len()).is_some() {
+        if self
+            .pager
+            .handle_command(command, state.games.len())
+            .is_some()
+        {
             return HomeOutcome::Changed;
         }
         HomeOutcome::Unchanged
     }
 
-    fn handle_dialog_command(
-        &mut self,
-        command: &Command,
-        state: &mut AppState,
-    ) -> HomeOutcome {
+    fn handle_dialog_command(&mut self, command: &Command, state: &mut AppState) -> HomeOutcome {
         let background = matches!(command, Command::Back);
         let cancel_key = match self.dialog_kind {
             DialogKind::Add => ADD_CANCEL,
@@ -565,6 +587,7 @@ impl HomeUi {
     fn open_game_menu(
         &mut self,
         path: &str,
+        title: &str,
         trigger_rect: Rect,
         trigger: AppMenuTrigger,
         reduce_motion: bool,
@@ -599,12 +622,13 @@ impl HomeUi {
             }),
         ];
         self.menu = AppAdaptiveActionMenu::new(entries, AppMenuPlatform::Windows);
-        self.menu.semantic_label = Some(format!("{} 操作菜单", path));
+        self.menu.semantic_label = Some(format!("{title} 操作菜单"));
         self.menu
-            .set_view_icon(rename_id, MaterialIcon::DriveFileRenameOutline);
-        self.menu.set_view_icon(cover_id, MaterialIcon::ImageOutlined);
+            .set_view_icon(rename_id, MaterialIcon::EditOutlined);
         self.menu
-            .set_view_icon(delete_id, MaterialIcon::DeleteSweepOutlined);
+            .set_view_icon(cover_id, MaterialIcon::ImageOutlined);
+        self.menu
+            .set_view_icon(delete_id, MaterialIcon::DeleteOutline);
         self.menu_target = Some(path.to_owned());
         self.menu_trigger = trigger_rect;
         self.menu.trigger(trigger, reduce_motion).is_some()
@@ -824,9 +848,9 @@ impl HomeUi {
     ) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let top_height = if width >= 840.0 { 56.0 } else { 104.0 };
+        let top_height = if width >= 840.0 { 64.0 } else { 116.0 };
         let body_height = (height - top_height - 1.0).max(1.0);
-        let top = top_action_bar(state, width, top_height);
+        let top = top_action_bar(state, width, top_height, self.packaging);
         let divider = View::new("home.top-divider", Widget::Divider).with_layout(Layout {
             width: Some(width),
             height: Some(1.0),
@@ -835,7 +859,7 @@ impl HomeUi {
         let ordered = state.sorted_game_indices();
         self.tile_rects.clear();
         let body = if ordered.is_empty() {
-            empty_library(width, body_height)
+            empty_library(width, body_height, theme, font)
         } else {
             let options = AppPagedProjectListViewOptions {
                 width: f64::from(width),
@@ -868,11 +892,8 @@ impl HomeUi {
                 1,
                 8,
             );
-            let item_width = resolve_adaptive_item_width(
-                available,
-                columns,
-                self.pager.spacing,
-            ) as f32;
+            let item_width =
+                resolve_adaptive_item_width(available, columns, self.pager.spacing) as f32;
             let extent = self
                 .pager
                 .item_extent
@@ -906,12 +927,7 @@ impl HomeUi {
                     + row as f64 * (f64::from(extent) + self.pager.spacing);
                 self.tile_rects.push((
                     game.path.clone(),
-                    Rect::new(
-                        x,
-                        y,
-                        x + f64::from(item_width),
-                        y + f64::from(extent),
-                    ),
+                    Rect::new(x, y, x + f64::from(item_width), y + f64::from(extent)),
                 ));
                 page_views.insert(
                     page_index,
@@ -1005,12 +1021,8 @@ impl HomeUi {
                     let measured = measure_styled(font, theme, text, size, None, None);
                     DrawSize::new(f64::from(measured.width), f64::from(measured.height))
                 };
-                self.menu.overlay_view(
-                    GAME_MENU_BASE,
-                    viewport,
-                    &geometry,
-                    &mut measure,
-                )
+                self.menu
+                    .overlay_view(GAME_MENU_BASE, viewport, &geometry, &mut measure)
             };
             if let Some(overlay) = overlay {
                 return View::group("home.menu-root", [host, overlay]).with_layout(Layout {
@@ -1119,16 +1131,9 @@ impl HomeUi {
             self.add_error
                 .as_deref()
                 .map(|error| {
-                    measure_styled(
-                        font,
-                        theme,
-                        error,
-                        12.0,
-                        content_width,
-                        Some(body_format),
-                    )
-                    .height
-                    .max(18.0)
+                    measure_styled(font, theme, error, 12.0, content_width, Some(body_format))
+                        .height
+                        .max(18.0)
                 })
                 .unwrap_or(0.0)
         } else {
@@ -1164,13 +1169,15 @@ impl HomeUi {
         };
         let content_height = match &self.dialog_kind {
             DialogKind::Add => {
-                56.0 + if self.add_error.is_some() { 8.0 + error_height } else { 0.0 }
+                56.0 + if self.add_error.is_some() {
+                    8.0 + error_height
+                } else {
+                    0.0
+                }
             }
             DialogKind::Rename { .. } => 56.0,
             DialogKind::Delete { .. } => delete_height,
-            DialogKind::Scan { candidates, .. } => {
-                48.0 + 8.0 + scan_list_height(candidates.len())
-            }
+            DialogKind::Scan { candidates, .. } => 48.0 + 8.0 + scan_list_height(candidates.len()),
         };
         let metrics = DialogChildMetrics {
             icon_height: None,
@@ -1185,8 +1192,7 @@ impl HomeUi {
                 platform_even_leading: true,
                 ..TextFormat::default()
             };
-            (measure_styled(font, theme, caption, 14.0, None, Some(format)).width + 48.0)
-                .max(64.0)
+            (measure_styled(font, theme, caption, 14.0, None, Some(format)).width + 48.0).max(64.0)
         };
         let cancel_width = action_width("取消", font);
         let confirm_width = action_width(&confirm_label, font);
@@ -1196,12 +1202,7 @@ impl HomeUi {
                 width: cancel_width,
             },
             AppDialogAction {
-                view: dialog_action(
-                    confirm_key,
-                    &confirm_label,
-                    confirm_color,
-                    confirm_width,
-                ),
+                view: dialog_action(confirm_key, &confirm_label, confirm_color, confirm_width),
                 width: confirm_width,
             },
         ];
@@ -1212,10 +1213,7 @@ impl HomeUi {
         let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
             return host;
         };
-        let body_size = Size::new(
-            snapshot.body.width() as f32,
-            snapshot.body.height() as f32,
-        );
+        let body_size = Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
         let dialog = AppMaterialDialog {
             semantic_title: title_text.into(),
             ..AppMaterialDialog::default()
@@ -1250,8 +1248,7 @@ impl HomeUi {
                     View::new(
                         format!("{ADD_DIALOG}.explanation"),
                         Widget::Text {
-                            text: "填写本机可执行文件路径，加入后可在游戏库中启动或移除。"
-                                .into(),
+                            text: "填写本机可执行文件路径，加入后可在游戏库中启动或移除。".into(),
                             size: 12.0,
                             color: ColorRole::OnSurfaceVariant,
                             heading: false,
@@ -1388,13 +1385,7 @@ impl HomeUi {
             }
         };
         let child = dialog.view(
-            dialog_key,
-            body_size,
-            metrics,
-            None,
-            title,
-            content,
-            actions,
+            dialog_key, body_size, metrics, None, title, content, actions,
         );
         modal.mount_at_width(
             dialog_key,
@@ -1426,7 +1417,7 @@ fn pager_icons() -> AppPageIconSlots {
     }
 }
 
-fn top_action_bar(state: &AppState, width: f32, height: f32) -> View {
+fn top_action_bar(state: &AppState, width: f32, height: f32, packaging: bool) -> View {
     let selected = state.selected_game();
     let status_text = if let Some(game) = selected {
         format!(
@@ -1442,20 +1433,19 @@ fn top_action_bar(state: &AppState, width: f32, height: f32) -> View {
         "home.library-status",
         Widget::Text {
             text: status_text,
-            size: 14.0,
+            size: AppDesktopDensity::BODY.0,
             color: ColorRole::OnSurfaceVariant,
             heading: false,
         },
     )
     .with_text_format(TextFormat {
         overflow: TextOverflow::Ellipsis,
-        line_height: Some(20.0 / 14.0),
+        line_height: Some(AppDesktopDensity::BODY.1 / AppDesktopDensity::BODY.0),
         platform_even_leading: true,
         ..TextFormat::default()
     })
     .with_layout(Layout {
         grow: 1.0,
-        padding: if width >= 840.0 { 16.0 } else { 8.0 },
         ..Layout::default()
     });
     let actions = || {
@@ -1465,14 +1455,16 @@ fn top_action_bar(state: &AppState, width: f32, height: f32) -> View {
                 icon_action(
                     "top-launch-game",
                     "启动已选游戏",
-                    MaterialIcon::PlayArrowRounded,
+                    MaterialIcon::PlayArrowOutlined,
+                    Some(MaterialIcon::PlayCircle),
                     selected.is_none(),
                     selected.is_some(),
                 ),
                 icon_action(
                     "top-add-game",
                     "添加游戏",
-                    MaterialIcon::AddCircleOutlineRounded,
+                    MaterialIcon::AddCircleOutline,
+                    None,
                     false,
                     false,
                 ),
@@ -1480,20 +1472,23 @@ fn top_action_bar(state: &AppState, width: f32, height: f32) -> View {
                     "top-package-game",
                     "打包游戏",
                     MaterialIcon::Inventory2Outlined,
-                    false,
+                    Some(MaterialIcon::Inventory2),
+                    packaging,
                     false,
                 ),
                 icon_action(
                     "top-ai-workbench",
                     "AI 工作台",
                     MaterialIcon::AutoAwesomeOutlined,
+                    None,
                     false,
                     false,
                 ),
                 icon_action(
                     "top-settings",
                     "设置",
-                    MaterialIcon::TuneRounded,
+                    MaterialIcon::Tune,
+                    None,
                     false,
                     false,
                 ),
@@ -1509,37 +1504,68 @@ fn top_action_bar(state: &AppState, width: f32, height: f32) -> View {
         icon_action(
             "scan-local-games",
             "自动识别本地游戏",
-            MaterialIcon::SearchRounded,
+            MaterialIcon::Search,
+            Some(MaterialIcon::ManageSearch),
             false,
             false,
         )
     };
-    let children = if width >= 840.0 {
-        vec![
-            View::group(
-                "home.top-row",
-                [status, actions(), scan()],
-            )
-            .with_layout(Layout {
-                width: Some(width),
-                height: Some(height),
-                direction: Direction::Row,
-                gap: 0.0,
-                ..Layout::default()
-            }),
-        ]
+    let content = if width >= 840.0 {
+        View::group(
+            "home.top-row",
+            [
+                status,
+                spacer("home.status-gap", SPACING_XS),
+                actions(),
+                scan(),
+            ],
+        )
+        .with_layout(Layout {
+            height: Some(48.0),
+            direction: Direction::Row,
+            gap: 0.0,
+            grow: 1.0,
+            ..Layout::default()
+        })
     } else {
-        vec![
-            View::group("home.top-row", [status, scan()]).with_layout(Layout {
-                width: Some((width - 8.0).max(1.0)),
-                height: Some(48.0),
-                direction: Direction::Row,
-                gap: 0.0,
-                ..Layout::default()
-            }),
-            actions(),
-        ]
+        let row = View::group(
+            "home.top-row",
+            [status, spacer("home.status-gap", SPACING_XS), scan()],
+        )
+        .with_layout(Layout {
+            height: Some(48.0),
+            direction: Direction::Row,
+            gap: 0.0,
+            ..Layout::default()
+        });
+        View::group(
+            "home.top-compact",
+            [row, vertical_spacer("home.top-action-gap", 4.0), actions()],
+        )
+        .with_layout(Layout {
+            height: Some(100.0),
+            direction: Direction::Column,
+            gap: 0.0,
+            grow: 1.0,
+            stretch_children: true,
+            ..Layout::default()
+        })
     };
+    let inset = View::group(
+        "home.top-bar-inset",
+        [
+            spacer("home.top-left-inset", 16.0),
+            content,
+            spacer("home.top-right-inset", 12.0),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        height: Some(height),
+        direction: Direction::Row,
+        gap: 0.0,
+        ..Layout::default()
+    });
     View::new(
         "home.top-bar",
         Widget::Surface {
@@ -1550,44 +1576,168 @@ fn top_action_bar(state: &AppState, width: f32, height: f32) -> View {
     .with_layout(Layout {
         width: Some(width),
         height: Some(height),
-        padding: if width >= 840.0 { 0.0 } else { 4.0 },
         gap: 0.0,
         ..Layout::default()
     })
-    .with_children(children)
+    .with_children([inset])
 }
 
-fn empty_library(width: f32, height: f32) -> View {
+fn empty_library(width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
+    let width = width.max(1.0);
+    let height = height.max(1.0);
+    let content_width = (width - 2.0 * SPACING_LG).clamp(1.0, 560.0);
     let actions = View::group(
         "home-empty-actions",
         [
-            AppExpressiveButton::new("添加游戏", ButtonStyle::Filled)
-                .icon(MaterialIcon::AddCircleOutlineRounded)
-                .view("home-empty-add"),
-            AppExpressiveButton::new("自动识别", ButtonStyle::Outlined)
-                .icon(MaterialIcon::SearchRounded)
-                .view("home-empty-scan"),
+            MaterialButton::new("home-empty-add", "添加游戏", ButtonStyle::Filled)
+                .icon(MaterialIcon::Add)
+                .view(),
+            MaterialButton::new("home-empty-scan", "自动识别", ButtonStyle::Outlined)
+                .icon(MaterialIcon::ManageSearchOutlined)
+                .view(),
         ],
     )
     .with_layout(Layout {
         direction: Direction::Wrap,
-        gap: 8.0,
+        gap: SPACING_XS,
         ..Layout::default()
     });
-    let mut empty = AppEmptyState::new(
-        "未发现游戏",
-        "可把游戏放入 Download、Games、KRKR、Kirikiroid、YukiHub、JoiPlay、ONS 或 RPGMaker 等目录，或手动添加。",
+    let (heading_size, heading_line) = AppDesktopDensity::HEADING;
+    let icon = View::new(
+        "home-empty.icon",
+        Widget::Icon {
+            icon: MaterialIcon::VideoLibraryOutlined,
+            size: 56.0,
+            color: ColorRole::Primary,
+        },
     )
-    .icon(MaterialIcon::MovieOutlined)
-    .action(actions)
-    .view("home-empty");
-    empty.layout.width = Some(width);
-    empty.layout.height = Some(height);
-    empty.layout.max_width = Some(560.0);
-    empty.layout.grow = 1.0;
-    View::group("home-empty-region", [empty]).with_layout(Layout {
+    .with_layout(Layout {
+        width: Some(56.0),
+        height: Some(56.0),
+        ..Layout::default()
+    })
+    .with_semantics_excluded();
+    let title = View::new(
+        "home-empty.title",
+        Widget::Text {
+            text: "未发现游戏".into(),
+            size: heading_size,
+            color: ColorRole::OnSurface,
+            heading: true,
+        },
+    )
+    .with_text_format(TextFormat {
+        weight: 600.0,
+        line_height: Some(heading_line / heading_size),
+        platform_even_leading: true,
+        overflow: TextOverflow::Wrap,
+        ..TextFormat::default()
+    });
+    let message = centered_wrapped_body(
+        "home-empty.message",
+        "可把游戏放入 Download、Games、KRKR、Kirikiroid、YukiHub、JoiPlay、ONS 或 RPGMaker 等目录，或手动添加。",
+        content_width,
+        theme,
+        font,
+    );
+    let content = View::group(
+        "home-empty",
+        [
+            centered_row("home-empty.icon-row", icon, content_width),
+            vertical_spacer("home-empty.icon-gap", SPACING_MD),
+            centered_row("home-empty.title-row", title, content_width),
+            vertical_spacer("home-empty.title-gap", SPACING_XS),
+            message,
+            vertical_spacer("home-empty.message-gap", SPACING_LG),
+            centered_row("home-empty.actions-row", actions, content_width),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(content_width),
+        direction: Direction::Column,
+        gap: 0.0,
+        ..Layout::default()
+    });
+    let scroll_content = View::group(
+        "home-empty.scroll-content",
+        [
+            flex_spacer("home-empty.top-flex"),
+            centered_row("home-empty.center-row", content, width),
+            flex_spacer("home-empty.bottom-flex"),
+        ],
+    )
+    .with_layout(Layout {
         width: Some(width),
-        height: Some(height),
+        min_height: height,
+        direction: Direction::Column,
+        gap: 0.0,
+        ..Layout::default()
+    });
+    View::new("home-empty-scroll", Widget::Scroll)
+        .with_layout(Layout {
+            width: Some(width),
+            height: Some(height),
+            grow: 1.0,
+            ..Layout::default()
+        })
+        .with_children([scroll_content])
+}
+
+fn centered_wrapped_body(
+    key: &str,
+    text: &str,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> View {
+    let (size, line_height) = AppDesktopDensity::BODY;
+    let format = TextFormat {
+        weight: 400.0,
+        line_height: Some(line_height / size),
+        platform_even_leading: true,
+        overflow: TextOverflow::Wrap,
+        ..TextFormat::default()
+    };
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut current = String::new();
+        for character in paragraph.chars() {
+            let mut candidate = current.clone();
+            candidate.push(character);
+            let measured = measure_styled(font, theme, &candidate, size, None, Some(format));
+            if !current.is_empty() && f32::from(measured.width) > width {
+                lines.push(current);
+                current = character.to_string();
+            } else {
+                current = candidate;
+            }
+        }
+        lines.push(current);
+    }
+    let mut rows = Vec::new();
+    for (index, line) in lines.into_iter().enumerate() {
+        let measured = measure_styled(font, theme, &line, size, None, Some(format));
+        let view = View::new(
+            format!("{key}.line-{index}"),
+            Widget::Text {
+                text: line,
+                size,
+                color: ColorRole::OnSurfaceVariant,
+                heading: false,
+            },
+        )
+        .with_text_format(format)
+        .with_layout(Layout {
+            width: Some(f32::from(measured.width).clamp(1.0, width)),
+            height: Some(f32::from(measured.height).max(line_height)),
+            ..Layout::default()
+        });
+        rows.push(centered_row(format!("{key}.row-{index}"), view, width));
+    }
+    View::group(key.to_owned(), rows).with_layout(Layout {
+        width: Some(width),
+        direction: Direction::Column,
+        gap: 0.0,
         ..Layout::default()
     })
 }
@@ -1609,18 +1759,29 @@ fn measure_tile(
     font: &mut CpuRenderer,
 ) -> TileMeasurements {
     let inner_width = (item_width - 24.0).max(1.0);
+    let title_size = AppDesktopDensity::BODY.0;
     let title_format = TextFormat {
         weight: 700.0,
         line_height: Some(1.2),
+        platform_even_leading: true,
         overflow: TextOverflow::Wrap,
         ..TextFormat::default()
     };
     let display_title = game.display_title();
-    let (title, title_height) =
-        fit_two_line_title(font, theme, &display_title, inner_width, title_format);
+    let (title, title_height) = fit_two_line_title(
+        font,
+        theme,
+        &display_title,
+        title_size,
+        inner_width,
+        title_format,
+    );
     let subtitle = game.subtitle();
+    let (subtitle_size, subtitle_line) = AppDesktopDensity::SUPPORTING;
     let subtitle_format = TextFormat {
-        weight: 500.0,
+        weight: 400.0,
+        line_height: Some(subtitle_line / subtitle_size),
+        platform_even_leading: true,
         overflow: TextOverflow::Ellipsis,
         ..TextFormat::default()
     };
@@ -1628,7 +1789,7 @@ fn measure_tile(
         font,
         theme,
         &subtitle,
-        12.0,
+        subtitle_size,
         Some(inner_width),
         Some(subtitle_format),
     )
@@ -1650,6 +1811,7 @@ fn fit_two_line_title(
     font: &mut CpuRenderer,
     theme: &Theme,
     text: &str,
+    size: f32,
     width: f32,
     format: TextFormat,
 ) -> (String, f32) {
@@ -1657,17 +1819,17 @@ fn fit_two_line_title(
         overflow: TextOverflow::Ellipsis,
         ..format
     };
-    let single_height = measure_styled(font, theme, "国", 14.0, None, Some(single_format))
+    let single_height = measure_styled(font, theme, "国", size, None, Some(single_format))
         .height
         .max(1.0);
     let two_line_limit = single_height * 2.0 + 0.05;
-    let fitted = measure_styled(font, theme, text, 14.0, Some(width), Some(format));
+    let fitted = measure_styled(font, theme, text, size, Some(width), Some(format));
     if fitted.height <= two_line_limit {
         return (text.to_owned(), fitted.height.max(single_height));
     }
     for (index, _) in text.char_indices().rev() {
         let candidate = format!("{}…", &text[..index]);
-        let measured = measure_styled(font, theme, &candidate, 14.0, Some(width), Some(format));
+        let measured = measure_styled(font, theme, &candidate, size, Some(width), Some(format));
         if measured.height <= two_line_limit {
             return (candidate, measured.height.max(single_height));
         }
@@ -1811,7 +1973,7 @@ fn game_tile(
             format!("game-tile-{}.title", game.path),
             Widget::Text {
                 text: measured.title.clone(),
-                size: 14.0,
+                size: AppDesktopDensity::BODY.0,
                 color: foreground,
                 heading: false,
             },
@@ -1819,6 +1981,7 @@ fn game_tile(
         .with_text_format(TextFormat {
             weight: 700.0,
             line_height: Some(1.2),
+            platform_even_leading: true,
             overflow: TextOverflow::Wrap,
             ..TextFormat::default()
         })
@@ -1834,13 +1997,15 @@ fn game_tile(
             format!("game-tile-{}.subtitle", game.path),
             Widget::Text {
                 text: measured.subtitle.clone(),
-                size: 12.0,
+                size: AppDesktopDensity::SUPPORTING.0,
                 color: subtitle_color,
                 heading: false,
             },
         )
         .with_text_format(TextFormat {
-            weight: 500.0,
+            weight: 400.0,
+            line_height: Some(AppDesktopDensity::SUPPORTING.1 / AppDesktopDensity::SUPPORTING.0),
+            platform_even_leading: true,
             overflow: TextOverflow::Ellipsis,
             ..TextFormat::default()
         })
@@ -1863,11 +2028,7 @@ fn game_tile(
     .with_children([card])
 }
 
-fn fallback_gradient(
-    accent: [u8; 3],
-    high: [u8; 3],
-    low: [u8; 3],
-) -> Arc<[u8]> {
+fn fallback_gradient(accent: [u8; 3], high: [u8; 3], low: [u8; 3]) -> Arc<[u8]> {
     type GradientKey = ([u8; 3], [u8; 3], [u8; 3]);
     static CACHE: OnceLock<Mutex<HashMap<GradientKey, Arc<[u8]>>>> = OnceLock::new();
     let key = (accent, high, low);
@@ -1895,12 +2056,7 @@ fn fallback_gradient(
                 let amount = (t - 0.5) / 0.5;
                 (blend_rgb(high, low, amount), 1.0)
             };
-            rgba.extend_from_slice(&[
-                color[0],
-                color[1],
-                color[2],
-                (alpha * 255.0).round() as u8,
-            ]);
+            rgba.extend_from_slice(&[color[0], color[1], color[2], (alpha * 255.0).round() as u8]);
         }
     }
     let rgba: Arc<[u8]> = Arc::from(rgba);
@@ -1920,10 +2076,7 @@ fn blend_rgb(from: [u8; 3], to: [u8; 3], amount: f32) -> [u8; 3] {
     })
 }
 
-fn spawn_picker_work(
-    work: FilePickerWork,
-    sender: Sender<FilePickerReply>,
-) -> std::io::Result<()> {
+fn spawn_picker_work(work: FilePickerWork, sender: Sender<FilePickerReply>) -> std::io::Result<()> {
     thread::Builder::new()
         .name("must-you-cover-picker".into())
         .spawn(move || {
@@ -1966,6 +2119,7 @@ fn icon_action(
     key: &str,
     tooltip: &str,
     icon: MaterialIcon,
+    selected_icon: Option<MaterialIcon>,
     disabled: bool,
     selected: bool,
 ) -> View {
@@ -2003,7 +2157,11 @@ fn icon_action(
     .with_children([View::new(
         format!("{key}.icon"),
         Widget::Icon {
-            icon,
+            icon: if selected {
+                selected_icon.unwrap_or(icon)
+            } else {
+                icon
+            },
             size: 24.0,
             color,
         },
@@ -2040,11 +2198,11 @@ fn scan_candidate_index(key: &str) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::state::{AppSettings, AppState};
-    use std::sync::atomic::{AtomicU64, Ordering};
     use rustui::{
         core::{Size, UiTree},
         material::{ThemeConfig, measure_styled},
     };
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_TEST_ROOT: AtomicU64 = AtomicU64::new(1);
 
@@ -2093,16 +2251,17 @@ mod tests {
 
     fn contains_text(view: &View, value: &str) -> bool {
         matches!(&view.widget, Widget::Text { text, .. } if text == value)
-            || view.children.iter().any(|child| contains_text(child, value))
+            || view
+                .children
+                .iter()
+                .any(|child| contains_text(child, value))
     }
 
     fn find_view<'a>(view: &'a View, key: &str) -> Option<&'a View> {
         if view.key == key {
             return Some(view);
         }
-        view.children
-            .iter()
-            .find_map(|child| find_view(child, key))
+        view.children.iter().find_map(|child| find_view(child, key))
     }
 
     fn layout(view: View, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) {
@@ -2207,7 +2366,11 @@ mod tests {
             AppMaterialDialogMotion::Spatial,
         );
         assert!(ui.has_dialog());
-        assert!(ui.add_error.as_deref().is_some_and(|message| message.contains("请先填写")));
+        assert!(
+            ui.add_error
+                .as_deref()
+                .is_some_and(|message| message.contains("请先填写"))
+        );
         let _ = ui.handle_command(
             &Command::Click {
                 key: ADD_CANCEL.into(),
@@ -2243,12 +2406,7 @@ mod tests {
             },
         ];
         let mut ui = HomeUi::new();
-        assert!(ui.open_scan_dialog(
-            scanned,
-            &state,
-            true,
-            AppMaterialDialogMotion::Spatial,
-        ));
+        assert!(ui.open_scan_dialog(scanned, &state, true, AppMaterialDialogMotion::Spatial,));
         let mounted = ui.mount_overlays(
             View::group("host", []),
             1280.0,
@@ -2315,10 +2473,7 @@ mod tests {
 
         let selected = find_view(&view, &format!("game-tile-{first_path}.surface"))
             .expect("selected card surface");
-        assert_eq!(
-            selected.surface_border.expect("selected border").width,
-            2.0
-        );
+        assert_eq!(selected.surface_border.expect("selected border").width, 2.0);
         assert_eq!(
             selected.surface_border.expect("selected border").color,
             ColorRole::Primary
@@ -2334,8 +2489,8 @@ mod tests {
         assert_eq!(border.width, 2.0);
         assert_eq!(border.color, ColorRole::OutlineVariant);
 
-        let title = find_view(&view, &format!("game-tile-{first_path}.title"))
-            .expect("two-line title");
+        let title =
+            find_view(&view, &format!("game-tile-{first_path}.title")).expect("two-line title");
         assert!(title.layout.height.is_some_and(|height| height > 18.0));
         assert!(matches!(
             &title.widget,
@@ -2343,11 +2498,8 @@ mod tests {
         ));
         assert!(contains_text(&view, "ONS · 2h 5m"));
 
-        let fallback = find_view(
-            &view,
-            &format!("game-tile-{first_path}.cover.background"),
-        )
-        .expect("gradient fallback");
+        let fallback = find_view(&view, &format!("game-tile-{first_path}.cover.background"))
+            .expect("gradient fallback");
         assert!(matches!(
             &fallback.widget,
             Widget::RasterImage {
@@ -2356,8 +2508,8 @@ mod tests {
                 rgba,
             } if rgba.len() == 32 * 32 * 4
         ));
-        let icon = find_view(&view, &format!("game-tile-{first_path}.cover.icon"))
-            .expect("engine icon");
+        let icon =
+            find_view(&view, &format!("game-tile-{first_path}.cover.icon")).expect("engine icon");
         assert!(matches!(
             icon.widget,
             Widget::Icon {
@@ -2402,10 +2554,7 @@ mod tests {
 
         let mounted = ui.mount_overlays(view, 1120.0, 760.0, &theme, &mut font, &state);
         assert!(contains_key(&mounted, "home-game-menu.menu.0.row.0"));
-        assert!(contains_key(
-            &mounted,
-            "home-game-menu.menu.0.row.0.icon"
-        ));
+        assert!(contains_key(&mounted, "home-game-menu.menu.0.row.0.icon"));
         assert!(contains_text(&mounted, "重命名"));
 
         let outcome = ui.handle_command(
@@ -2562,7 +2711,10 @@ mod tests {
             })
             .expect("send cover result");
         assert!(ui.poll(&mut state));
-        assert_eq!(state.games[0].cover_path.as_deref(), Some(cover_path.as_str()));
+        assert_eq!(
+            state.games[0].cover_path.as_deref(),
+            Some(cover_path.as_str())
+        );
         let theme = Theme::new(ThemeConfig::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let _ = ui.view(&state, 900.0, 760.0, &theme, &mut font);
@@ -2574,8 +2726,8 @@ mod tests {
             thread::sleep(Duration::from_millis(1));
         }
         let view = ui.view(&state, 900.0, 760.0, &theme, &mut font);
-        let cover = find_view(&view, &format!("game-tile-{path}.cover"))
-            .expect("ready cover raster");
+        let cover =
+            find_view(&view, &format!("game-tile-{path}.cover")).expect("ready cover raster");
         assert!(matches!(
             &cover.widget,
             Widget::RasterImage { width, height, rgba }

@@ -76,10 +76,7 @@ pub fn resolve(
         | GameEngineType::Rmmz
         | GameEngineType::Vn
         | GameEngineType::WebOther => resolve_web(runtime_path),
-        _ => Err(format!(
-            "{} 引擎不使用原生引擎启动计划",
-            engine.label()
-        )),
+        _ => Err(format!("{} 引擎不使用原生引擎启动计划", engine.label())),
     }
 }
 
@@ -170,10 +167,7 @@ fn resolve_krkr(
     };
     Ok(EngineLaunchPlan {
         executable: interpreter,
-        arguments: vec![
-            "-nosel".into(),
-            game_input.to_string_lossy().into_owned(),
-        ],
+        arguments: vec!["-nosel".into(), game_input.to_string_lossy().into_owned()],
         working_directory: game_dir,
     })
 }
@@ -200,10 +194,7 @@ pub fn resolve_preferred_external_krkr(
     {
         return Some(EngineLaunchPlan {
             executable: standalone,
-            arguments: vec![
-                "--game".into(),
-                game_input.to_string_lossy().into_owned(),
-            ],
+            arguments: vec!["--game".into(), game_input.to_string_lossy().into_owned()],
             working_directory: game_dir,
         });
     }
@@ -236,10 +227,7 @@ fn resolve_ons(
     };
     Ok(EngineLaunchPlan {
         executable: interpreter,
-        arguments: vec![
-            "-r".into(),
-            game_dir.to_string_lossy().into_owned(),
-        ],
+        arguments: vec!["-r".into(), game_dir.to_string_lossy().into_owned()],
         working_directory: game_dir,
     })
 }
@@ -300,12 +288,7 @@ fn find_web_entry(runtime_path: &Path) -> Option<PathBuf> {
     }
     find_first_existing(
         runtime_path,
-        &[
-            "index.html",
-            "index.htm",
-            "www/index.html",
-            "www/index.htm",
-        ],
+        &["index.html", "index.htm", "www/index.html", "www/index.htm"],
     )
 }
 
@@ -437,13 +420,18 @@ fn find_downloaded_runtime(root: &Path, names: &[&str]) -> Option<PathBuf> {
         }
     }
     files.sort();
-    files.into_iter().find(|path| {
-        accepted.contains(&file_name_lower(path))
-            && path
-                .components()
-                .any(|component| component.as_os_str().to_string_lossy().eq_ignore_ascii_case("windows"))
-    })
-    .map(|path| absolute_path(&path))
+    files
+        .into_iter()
+        .find(|path| {
+            accepted.contains(&file_name_lower(path))
+                && path.components().any(|component| {
+                    component
+                        .as_os_str()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case("windows")
+                })
+        })
+        .map(|path| absolute_path(&path))
 }
 
 pub fn runtime_search_roots(
@@ -487,11 +475,17 @@ fn push_unique_root(roots: &mut Vec<PathBuf>, root: &Path) {
     if root.as_os_str().is_empty() {
         return;
     }
-    let key = root.to_string_lossy().replace('/', "\\").to_ascii_lowercase();
-    if roots
-        .iter()
-        .any(|existing| existing.to_string_lossy().replace('/', "\\").to_ascii_lowercase() == key)
-    {
+    let key = root
+        .to_string_lossy()
+        .replace('/', "\\")
+        .to_ascii_lowercase();
+    if roots.iter().any(|existing| {
+        existing
+            .to_string_lossy()
+            .replace('/', "\\")
+            .to_ascii_lowercase()
+            == key
+    }) {
         return;
     }
     roots.push(root.to_path_buf());
@@ -572,16 +566,20 @@ mod tests {
     }
 
     fn same_path(left: &Path, right: &Path) -> bool {
-        left.to_string_lossy().replace('\\', "/").to_ascii_lowercase()
-            == right.to_string_lossy().replace('\\', "/").to_ascii_lowercase()
+        left.to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase()
+            == right
+                .to_string_lossy()
+                .replace('\\', "/")
+                .to_ascii_lowercase()
     }
 
     #[test]
     fn krkr_prefers_installed_standalone_runtime_with_project_data_xp3() {
         let root = temp_root("krkr-standalone");
         let runtime_root = root.join("sdk");
-        let standalone =
-            runtime_root.join("release/engines/windows/krkr/standalone/krkr2.exe");
+        let standalone = runtime_root.join("release/engines/windows/krkr/standalone/krkr2.exe");
         touch(&standalone);
         let game_dir = root.join("Game");
         touch(&game_dir.join("startup.tjs"));
@@ -594,7 +592,10 @@ mod tests {
             Path::new(&plan.arguments[1]),
             &absolute_path(&game_dir)
         ));
-        assert!(same_path(&plan.working_directory, &absolute_path(&game_dir)));
+        assert!(same_path(
+            &plan.working_directory,
+            &absolute_path(&game_dir)
+        ));
         fs::remove_dir_all(&root).ok();
     }
 
@@ -602,8 +603,7 @@ mod tests {
     fn krkr_uses_downloaded_interpreter_and_data_xp3_when_no_loose_startup() {
         let root = temp_root("krkr-downloaded");
         let runtime_root = root.join("appdata");
-        let interpreter = runtime_root
-            .join("components/engine/krkr/1.0/windows/krkrsdl2.exe");
+        let interpreter = runtime_root.join("components/engine/krkr/1.0/windows/krkrsdl2.exe");
         touch(&interpreter);
         let game_dir = root.join("Game");
         touch(&game_dir.join("data.xp3"));
@@ -677,8 +677,7 @@ mod tests {
         let downloaded_dir = root.join("Game2");
         fs::create_dir_all(&downloaded_dir).expect("ons game dir");
         let runtime_root = root.join("runtime");
-        let interpreter =
-            runtime_root.join("engines/windows/ons/onscripter.exe");
+        let interpreter = runtime_root.join("engines/windows/ons/onscripter.exe");
         touch(&interpreter);
         let plan = resolve(&downloaded_dir, GameEngineType::Ons, &[runtime_root], false)
             .expect("ons interpreter");
@@ -715,8 +714,8 @@ mod tests {
         let runtime_root = root.join("runtime");
         let player = runtime_root.join("engines/windows/rpg/easyrpg-player.exe");
         touch(&player);
-        let plan = resolve(&easy_dir, GameEngineType::Rpg, &[runtime_root], false)
-            .expect("easyrpg plan");
+        let plan =
+            resolve(&easy_dir, GameEngineType::Rpg, &[runtime_root], false).expect("easyrpg plan");
         assert!(same_path(&plan.executable, &absolute_path(&player)));
         assert!(same_path(
             Path::new(&plan.arguments[0]),
@@ -744,7 +743,10 @@ mod tests {
             let plan = resolve(&game_dir, engine, &[], false).expect("web plan");
             assert_eq!(plan.executable, PathBuf::from("rundll32.exe"));
             assert_eq!(plan.arguments[0], "url.dll,FileProtocolHandler");
-            assert!(same_path(Path::new(&plan.arguments[1]), &absolute_path(&entry)));
+            assert!(same_path(
+                Path::new(&plan.arguments[1]),
+                &absolute_path(&entry)
+            ));
             assert!(same_path(
                 &plan.working_directory,
                 &absolute_path(&game_dir.join("www"))

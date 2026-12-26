@@ -62,7 +62,11 @@ const ANGLE_BACKENDS: &[(&str, &str)] = &[
     ("metal", "Metal"),
     ("d3d", "D3D"),
 ];
-const VSYNC: &[(&str, &str)] = &[("auto", "VSync 自动"), ("on", "VSync 开启"), ("off", "VSync 关闭")];
+const VSYNC: &[(&str, &str)] = &[
+    ("auto", "VSync 自动"),
+    ("on", "VSync 开启"),
+    ("off", "VSync 关闭"),
+];
 const RENDER_QUEUES: &[(&str, &str)] = &[
     ("auto", "自动渲染队列"),
     ("low-latency", "低延迟队列"),
@@ -102,9 +106,17 @@ const INTERPOLATIONS: &[(&str, &str)] = &[
 const DROP_LATE: &[(&str, &str)] = &[("auto", "自动"), ("keep", "保留晚帧"), ("drop", "丢弃晚帧")];
 const DOCK_SIDES: &[(&str, &str)] = &[("right", "右侧功能栏"), ("left", "左侧功能栏")];
 const BALL_ICONS: &[(&str, &str)] = &[("app-icon", "软件图标"), ("gamepad", "手柄图标")];
-const VIRTUAL_LAYOUTS: &[(&str, &str)] = &[("moonlight", "Moonlight"), ("galgame", "Galgame"), ("compact", "紧凑")];
+const VIRTUAL_LAYOUTS: &[(&str, &str)] = &[
+    ("moonlight", "Moonlight"),
+    ("galgame", "Galgame"),
+    ("compact", "紧凑"),
+];
 const VIRTUAL_HANDS: &[(&str, &str)] = &[("right", "右手"), ("left", "左手")];
-const JOYSTICK_MODES: &[(&str, &str)] = &[("dpad", "十字键"), ("left-stick", "摇杆"), ("hidden", "隐藏摇杆")];
+const JOYSTICK_MODES: &[(&str, &str)] = &[
+    ("dpad", "十字键"),
+    ("left-stick", "摇杆"),
+    ("hidden", "隐藏摇杆"),
+];
 const KEY_MOUSE_MAPPINGS: &[(&str, &str)] = &[
     ("keyboard-mouse", "键鼠映射"),
     ("gamepad", "手柄映射"),
@@ -168,8 +180,16 @@ pub fn normalize(settings: &mut AppSettings) {
     settings.pc_engine.normalize();
     settings.text_scale = settings.text_scale.clamp(0.85, 1.5);
     allow(&mut settings.color_preset, "defaultPurple", COLOR_OPTIONS);
-    allow(&mut settings.page_switch_animation_style, "slide", ANIMATION_OPTIONS);
-    allow(&mut settings.top_route_animation_style, "fade", ANIMATION_OPTIONS);
+    allow(
+        &mut settings.page_switch_animation_style,
+        "slide",
+        ANIMATION_OPTIONS,
+    );
+    allow(
+        &mut settings.top_route_animation_style,
+        "fade",
+        ANIMATION_OPTIONS,
+    );
     allow(&mut settings.graphics_vsync_mode, "auto", VSYNC);
     allow(&mut settings.client_renderer, "opengl", RENDERERS);
     allow(&mut settings.client_angle_backend, "gles", ANGLE_BACKENDS);
@@ -178,14 +198,42 @@ pub fn normalize(settings: &mut AppSettings) {
     allow(&mut settings.cpu_affinity_mode, "auto", CPU_AFFINITY);
     allow(&mut settings.texture_cache_mode, "balanced", TEXTURE_CACHE);
     allow(&mut settings.upscale_mode, "off", UPSCALES);
-    allow(&mut settings.frame_interpolation_mode, "off", INTERPOLATIONS);
-    allow(&mut settings.frame_interpolation_drop_late_mode, "auto", DROP_LATE);
+    allow(
+        &mut settings.frame_interpolation_mode,
+        "off",
+        INTERPOLATIONS,
+    );
+    allow(
+        &mut settings.frame_interpolation_drop_late_mode,
+        "auto",
+        DROP_LATE,
+    );
     allow(&mut settings.runtime_menu_dock_side, "right", DOCK_SIDES);
-    allow(&mut settings.floating_ball_icon_mode, "app-icon", BALL_ICONS);
-    allow(&mut settings.virtual_controls_layout, "moonlight", VIRTUAL_LAYOUTS);
-    allow(&mut settings.virtual_controls_handedness, "right", VIRTUAL_HANDS);
-    allow(&mut settings.virtual_controls_joystick_mode, "dpad", JOYSTICK_MODES);
-    allow(&mut settings.virtual_controls_key_mouse_mapping, "keyboard-mouse", KEY_MOUSE_MAPPINGS);
+    allow(
+        &mut settings.floating_ball_icon_mode,
+        "app-icon",
+        BALL_ICONS,
+    );
+    allow(
+        &mut settings.virtual_controls_layout,
+        "moonlight",
+        VIRTUAL_LAYOUTS,
+    );
+    allow(
+        &mut settings.virtual_controls_handedness,
+        "right",
+        VIRTUAL_HANDS,
+    );
+    allow(
+        &mut settings.virtual_controls_joystick_mode,
+        "dpad",
+        JOYSTICK_MODES,
+    );
+    allow(
+        &mut settings.virtual_controls_key_mouse_mapping,
+        "keyboard-mouse",
+        KEY_MOUSE_MAPPINGS,
+    );
     allow(&mut settings.touch_mode, "direct", TOUCH_MODES);
     allow(&mut settings.wine_direct_x_mode, "wined3d", DIRECT_X);
     allow(
@@ -271,14 +319,25 @@ impl AppSettings {
         } else {
             &self.page_switch_animation_style
         };
-        ANIMATION_STYLES.iter().find(|(id, _, _)| *id == value).map_or("", |entry| entry.2)
+        ANIMATION_STYLES
+            .iter()
+            .find(|(id, _, _)| *id == value)
+            .map_or("", |entry| entry.2)
     }
 
     pub fn display_tuning_label(&self) -> String {
         format!(
             "{} / {}",
-            if self.screen_adaptive_enabled { "屏幕自适应" } else { "拉伸填满" },
-            if self.auto_landscape_enabled { "自动横屏" } else { "跟随系统方向" }
+            if self.screen_adaptive_enabled {
+                "屏幕自适应"
+            } else {
+                "拉伸填满"
+            },
+            if self.auto_landscape_enabled {
+                "自动横屏"
+            } else {
+                "跟随系统方向"
+            }
         )
     }
 
@@ -293,8 +352,16 @@ impl AppSettings {
     pub fn performance_label(&self) -> String {
         format!(
             "{} / {}",
-            if self.low_latency_mode { "低延迟" } else { "标准" },
-            if self.battery_saver_mode { "省电" } else { "全速" }
+            if self.low_latency_mode {
+                "低延迟"
+            } else {
+                "标准"
+            },
+            if self.battery_saver_mode {
+                "省电"
+            } else {
+                "全速"
+            }
         )
     }
 
@@ -305,31 +372,51 @@ impl AppSettings {
             label(THREAD_POLICIES, &self.thread_policy),
             label(CPU_AFFINITY, &self.cpu_affinity_mode),
             label(TEXTURE_CACHE, &self.texture_cache_mode),
-            if self.low_memory_mode { "低内存" } else { "标准内存" },
+            if self.low_memory_mode {
+                "低内存"
+            } else {
+                "标准内存"
+            },
             self.package_size_optimization_label(),
         )
     }
 
     pub fn package_size_optimization_label(&self) -> &'static str {
-        if self.package_size_optimization_enabled { "default package slim" } else { "full assets allowed" }
+        if self.package_size_optimization_enabled {
+            "default package slim"
+        } else {
+            "full assets allowed"
+        }
     }
 
     pub fn keyboard_policy_label(&self) -> String {
-        format!("{} / {}", label(VSYNC, &self.graphics_vsync_mode), if self.graphics_evidence_export_enabled {
-            "runtime evidence export on"
-        } else {
-            "runtime evidence export off"
-        })
+        format!(
+            "{} / {}",
+            label(VSYNC, &self.graphics_vsync_mode),
+            if self.graphics_evidence_export_enabled {
+                "runtime evidence export on"
+            } else {
+                "runtime evidence export off"
+            }
+        )
     }
 
     pub fn floating_ball_label(&self) -> String {
-        format!("透明 {:.0}% / 大小 {:.0}%", self.floating_ball_opacity * 100.0, self.floating_ball_scale * 100.0)
+        format!(
+            "透明 {:.0}% / 大小 {:.0}%",
+            self.floating_ball_opacity * 100.0,
+            self.floating_ball_scale * 100.0
+        )
     }
 
     pub fn runtime_side_bar_label(&self) -> String {
         format!(
             "{} / 宽 {:.0}px / 透明 {:.0}%",
-            if self.runtime_side_bar_enabled { "启用" } else { "关闭" },
+            if self.runtime_side_bar_enabled {
+                "启用"
+            } else {
+                "关闭"
+            },
             self.runtime_side_bar_width,
             self.runtime_side_bar_opacity * 100.0
         )
@@ -341,7 +428,11 @@ impl AppSettings {
             label(VIRTUAL_LAYOUTS, &self.virtual_controls_layout),
             label(VIRTUAL_HANDS, &self.virtual_controls_handedness),
             self.virtual_controls_safe_margin,
-            if self.virtual_controls_haptic_feedback_enabled { "触感" } else { "无触感" }
+            if self.virtual_controls_haptic_feedback_enabled {
+                "触感"
+            } else {
+                "无触感"
+            }
         )
     }
 
@@ -362,8 +453,16 @@ impl AppSettings {
     pub fn touch_label(&self) -> String {
         let mut parts = vec![
             self.touch_mode_label().to_owned(),
-            format!("灵敏 {:.0}% / 死区 {:.0}px", self.touch_sensitivity * 100.0, self.touch_dead_zone),
-            if self.touch_haptic_feedback_enabled { "触感".into() } else { "无触感".into() },
+            format!(
+                "灵敏 {:.0}% / 死区 {:.0}px",
+                self.touch_sensitivity * 100.0,
+                self.touch_dead_zone
+            ),
+            if self.touch_haptic_feedback_enabled {
+                "触感".into()
+            } else {
+                "无触感".into()
+            },
         ];
         if self.touch_gesture_menu_enabled {
             parts.push("边缘手势".into());
@@ -469,7 +568,10 @@ pub fn apply_string(settings: &mut AppSettings, field: &str, value: String) -> b
         let (Ok(width), Ok(height)) = (width.parse::<i32>(), height.parse::<i32>()) else {
             return false;
         };
-        if (settings.pc_engine.desktop_width, settings.pc_engine.desktop_height) == (width, height)
+        if (
+            settings.pc_engine.desktop_width,
+            settings.pc_engine.desktop_height,
+        ) == (width, height)
         {
             return false;
         }
@@ -645,10 +747,14 @@ pub fn apply_bool(settings: &mut AppSettings, key: &str, value: bool) -> bool {
 }
 
 pub fn label<'a>(options: &[(&'a str, &'a str)], value: &str) -> &'a str {
-    options.iter().find(|(id, _)| *id == value).map_or("", |(_, label)| *label)
+    options
+        .iter()
+        .find(|(id, _)| *id == value)
+        .map_or("", |(_, label)| *label)
 }
 
-const ANIMATION_OPTIONS: &[(&str, &str)] = &[("slide", "侧滑"), ("fade", "渐隐"), ("scale", "缩放")];
+const ANIMATION_OPTIONS: &[(&str, &str)] =
+    &[("slide", "侧滑"), ("fade", "渐隐"), ("scale", "缩放")];
 
 fn allow(value: &mut String, fallback: &str, options: &[(&str, &str)]) {
     if !options.iter().any(|(id, _)| id == value) {
@@ -746,9 +852,7 @@ pub fn apply_virtual_controls_profile_text(
 ) -> Result<bool, &'static str> {
     let root: serde_json::Value =
         serde_json::from_str(source).map_err(|_| "配置不是有效的 JSON。")?;
-    let root = root
-        .as_object()
-        .ok_or("虚拟按键配置必须是 JSON 对象。")?;
+    let root = root.as_object().ok_or("虚拟按键配置必须是 JSON 对象。")?;
     if root.get("schema").and_then(serde_json::Value::as_str)
         != Some("gamelaucher.virtual-controls.v1")
     {
@@ -776,29 +880,77 @@ pub fn apply_virtual_controls_profile_text(
         apply.touch_mode = value;
     }
     for (key, target) in [
-        ("virtualControlsEnabled", &mut apply.virtual_controls_enabled),
-        ("virtualControlsHapticFeedbackEnabled", &mut apply.virtual_controls_haptic_feedback_enabled),
-        ("virtualControlsEditModeEnabled", &mut apply.virtual_controls_edit_mode_enabled),
-        ("virtualControlsComboKeysEnabled", &mut apply.virtual_controls_combo_keys_enabled),
-        ("virtualControlsLongPressEnabled", &mut apply.virtual_controls_long_press_enabled),
-        ("virtualControlsRapidFireEnabled", &mut apply.virtual_controls_rapid_fire_enabled),
-        ("touchGestureMenuEnabled", &mut apply.touch_gesture_menu_enabled),
-        ("touchHapticFeedbackEnabled", &mut apply.touch_haptic_feedback_enabled),
+        (
+            "virtualControlsEnabled",
+            &mut apply.virtual_controls_enabled,
+        ),
+        (
+            "virtualControlsHapticFeedbackEnabled",
+            &mut apply.virtual_controls_haptic_feedback_enabled,
+        ),
+        (
+            "virtualControlsEditModeEnabled",
+            &mut apply.virtual_controls_edit_mode_enabled,
+        ),
+        (
+            "virtualControlsComboKeysEnabled",
+            &mut apply.virtual_controls_combo_keys_enabled,
+        ),
+        (
+            "virtualControlsLongPressEnabled",
+            &mut apply.virtual_controls_long_press_enabled,
+        ),
+        (
+            "virtualControlsRapidFireEnabled",
+            &mut apply.virtual_controls_rapid_fire_enabled,
+        ),
+        (
+            "touchGestureMenuEnabled",
+            &mut apply.touch_gesture_menu_enabled,
+        ),
+        (
+            "touchHapticFeedbackEnabled",
+            &mut apply.touch_haptic_feedback_enabled,
+        ),
     ] {
         if let Some(value) = fields.get(key).and_then(profile_bool) {
             *target = value;
         }
     }
     for (key, target) in [
-        ("virtualControlsOpacity", &mut apply.virtual_controls_opacity),
+        (
+            "virtualControlsOpacity",
+            &mut apply.virtual_controls_opacity,
+        ),
         ("virtualControlsScale", &mut apply.virtual_controls_scale),
-        ("virtualControlsSafeMargin", &mut apply.virtual_controls_safe_margin),
-        ("virtualControlsDpadAnchorX", &mut apply.virtual_controls_dpad_anchor_x),
-        ("virtualControlsDpadAnchorY", &mut apply.virtual_controls_dpad_anchor_y),
-        ("virtualControlsFaceAnchorX", &mut apply.virtual_controls_face_anchor_x),
-        ("virtualControlsFaceAnchorY", &mut apply.virtual_controls_face_anchor_y),
-        ("virtualControlsSystemAnchorX", &mut apply.virtual_controls_system_anchor_x),
-        ("virtualControlsSystemAnchorY", &mut apply.virtual_controls_system_anchor_y),
+        (
+            "virtualControlsSafeMargin",
+            &mut apply.virtual_controls_safe_margin,
+        ),
+        (
+            "virtualControlsDpadAnchorX",
+            &mut apply.virtual_controls_dpad_anchor_x,
+        ),
+        (
+            "virtualControlsDpadAnchorY",
+            &mut apply.virtual_controls_dpad_anchor_y,
+        ),
+        (
+            "virtualControlsFaceAnchorX",
+            &mut apply.virtual_controls_face_anchor_x,
+        ),
+        (
+            "virtualControlsFaceAnchorY",
+            &mut apply.virtual_controls_face_anchor_y,
+        ),
+        (
+            "virtualControlsSystemAnchorX",
+            &mut apply.virtual_controls_system_anchor_x,
+        ),
+        (
+            "virtualControlsSystemAnchorY",
+            &mut apply.virtual_controls_system_anchor_y,
+        ),
         ("touchSensitivity", &mut apply.touch_sensitivity),
         ("touchDeadZone", &mut apply.touch_dead_zone),
     ] {
@@ -823,10 +975,12 @@ fn profile_double(value: &serde_json::Value) -> Option<f64> {
 
 fn profile_bool(value: &serde_json::Value) -> Option<bool> {
     value.as_bool().or_else(|| {
-        value.as_str().and_then(|text| match text.to_ascii_lowercase().as_str() {
-            "true" | "1" => Some(true),
-            "false" | "0" => Some(false),
-            _ => None,
-        })
+        value
+            .as_str()
+            .and_then(|text| match text.to_ascii_lowercase().as_str() {
+                "true" | "1" => Some(true),
+                "false" | "0" => Some(false),
+                _ => None,
+            })
     })
 }

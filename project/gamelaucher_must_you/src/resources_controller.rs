@@ -73,7 +73,6 @@ impl Default for ResourcesController {
     }
 }
 
-
 impl ResourcesController {
     pub fn new() -> Self {
         Self::with_service(CatalogService::new())
@@ -347,7 +346,9 @@ impl ResourcesController {
                 query: query.clone(),
                 guide_works,
                 reset,
-                pending: self.service.list_merged(targets, query, pages, self.tag_id.clone()),
+                pending: self
+                    .service
+                    .list_merged(targets, query, pages, self.tag_id.clone()),
             });
         }
     }
@@ -359,9 +360,7 @@ impl ResourcesController {
         let sources: Vec<ResourceCatalogSourcePage> = self
             .source_pages
             .iter()
-            .filter(|source| {
-                source.failure.is_some() && provider_ids.contains(&source.provider.id)
-            })
+            .filter(|source| source.failure.is_some() && provider_ids.contains(&source.provider.id))
             .cloned()
             .collect();
         if sources.is_empty() {
@@ -376,12 +375,9 @@ impl ResourcesController {
         }
         let providers: Vec<ResourceProvider> =
             sources.into_iter().map(|source| source.provider).collect();
-        let pending = self.service.list_merged(
-            providers,
-            self.query.clone(),
-            pages,
-            self.tag_id.clone(),
-        );
+        let pending =
+            self.service
+                .list_merged(providers, self.query.clone(), pages, self.tag_id.clone());
         self.pending_retry = Some(RetryPending {
             generation: self.list_generation,
             query: self.query.clone(),
@@ -439,21 +435,34 @@ impl ResourcesController {
         }
         if let Some(mut pending) = self.pending_merged.take() {
             if let Some(result) = pending.pending.try_take() {
-                changed |= self.finish_merged(pending.generation, &pending.query, pending.guide_works, pending.reset, result);
+                changed |= self.finish_merged(
+                    pending.generation,
+                    &pending.query,
+                    pending.guide_works,
+                    pending.reset,
+                    result,
+                );
             } else {
                 self.pending_merged = Some(pending);
             }
         }
         if let Some(mut pending) = self.pending_guides.take() {
             if let Some(result) = pending.pending.try_take() {
-                changed |= self.finish_guides(pending.generation, &pending.query, pending.reset, result);
+                changed |=
+                    self.finish_guides(pending.generation, &pending.query, pending.reset, result);
             } else {
                 self.pending_guides = Some(pending);
             }
         }
         if let Some(mut pending) = self.pending_retry.take() {
             if let Some(result) = pending.pending.try_take() {
-                changed |= self.finish_retry(pending.generation, &pending.query, pending.tag_id.as_deref(), &pending.provider_ids, result);
+                changed |= self.finish_retry(
+                    pending.generation,
+                    &pending.query,
+                    pending.tag_id.as_deref(),
+                    &pending.provider_ids,
+                    result,
+                );
             } else {
                 self.pending_retry = Some(pending);
             }
@@ -613,16 +622,16 @@ impl ResourcesController {
     }
 
     fn failure_summary(&self) -> String {
-        let failures = self
-            .source_pages
-            .iter()
-            .filter_map(|source| {
-                source.failure.as_ref().map(|failure| {
-                    format!("{} {}", source.provider.label, failure.message.trim())
+        let failures =
+            self.source_pages
+                .iter()
+                .filter_map(|source| {
+                    source.failure.as_ref().map(|failure| {
+                        format!("{} {}", source.provider.label, failure.message.trim())
+                    })
                 })
-            })
-            .collect::<Vec<_>>()
-            .join("；");
+                .collect::<Vec<_>>()
+                .join("；");
         format!("全部来源加载失败：{failures}")
     }
 }
@@ -676,12 +685,18 @@ mod tests {
                 let args = &request["arguments"];
                 match method {
                     "catalog.providers" => providers_answer().to_string(),
-                    "search.sources" => json!({"ok": true, "error": null, "result": {"sources": []}}).to_string(),
+                    "search.sources" => {
+                        json!({"ok": true, "error": null, "result": {"sources": []}}).to_string()
+                    }
                     "catalog.list" => {
                         let provider = args["provider"].as_str().unwrap_or_default();
                         let page = args["page"].as_u64().unwrap_or(1) as u32;
                         let more = provider == "vndb" && page == 1;
-                        let title = if page == 2 { "Page Two".into() } else { format!("Work {provider}") };
+                        let title = if page == 2 {
+                            "Page Two".into()
+                        } else {
+                            format!("Work {provider}")
+                        };
                         page_answer(provider, page, "", &title, more).to_string()
                     }
                     other => panic!("unexpected method {other}"),
@@ -693,14 +708,29 @@ mod tests {
         settle(&mut controller);
         assert_eq!(controller.records().len(), 3, "{:?}", controller.error());
         assert!(controller.has_more());
-        let first_lists = log.lock().expect("log").iter().filter(|request| request["method"] == "catalog.list" && request["arguments"]["page"] == 1).count();
+        let first_lists = log
+            .lock()
+            .expect("log")
+            .iter()
+            .filter(|request| {
+                request["method"] == "catalog.list" && request["arguments"]["page"] == 1
+            })
+            .count();
         assert_eq!(first_lists, 3);
 
         controller.load_more();
         settle(&mut controller);
         assert_eq!(controller.records().len(), 4);
         assert!(!controller.has_more());
-        let second = log.lock().expect("log").iter().filter(|request| request["method"] == "catalog.list" && request["arguments"]["page"] == 2).cloned().collect::<Vec<_>>();
+        let second = log
+            .lock()
+            .expect("log")
+            .iter()
+            .filter(|request| {
+                request["method"] == "catalog.list" && request["arguments"]["page"] == 2
+            })
+            .cloned()
+            .collect::<Vec<_>>();
         assert_eq!(second.len(), 1);
         assert_eq!(second[0]["arguments"]["provider"], "vndb");
     }
@@ -719,7 +749,9 @@ mod tests {
                 let args = &request["arguments"];
                 match method {
                     "catalog.providers" => providers_answer().to_string(),
-                    "search.sources" => json!({"ok": true, "error": null, "result": {"sources": []}}).to_string(),
+                    "search.sources" => {
+                        json!({"ok": true, "error": null, "result": {"sources": []}}).to_string()
+                    }
                     "catalog.list" => {
                         let provider = args["provider"].as_str().unwrap_or_default();
                         let query = args["query"].as_str().unwrap_or_default();
@@ -744,12 +776,25 @@ mod tests {
         let mut controller = ResourcesController::with_service(service);
         controller.activate();
         settle(&mut controller);
-        assert!(controller.records().iter().all(|record| record.title.starts_with("Empty ")));
+        assert!(
+            controller
+                .records()
+                .iter()
+                .all(|record| record.title.starts_with("Empty "))
+        );
 
         controller.on_query_changed("old".into());
         controller.poll(Duration::from_secs(30));
         controller.poll(Duration::from_millis(319));
-        let old_requests = || log.lock().expect("log").iter().filter(|request| request["method"] == "catalog.list" && request["arguments"]["query"] == "old").count();
+        let old_requests = || {
+            log.lock()
+                .expect("log")
+                .iter()
+                .filter(|request| {
+                    request["method"] == "catalog.list" && request["arguments"]["query"] == "old"
+                })
+                .count()
+        };
         assert_eq!(old_requests(), 0, "320ms has not elapsed yet");
         controller.poll(Duration::from_millis(1));
         for _ in 0..2000 {
@@ -765,12 +810,21 @@ mod tests {
         controller.poll(DEBOUNCE);
         for _ in 0..2000 {
             controller.poll(Duration::ZERO);
-            if controller.records().iter().all(|record| record.title.starts_with("New ")) && !controller.records().is_empty() {
+            if controller
+                .records()
+                .iter()
+                .all(|record| record.title.starts_with("New "))
+                && !controller.records().is_empty()
+            {
                 break;
             }
             thread::sleep(Duration::from_millis(1));
         }
-        let titles_before = controller.records().iter().map(|record| record.title.clone()).collect::<Vec<_>>();
+        let titles_before = controller
+            .records()
+            .iter()
+            .map(|record| record.title.clone())
+            .collect::<Vec<_>>();
         assert_eq!(titles_before.len(), 3);
         assert!(titles_before.iter().all(|title| title.starts_with("New ")));
 
@@ -779,9 +833,24 @@ mod tests {
         wake.notify_all();
         thread::sleep(Duration::from_millis(5));
         controller.poll(Duration::ZERO);
-        assert!(controller.records().iter().all(|record| record.title.starts_with("New ")));
-        let new_requests = log.lock().expect("log").iter().filter(|request| request["method"] == "catalog.list" && request["arguments"]["query"] == "new").count();
-        assert_eq!(new_requests, 3, "only the three current providers are queried");
+        assert!(
+            controller
+                .records()
+                .iter()
+                .all(|record| record.title.starts_with("New "))
+        );
+        let new_requests = log
+            .lock()
+            .expect("log")
+            .iter()
+            .filter(|request| {
+                request["method"] == "catalog.list" && request["arguments"]["query"] == "new"
+            })
+            .count();
+        assert_eq!(
+            new_requests, 3,
+            "only the three current providers are queried"
+        );
     }
 
     #[test]
@@ -796,8 +865,17 @@ mod tests {
                 let args = &request["arguments"];
                 match method {
                     "catalog.providers" => providers_answer().to_string(),
-                    "search.sources" => json!({"ok": true, "error": null, "result": {"sources": []}}).to_string(),
-                    "catalog.list" => page_answer("nextmoe", 1, args["query"].as_str().unwrap_or(""), "Searched work", false).to_string(),
+                    "search.sources" => {
+                        json!({"ok": true, "error": null, "result": {"sources": []}}).to_string()
+                    }
+                    "catalog.list" => page_answer(
+                        "nextmoe",
+                        1,
+                        args["query"].as_str().unwrap_or(""),
+                        "Searched work",
+                        false,
+                    )
+                    .to_string(),
                     "catalog.guideWorks" => {
                         let more = args.get("cursor").is_none();
                         json!({"ok": true, "error": null, "result": {
@@ -806,7 +884,8 @@ mod tests {
                             "items": [{"id": if more { "g1" } else { "g2" }, "provider": "nextmoe",
                                        "title": if more { "Guided One" } else { "Guided Two" },
                                        "coverUrl": "", "sourceUrl": ""}]
-                        }}).to_string()
+                        }})
+                        .to_string()
                     }
                     other => panic!("unexpected method {other}"),
                 }
@@ -823,7 +902,13 @@ mod tests {
         settle(&mut controller);
         assert_eq!(controller.records().len(), 2);
         assert_eq!(controller.records()[1].title, "Guided Two");
-        let guide_calls = log.lock().expect("log").iter().filter(|request| request["method"] == "catalog.guideWorks").cloned().collect::<Vec<_>>();
+        let guide_calls = log
+            .lock()
+            .expect("log")
+            .iter()
+            .filter(|request| request["method"] == "catalog.guideWorks")
+            .cloned()
+            .collect::<Vec<_>>();
         assert_eq!(guide_calls.len(), 2);
         assert!(guide_calls[0]["arguments"].get("cursor").is_none());
         assert_eq!(guide_calls[1]["arguments"]["cursor"], "cursor-2");
@@ -833,7 +918,15 @@ mod tests {
         controller.poll(DEBOUNCE);
         settle(&mut controller);
         assert_eq!(controller.records()[0].title, "Searched work");
-        let searched = log.lock().expect("log").iter().find(|request| request["method"] == "catalog.list" && request["arguments"]["query"] == "foo").cloned().expect("guide search request");
+        let searched = log
+            .lock()
+            .expect("log")
+            .iter()
+            .find(|request| {
+                request["method"] == "catalog.list" && request["arguments"]["query"] == "foo"
+            })
+            .cloned()
+            .expect("guide search request");
         assert_eq!(searched["arguments"]["provider"], "nextmoe");
     }
 
@@ -848,7 +941,9 @@ mod tests {
                 let args = &request["arguments"];
                 match method {
                     "catalog.providers" => providers_answer().to_string(),
-                    "search.sources" => json!({"ok": true, "error": null, "result": {"sources": []}}).to_string(),
+                    "search.sources" => {
+                        json!({"ok": true, "error": null, "result": {"sources": []}}).to_string()
+                    }
                     "catalog.list" => {
                         let provider = args["provider"].as_str().unwrap_or_default();
                         let attempt = {
@@ -860,7 +955,8 @@ mod tests {
                         if provider == "dlsite" && attempt == 1 {
                             json!({"ok": false, "result": null, "error": {"code": "upstream_status", "message": "限流"}}).to_string()
                         } else {
-                            page_answer(provider, 1, "", &format!("Work {provider}"), false).to_string()
+                            page_answer(provider, 1, "", &format!("Work {provider}"), false)
+                                .to_string()
                         }
                     }
                     other => panic!("unexpected method {other}"),
@@ -872,12 +968,22 @@ mod tests {
         settle(&mut controller);
         assert_eq!(controller.records().len(), 2);
         assert!(controller.error().is_none());
-        assert!(controller.sources().iter().any(|source| source.provider.id == "dlsite" && source.failure.is_some()));
+        assert!(
+            controller
+                .sources()
+                .iter()
+                .any(|source| source.provider.id == "dlsite" && source.failure.is_some())
+        );
 
         controller.retry_source("dlsite");
         settle(&mut controller);
         assert_eq!(controller.records().len(), 3);
-        assert!(controller.sources().iter().all(|source| source.failure.is_none()));
+        assert!(
+            controller
+                .sources()
+                .iter()
+                .all(|source| source.failure.is_none())
+        );
         assert!(!controller.is_retrying("dlsite"));
     }
 
@@ -897,6 +1003,9 @@ mod tests {
         settle(&mut controller);
         assert!(controller.records().is_empty());
         let error = controller.error().expect("all failed error");
-        assert!(error.starts_with("全部来源加载失败：VNDB 离线；DLsite 离线；NextMoe 离线"), "{error}");
+        assert!(
+            error.starts_with("全部来源加载失败：VNDB 离线；DLsite 离线；NextMoe 离线"),
+            "{error}"
+        );
     }
 }

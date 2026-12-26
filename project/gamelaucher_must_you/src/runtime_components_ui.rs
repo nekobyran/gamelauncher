@@ -27,12 +27,10 @@ use rustui::{
     flutterdesign::{
         controls::{
             AppDialogAction, AppDialogViewport, AppMaterialDialog, AppMaterialDialogModal,
-            AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics,
-            DialogPresentation, show_app_material_dialog_with_motion,
+            AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
+            show_app_material_dialog_with_motion,
         },
-        layouts::{
-            AppResponsiveGrid, AppResponsiveGridConfig, GridPadding,
-        },
+        layouts::{AppResponsiveGrid, AppResponsiveGridConfig, GridPadding},
         settings::{AppHeaderEnvironment, AppPageHeader},
         settings_tiles::{AppSettingsTile, settings_group},
     },
@@ -42,15 +40,15 @@ use rustui::{
     render::{CpuRenderer, Size as DrawSize},
 };
 
-use crate::runtime_components::{
-    LocalInstallIndex, LocalInstallation, RUNTIME_ENGINES,
-    RuntimeComponentDescriptor, RuntimeComponentKind, RuntimeComponentSource,
-    RuntimeEngineDescriptor, RuntimeEngineId, RuntimePlatform, WINDOWS_TARGET,
-    auxiliary_components, component,
-};
+use crate::game_launcher_layout::MaterialButton;
 use crate::runtime_component_manager::{
     InstallOutcome, InstallProgress, InstallRequest, VersionStatus, check_component_version,
     install_component, uninstall_component,
+};
+use crate::runtime_components::{
+    LocalInstallIndex, LocalInstallation, RUNTIME_ENGINES, RuntimeComponentDescriptor,
+    RuntimeComponentKind, RuntimeComponentSource, RuntimeEngineDescriptor, RuntimeEngineId,
+    RuntimePlatform, WINDOWS_TARGET, auxiliary_components, component,
 };
 
 const PAGE_MAX_WIDTH: f32 = 1440.0;
@@ -102,13 +100,13 @@ impl TaskPhase {
 
     const fn icon(self) -> MaterialIcon {
         match self {
-            Self::Queued => MaterialIcon::HourglassEmptyRounded,
-            Self::Downloading => MaterialIcon::DownloadOutlined,
-            Self::Retrying => MaterialIcon::RefreshRounded,
+            Self::Queued => MaterialIcon::Schedule,
+            Self::Downloading => MaterialIcon::Downloading,
+            Self::Retrying => MaterialIcon::Refresh,
             Self::Verifying => MaterialIcon::VerifiedOutlined,
-            Self::Installed => MaterialIcon::CheckCircleRounded,
+            Self::Installed => MaterialIcon::CheckCircle,
             Self::Cancelled => MaterialIcon::CancelOutlined,
-            Self::Failed => MaterialIcon::ErrorOutlineRounded,
+            Self::Failed => MaterialIcon::ErrorOutline,
         }
     }
 
@@ -150,9 +148,8 @@ impl TaskSnapshot {
     }
 
     fn progress(&self) -> Option<f32> {
-        (self.total_bytes > 0).then(|| {
-            (self.received_bytes as f64 / self.total_bytes as f64).clamp(0.0, 1.0) as f32
-        })
+        (self.total_bytes > 0)
+            .then(|| (self.received_bytes as f64 / self.total_bytes as f64).clamp(0.0, 1.0) as f32)
     }
 }
 
@@ -369,27 +366,22 @@ impl RuntimeComponentsUi {
             let spawn = thread::Builder::new()
                 .name(format!("gamelaucher-runtime-{component_id}"))
                 .spawn(move || {
-                    let result = install_component(
-                        &root,
-                        &request,
-                        &cancel_worker,
-                        |update| {
-                            let message = match update {
-                                InstallProgress::Download {
-                                    received_bytes,
-                                    total_bytes,
-                                } => WorkerMessage::Progress {
-                                    component_id: event_id.clone(),
-                                    received_bytes,
-                                    total_bytes,
-                                },
-                                InstallProgress::Verifying => WorkerMessage::Verifying {
-                                    component_id: event_id.clone(),
-                                },
-                            };
-                            let _ = sender.send(message);
-                        },
-                    );
+                    let result = install_component(&root, &request, &cancel_worker, |update| {
+                        let message = match update {
+                            InstallProgress::Download {
+                                received_bytes,
+                                total_bytes,
+                            } => WorkerMessage::Progress {
+                                component_id: event_id.clone(),
+                                received_bytes,
+                                total_bytes,
+                            },
+                            InstallProgress::Verifying => WorkerMessage::Verifying {
+                                component_id: event_id.clone(),
+                            },
+                        };
+                        let _ = sender.send(message);
+                    });
                     let _ = sender.send(WorkerMessage::Finished {
                         component_id: event_id,
                         result,
@@ -593,11 +585,7 @@ impl RuntimeComponentsUi {
                 if self.source == RuntimeComponentSource::Official {
                     RuntimeComponentsOutcome::Unchanged
                 } else {
-                    self.open_dialog(
-                        DialogKind::OfficialWarning,
-                        reduce_motion,
-                        dialog_motion,
-                    );
+                    self.open_dialog(DialogKind::OfficialWarning, reduce_motion, dialog_motion);
                     RuntimeComponentsOutcome::Changed
                 }
             }
@@ -661,8 +649,7 @@ impl RuntimeComponentsUi {
             }
             Command::Click { key } if key.starts_with("runtime-retry-") => {
                 let component_id = key.trim_start_matches("runtime-retry-");
-                let changed = component(component_id)
-                    .is_some_and(|_| self.retry(component_id));
+                let changed = component(component_id).is_some_and(|_| self.retry(component_id));
                 outcome(changed)
             }
             Command::Click { key } if key.starts_with("runtime-cancel-model-") => {
@@ -725,9 +712,8 @@ impl RuntimeComponentsUi {
         self.dialog = Some((modal, kind));
         if let DialogKind::EngineDetail(engine) = kind
             && let Some(component_id) = component_for_engine(engine.wire_name())
-            && component(component_id).is_some_and(|descriptor| {
-                descriptor.repository.starts_with("Gamelauncher-engine-")
-            })
+            && component(component_id)
+                .is_some_and(|descriptor| descriptor.repository.starts_with("Gamelauncher-engine-"))
         {
             self.begin_version_check(component_id);
         }
@@ -838,9 +824,7 @@ impl RuntimeComponentsUi {
 
         let entries = settings_entries(inner_width);
         let mut header = AppPageHeader::new("运行组件");
-        header.subtitle = Some(
-            "统一管理游戏引擎、本地视觉模型与打包壳的下载、导入和校验。".into(),
-        );
+        header.subtitle = Some("统一管理游戏引擎、本地视觉模型与打包壳的下载、导入和校验。".into());
         header.leading = Some(View::new(
             "runtime-page-icon",
             Widget::Icon {
@@ -882,7 +866,8 @@ impl RuntimeComponentsUi {
                     hint: "https://…/runtime-component-manifest.json".into(),
                     multiline: false,
                 },
-            ));
+            )
+            .with_input_prefix_icon(MaterialIcon::Link));
         }
         if let Some(error) = &self.input_error {
             body.push(text(
@@ -1004,12 +989,8 @@ impl RuntimeComponentsUi {
                 )
             })
             .collect();
-        self.grid.content_view(
-            "runtime-engine-grid",
-            children,
-            &layout,
-            width,
-        )
+        self.grid
+            .content_view("runtime-engine-grid", children, &layout, width)
     }
 
     pub fn mount_dialog(
@@ -1024,18 +1005,14 @@ impl RuntimeComponentsUi {
             return host;
         };
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(360.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = (probe.body.width() - 48.0).max(0.0) as f32;
         let (base, title, content, metrics, actions, dialog) = match kind {
-            DialogKind::OfficialWarning => {
-                build_official_warning(content_width, theme, font)
-            }
+            DialogKind::OfficialWarning => build_official_warning(content_width, theme, font),
             DialogKind::DeleteModel(component_id) => {
                 let descriptor = component(component_id).expect("catalogued model");
                 build_delete_dialog(descriptor, content_width, theme, font)
@@ -1091,7 +1068,7 @@ fn settings_entries(width: f32) -> View {
             "settings.full",
             "完整设置",
             "外观、显示、性能、翻译与虚拟按键",
-            MaterialIcon::SettingsOutlined,
+            MaterialIcon::DisplaySettings,
             "打开",
             false,
         ),
@@ -1099,7 +1076,7 @@ fn settings_entries(width: f32) -> View {
             "settings.resource-search",
             "资源搜索",
             "搜索并发、TouchGal 令牌与 Charlotte 站点配置",
-            MaterialIcon::TravelExploreRounded,
+            MaterialIcon::ManageSearch,
             "配置",
             false,
         ),
@@ -1162,7 +1139,7 @@ fn section_selector(selected: RuntimeCatalogSection) -> View {
         &options,
         selected_key,
         &[
-            (MaterialIcon::GridViewRounded, MaterialIcon::GridViewRounded),
+            (MaterialIcon::SportsEsportsOutlined, MaterialIcon::SportsEsportsOutlined),
             (MaterialIcon::WidgetsOutlined, MaterialIcon::WidgetsOutlined),
         ],
     )
@@ -1178,8 +1155,8 @@ fn segmented(
         .iter()
         .enumerate()
         .map(|(index, (value, label))| {
-            let mut button = AppExpressiveButton::new(*label, ButtonStyle::Outlined)
-                .size(AppButtonSize::Small);
+            let mut button =
+                AppExpressiveButton::new(*label, ButtonStyle::Outlined).size(AppButtonSize::Small);
             if let Some((normal, selected_icon)) = icons.get(index) {
                 button = button.icon(if *value == selected {
                     *selected_icon
@@ -1280,8 +1257,7 @@ fn engine_card(
             && item.supports_platform(RuntimePlatform::Windows)
             && item.blocker.is_none()
     });
-    let can_download = supported
-        && component.is_some_and(|item| item.default_downloadable);
+    let can_download = supported && component.is_some_and(|item| item.default_downloadable);
 
     let top = View::group(
         format!("{key}.top"),
@@ -1313,7 +1289,7 @@ fn engine_card(
             View::new(
                 format!("{key}.chevron"),
                 Widget::Icon {
-                    icon: MaterialIcon::ChevronRightRounded,
+                    icon: MaterialIcon::ChevronRight,
                     size: 24.0,
                     color: ColorRole::OnSurfaceVariant,
                 },
@@ -1369,22 +1345,22 @@ fn engine_card(
     let action = if component.is_none() {
         card_status_icon(
             &format!("{key}.builtin"),
-            MaterialIcon::CheckCircleOutlineRounded,
+            MaterialIcon::CheckCircleOutline,
             ColorRole::OnSurfaceVariant,
         )
     } else if !supported {
         card_status_icon(
             &format!("{key}.blocked"),
-            MaterialIcon::BlockRounded,
+            MaterialIcon::BlockOutlined,
             ColorRole::OnSurfaceVariant,
         )
-    } else if task.is_some_and(|task| {
-        matches!(task.phase, TaskPhase::Failed | TaskPhase::Cancelled)
-    }) {
+    } else if task
+        .is_some_and(|task| matches!(task.phase, TaskPhase::Failed | TaskPhase::Cancelled))
+    {
         card_icon_button(
             &format!("runtime-engine-retry-{}", descriptor.engine.wire_name()),
             &format!("重试 {} 运行时", descriptor.engine.label()),
-            MaterialIcon::RefreshRounded,
+            MaterialIcon::Refresh,
             false,
         )
     } else if task.is_none() && can_download {
@@ -1398,13 +1374,13 @@ fn engine_card(
         card_icon_button(
             &format!("runtime-engine-cancel-{}", descriptor.engine.wire_name()),
             &format!("取消 {} 运行时任务", descriptor.engine.label()),
-            MaterialIcon::CloseRounded,
+            MaterialIcon::Close,
             false,
         )
     } else if task.is_some_and(|task| task.phase == TaskPhase::Installed) {
         card_status_icon(
             &format!("{key}.installed"),
-            MaterialIcon::CheckCircleRounded,
+            MaterialIcon::CheckCircle,
             ColorRole::Tertiary,
         )
     } else {
@@ -1422,13 +1398,7 @@ fn engine_card(
     let bottom = View::group(
         format!("{key}.bottom"),
         [
-            text(
-                &format!("{key}.status"),
-                &status,
-                12.0,
-                status_color,
-                false,
-            ),
+            text(&format!("{key}.status"), &status, 12.0, status_color, false),
             action,
         ],
     )
@@ -1462,8 +1432,7 @@ fn engine_card(
         );
     }
     rows.push(bottom);
-    let content = View::group(format!("{key}.content"), rows)
-    .with_layout(Layout {
+    let content = View::group(format!("{key}.content"), rows).with_layout(Layout {
         padding: 12.0,
         gap: 6.0,
         grow: 1.0,
@@ -1579,19 +1548,18 @@ fn software_component_row(
         trailing.push(card_icon_button(
             &format!("runtime-import-{}", component.id),
             &format!("从外部文件导入 {}", component.display_name),
-            MaterialIcon::ArchiveOutlined,
+            MaterialIcon::UploadFileOutlined,
             true,
         ));
     }
     let active = task.is_some_and(|task| task.phase.active());
-    let failed = task.is_some_and(|task| {
-        matches!(task.phase, TaskPhase::Failed | TaskPhase::Cancelled)
-    });
+    let failed =
+        task.is_some_and(|task| matches!(task.phase, TaskPhase::Failed | TaskPhase::Cancelled));
     if failed {
         trailing.push(card_icon_button(
             &format!("runtime-retry-{}", component.id),
             &format!("重试 {}", component.display_name),
-            MaterialIcon::RefreshRounded,
+            MaterialIcon::Refresh,
             false,
         ));
     } else if task.is_none() && supported && component.default_downloadable && !blocked {
@@ -1605,14 +1573,16 @@ fn software_component_row(
         trailing.push(card_icon_button(
             &format!("runtime-cancel-{}", component.id),
             &format!("取消 {}", component.display_name),
-            MaterialIcon::CloseRounded,
+            MaterialIcon::Close,
             false,
         ));
     } else if task.is_some_and(|task| task.phase == TaskPhase::Installed) {
         trailing.push(card_status_icon(
             &format!("{key}.installed-icon"),
-            task.map(|task| task.phase.icon()).unwrap_or(MaterialIcon::CheckCircleRounded),
-            task.map(|task| task.phase.color()).unwrap_or(ColorRole::Tertiary),
+            task.map(|task| task.phase.icon())
+                .unwrap_or(MaterialIcon::CheckCircle),
+            task.map(|task| task.phase.color())
+                .unwrap_or(ColorRole::Tertiary),
         ));
     } else {
         trailing.push(card_status_icon(
@@ -1716,26 +1686,46 @@ fn software_component_row(
                 View::group(
                     format!("{key}.actions"),
                     [
-                        AppExpressiveButton::new("一键下载并验证", ButtonStyle::Filled)
-                            .icon(MaterialIcon::FactCheckOutlined)
+                        MaterialButton::new(
+                            format!("runtime-verify-{}", component.id),
+                            "一键下载并验证",
+                            ButtonStyle::Filled,
+                        )
+                            .icon(MaterialIcon::ScienceOutlined)
                             .disabled(true)
-                            .view(format!("runtime-verify-{}", component.id)),
-                        AppExpressiveButton::new("处理本地文件", ButtonStyle::Outlined)
+                            .view(),
+                        MaterialButton::new(
+                            format!("runtime-process-{}", component.id),
+                            "处理本地文件",
+                            ButtonStyle::Outlined,
+                        )
                             .icon(MaterialIcon::ImageOutlined)
                             .disabled(true)
-                            .view(format!("runtime-process-{}", component.id)),
-                        AppExpressiveButton::new("重新安装", ButtonStyle::Outlined)
-                            .icon(MaterialIcon::RestartAltRounded)
+                            .view(),
+                        MaterialButton::new(
+                            format!("runtime-reinstall-{}", component.id),
+                            "重新安装",
+                            ButtonStyle::Outlined,
+                        )
+                            .icon(MaterialIcon::SystemUpdateAlt)
                             .disabled(!actions_enabled)
-                            .view(format!("runtime-reinstall-{}", component.id)),
-                        AppExpressiveButton::new("删除", ButtonStyle::Text)
-                            .icon(MaterialIcon::DeleteForeverOutlined)
+                            .view(),
+                        MaterialButton::new(
+                            format!("runtime-delete-{}", component.id),
+                            "删除",
+                            ButtonStyle::Text,
+                        )
+                            .icon(MaterialIcon::DeleteOutline)
                             .disabled(!actions_enabled || installation.is_none())
-                            .view(format!("runtime-delete-{}", component.id)),
-                        AppExpressiveButton::new("取消", ButtonStyle::Text)
-                            .icon(MaterialIcon::CloseRounded)
+                            .view(),
+                        MaterialButton::new(
+                            format!("runtime-cancel-model-{}", component.id),
+                            "取消",
+                            ButtonStyle::Text,
+                        )
+                            .icon(MaterialIcon::Close)
                             .disabled(!active)
-                            .view(format!("runtime-cancel-model-{}", component.id)),
+                            .view(),
                     ],
                 )
                 .with_layout(Layout {
@@ -1753,38 +1743,40 @@ fn software_component_row(
         children.push(details);
     }
     if let Some(task) = task {
-        let mut task_rows = vec![View::group(
-            format!("{key}.task-heading"),
-            [
-                text(
-                    &format!("{key}.task-phase"),
-                    task.phase.label(),
-                    12.0,
-                    ColorRole::OnSurface,
-                    false,
-                ),
-                text(
-                    &format!("{key}.task-bytes"),
-                    &if task.total_bytes > 0 {
-                        format!(
-                            "{} / {}",
-                            format_bytes(task.received_bytes),
-                            format_bytes(task.total_bytes)
-                        )
-                    } else {
-                        String::new()
-                    },
-                    12.0,
-                    ColorRole::OnSurfaceVariant,
-                    false,
-                ),
-            ],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            gap: 8.0,
-            ..Layout::default()
-        })];
+        let mut task_rows = vec![
+            View::group(
+                format!("{key}.task-heading"),
+                [
+                    text(
+                        &format!("{key}.task-phase"),
+                        task.phase.label(),
+                        12.0,
+                        ColorRole::OnSurface,
+                        false,
+                    ),
+                    text(
+                        &format!("{key}.task-bytes"),
+                        &if task.total_bytes > 0 {
+                            format!(
+                                "{} / {}",
+                                format_bytes(task.received_bytes),
+                                format_bytes(task.total_bytes)
+                            )
+                        } else {
+                            String::new()
+                        },
+                        12.0,
+                        ColorRole::OnSurfaceVariant,
+                        false,
+                    ),
+                ],
+            )
+            .with_layout(Layout {
+                direction: Direction::Row,
+                gap: 8.0,
+                ..Layout::default()
+            }),
+        ];
         if task.phase == TaskPhase::Downloading
             && let Some(progress) = task.progress()
         {
@@ -1884,10 +1876,7 @@ fn engine_dialog_body(
         ));
         if let Some(check) = version_check {
             if check.checking {
-                sections.push((
-                    "项目仓库版本",
-                    "正在检查项目兼容仓库的当前版本…".into(),
-                ));
+                sections.push(("项目仓库版本", "正在检查项目兼容仓库的当前版本…".into()));
             } else if let Some(status) = &check.status {
                 sections.push((
                     "项目仓库版本",
@@ -1937,37 +1926,39 @@ fn engine_dialog_body(
     }
     let mut children = Vec::new();
     for (index, (title, body)) in sections.into_iter().enumerate() {
-        children.push(View::group(
-            format!("runtime-engine-detail-{index}"),
-            [
-                View::new(
-                    format!("runtime-engine-detail-{index}.title"),
-                    Widget::Text {
-                        text: title.into(),
-                        size: 14.0,
-                        color: ColorRole::OnSurface,
-                        heading: false,
-                    },
-                )
-                .with_text_format(TextFormat {
-                    weight: 500.0,
-                    line_height: Some(20.0 / 14.0),
-                    ..TextFormat::default()
-                }),
-                text(
-                    &format!("runtime-engine-detail-{index}.body"),
-                    &body,
-                    14.0,
-                    ColorRole::OnSurfaceVariant,
-                    false,
-                ),
-            ],
-        )
-        .with_layout(Layout {
-            gap: 3.0,
-            stretch_children: true,
-            ..Layout::default()
-        }));
+        children.push(
+            View::group(
+                format!("runtime-engine-detail-{index}"),
+                [
+                    View::new(
+                        format!("runtime-engine-detail-{index}.title"),
+                        Widget::Text {
+                            text: title.into(),
+                            size: 14.0,
+                            color: ColorRole::OnSurface,
+                            heading: false,
+                        },
+                    )
+                    .with_text_format(TextFormat {
+                        weight: 500.0,
+                        line_height: Some(20.0 / 14.0),
+                        ..TextFormat::default()
+                    }),
+                    text(
+                        &format!("runtime-engine-detail-{index}.body"),
+                        &body,
+                        14.0,
+                        ColorRole::OnSurfaceVariant,
+                        false,
+                    ),
+                ],
+            )
+            .with_layout(Layout {
+                gap: 3.0,
+                stretch_children: true,
+                ..Layout::default()
+            }),
+        );
     }
     if let Some(task) = task
         && task.phase == TaskPhase::Downloading
@@ -2038,7 +2029,15 @@ fn build_official_warning(
     let metrics = DialogChildMetrics {
         icon_height: None,
         title_height: measure_text_height(font, theme, title_text, 20.0, content_width, 600.0, 1.4),
-        content_height: measure_text_height(font, theme, body_text, 14.0, content_width, 400.0, 20.0 / 14.0),
+        content_height: measure_text_height(
+            font,
+            theme,
+            body_text,
+            14.0,
+            content_width,
+            400.0,
+            20.0 / 14.0,
+        ),
         actions_height: 48.0,
     };
     let actions = vec![
@@ -2063,14 +2062,7 @@ fn build_official_warning(
         semantic_title: title_text.into(),
         ..AppMaterialDialog::default()
     };
-    (
-        OFFICIAL_DIALOG,
-        title,
-        body,
-        metrics,
-        actions,
-        dialog,
-    )
+    (OFFICIAL_DIALOG, title, body, metrics, actions, dialog)
 }
 
 fn build_engine_dialog(
@@ -2137,8 +2129,7 @@ fn build_engine_dialog(
     });
     let mut actions = Vec::new();
     if component.is_some_and(|item| {
-        item.repository.starts_with("Gamelauncher-engine-")
-            && project_target_supported
+        item.repository.starts_with("Gamelauncher-engine-") && project_target_supported
     }) {
         actions.push(action_button(
             &format!("engine-check-update-{}", engine.wire_name()),
@@ -2160,17 +2151,14 @@ fn build_engine_dialog(
         ));
     }
     let active = task.is_some_and(|task| task.phase.active());
-    let failed = task.is_some_and(|task| {
-        matches!(task.phase, TaskPhase::Failed | TaskPhase::Cancelled)
-    });
+    let failed =
+        task.is_some_and(|task| matches!(task.phase, TaskPhase::Failed | TaskPhase::Cancelled));
     let update_available = version_check
         .and_then(|check| check.status.as_ref())
         .is_some_and(VersionStatus::update_available);
-    if component.is_some_and(|item| {
-        project_target_supported && item.default_downloadable
-    }) && (task.is_none()
-        || (task.is_some_and(|task| task.phase == TaskPhase::Installed)
-            && update_available))
+    if component.is_some_and(|item| project_target_supported && item.default_downloadable)
+        && (task.is_none()
+            || (task.is_some_and(|task| task.phase == TaskPhase::Installed) && update_available))
     {
         actions.push(action_button(
             &format!("runtime-engine-detail-download-{}", engine.wire_name()),
@@ -2215,14 +2203,7 @@ fn build_engine_dialog(
         semantic_title: title_text,
         ..AppMaterialDialog::default()
     };
-    (
-        ENGINE_DIALOG,
-        title,
-        body,
-        metrics,
-        actions,
-        dialog,
-    )
+    (ENGINE_DIALOG, title, body, metrics, actions, dialog)
 }
 
 fn build_delete_dialog(
@@ -2279,14 +2260,7 @@ fn build_delete_dialog(
         actions_height: 48.0,
     };
     let actions = vec![
-        action_button(
-            DELETE_CANCEL,
-            "取消",
-            ButtonStyle::Text,
-            false,
-            font,
-            theme,
-        ),
+        action_button(DELETE_CANCEL, "取消", ButtonStyle::Text, false, font, theme),
         action_button(
             DELETE_CONFIRM,
             "删除",
@@ -2300,14 +2274,7 @@ fn build_delete_dialog(
         semantic_title: title_text,
         ..AppMaterialDialog::default()
     };
-    (
-        DELETE_DIALOG,
-        title,
-        body,
-        metrics,
-        actions,
-        dialog,
-    )
+    (DELETE_DIALOG, title, body, metrics, actions, dialog)
 }
 
 fn estimate_body_height(
@@ -2429,13 +2396,7 @@ fn outcome(changed: bool) -> RuntimeComponentsOutcome {
     }
 }
 
-fn text(
-    key: &str,
-    value: &str,
-    size: f32,
-    color: ColorRole,
-    heading: bool,
-) -> View {
+fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> View {
     View::new(
         key,
         Widget::Text {
@@ -2512,10 +2473,12 @@ mod tests {
                 "missing {key}"
             );
         }
-        assert!(!snapshot
-            .nodes
-            .iter()
-            .any(|node| node.key == "runtime-component-rife"));
+        assert!(
+            !snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == "runtime-component-rife")
+        );
     }
 
     #[test]

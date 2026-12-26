@@ -42,13 +42,7 @@ pub struct ResourceDetailController {
 
 impl ResourceDetailController {
     pub fn new(record: CatalogRecord, show_guides_first: bool, service: CatalogService) -> Self {
-        Self::new_with_context(
-            record,
-            show_guides_first,
-            String::new(),
-            service,
-            None,
-        )
+        Self::new_with_context(record, show_guides_first, String::new(), service, None)
     }
 
     pub fn new_with_context(
@@ -59,12 +53,7 @@ impl ResourceDetailController {
         sources: Option<ResourceSourceCatalog>,
     ) -> Self {
         let names = record.names().map(str::to_string).collect();
-        let search = DetailSearchState::new(
-            service.clone(),
-            sources,
-            names,
-            initial_query,
-        );
+        let search = DetailSearchState::new(service.clone(), sources, names, initial_query);
         Self {
             service,
             record,
@@ -165,10 +154,8 @@ impl ResourceDetailController {
             .collect();
         if self.guides_open && self.guides.is_none() {
             if let Some(work_id) = self.nextmoe_work_id() {
-                let mut guides = ResourceGuidesController::with_service(
-                    work_id,
-                    self.service.clone(),
-                );
+                let mut guides =
+                    ResourceGuidesController::with_service(work_id, self.service.clone());
                 guides.activate();
                 self.guides = Some(guides);
             } else {
@@ -187,8 +174,7 @@ impl ResourceDetailController {
             return;
         };
         self.guides_open = true;
-        let mut guides =
-            ResourceGuidesController::with_service(work_id, self.service.clone());
+        let mut guides = ResourceGuidesController::with_service(work_id, self.service.clone());
         guides.activate();
         self.guides = Some(guides);
     }
@@ -239,7 +225,9 @@ impl ResourceDetailController {
                 changed = true;
                 match result {
                     Ok(detail) => self.loaded_details.push(detail),
-                    Err(failure) => self.detail_failures.push(format_detail_failure(&label, failure)),
+                    Err(failure) => self
+                        .detail_failures
+                        .push(format_detail_failure(&label, failure)),
                 }
             }
             if self.pending_details.is_empty() {
@@ -248,8 +236,7 @@ impl ResourceDetailController {
             }
         }
         if matches!(self.characters, CharactersState::Loading(_)) {
-            let state =
-                std::mem::replace(&mut self.characters, CharactersState::NotRequested);
+            let state = std::mem::replace(&mut self.characters, CharactersState::NotRequested);
             if let CharactersState::Loading(mut pending) = state {
                 if let Some(result) = pending.try_take() {
                     self.characters = match result {
@@ -348,17 +335,24 @@ mod tests {
                     "search.release" => return json!({"ok": true, "error": null, "result": {"jobId": 4}}).to_string(),
                     _ => {}
                 }
-                let provider = request["arguments"]["provider"].as_str().unwrap_or_default();
+                let provider = request["arguments"]["provider"]
+                    .as_str()
+                    .unwrap_or_default();
                 if provider == "dlsite" {
                     json!({"ok": false, "result": null, "error": {"code": "transport_timeout", "message": "超时"}}).to_string()
                 } else {
-                    let mut item = record(provider, request["arguments"]["id"].as_str().unwrap_or_default(), "Detailed");
+                    let mut item = record(
+                        provider,
+                        request["arguments"]["id"].as_str().unwrap_or_default(),
+                        "Detailed",
+                    );
                     if provider == "nextmoe" {
                         item.description = Some("本地化详情".into());
-                        item.links.push(crate::resource_catalog_service::CatalogLink {
-                            label: "VNDB".into(),
-                            url: "https://vndb.org/v120".into(),
-                        });
+                        item.links
+                            .push(crate::resource_catalog_service::CatalogLink {
+                                label: "VNDB".into(),
+                                url: "https://vndb.org/v120".into(),
+                            });
                     }
                     json!({"ok": true, "error": null, "result": item}).to_string()
                 }
@@ -390,10 +384,16 @@ mod tests {
         settle(&mut controller);
         assert_eq!(controller.detail_failures(), ["DLsite：超时"]);
         assert_eq!(controller.detail_error(), None);
-        assert_eq!(controller.record().description.as_deref(), Some("本地化详情"));
+        assert_eq!(
+            controller.record().description.as_deref(),
+            Some("本地化详情")
+        );
         assert_eq!(controller.record().source_references.len(), 3);
         assert_eq!(
-            calls.lock().expect("calls").iter()
+            calls
+                .lock()
+                .expect("calls")
+                .iter()
                 .filter(|request| request["method"] == "catalog.detail")
                 .count(),
             3

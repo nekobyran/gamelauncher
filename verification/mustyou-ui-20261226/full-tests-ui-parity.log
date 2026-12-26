@@ -1,0 +1,1596 @@
+[build-gate] Physical admission limit <80.0% (requested 80.0%).
+[build-gate] New Job excludes logical CPU 16 from its affinity mask.
+[build-gate] Starting cargo.exe with 2 worker(s).
+warning: method `present_bgra` is never used
+   --> D:\vibecoding\project\material-design\project\rustui-rust\crates\ui-platform\src\window_backdrop\windows.rs:183:19
+    |
+ 43 | impl WindowBackdrop {
+    | ------------------- method in this implementation
+...
+183 |     pub(crate) fn present_bgra(
+    |                   ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ui-platform` (lib) generated 1 warning
+warning: unused import: `Size`
+ --> D:\vibecoding\project\material-design\project\rustui-rust\crates\ui-flutterdesign\src\controls\image_editor.rs:6:73
+  |
+6 |     Affine, Color, Image, PixelBuffer, Point, Rect, RenderError, Scene, Size, TextStyle,
+  |                                                                         ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ui-flutterdesign` (lib) generated 1 warning (run `cargo fix --lib -p ui-flutterdesign` to apply 1 suggestion)
+warning: method `snapshot` is never used
+   --> D:\vibecoding\project\material-design\project\rustui-rust\src\gallery\mod.rs:242:19
+    |
+236 | impl Gallery {
+    | ------------ method in this implementation
+...
+242 |     pub(crate) fn snapshot(&self) -> Snapshot {
+    |                   ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rustui-rust` (lib) generated 1 warning
+warning: use of deprecated associated function `rustls::client::WebPkiServerVerifier::builder`: use `builder_with_provider()` to specify an explicit CryptoProvider
+   --> D:\vibecoding\project\gamelaucher\resource\code\launcher-core-rust\src\resource_search\transport.rs:533:58
+    |
+533 |     let verifier = rustls::client::WebPkiServerVerifier::builder(std::sync::Arc::new(root_store()))
+    |                                                          ^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: use of deprecated associated function `rustls::ClientConfig::builder`: use `builder_with_provider()` instead
+   --> D:\vibecoding\project\gamelaucher\resource\code\launcher-core-rust\src\resource_search\transport.rs:536:27
+    |
+536 |     rustls::ClientConfig::builder()
+    |                           ^^^^^^^
+
+warning: `gamelaucher_core` (lib) generated 2 warnings
+   Compiling gamelaucher_must_you v1.3.0 (D:\vibecoding\project\gamelaucher\project\gamelaucher_must_you)
+warning: unused imports: `AppMasterDetailSelectionTile`, `AppMasterDetailSelectionTransition`, and `controls::AppTextButtonIcon`
+  --> src\ai_workbench_ui.rs:10:9
+   |
+10 |         controls::AppTextButtonIcon,
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+11 |         settings::{
+12 |             AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Density`
+  --> src\app.rs:12:16
+   |
+12 |     material::{Density, Theme, ThemeConfig, measure_styled},
+   |                ^^^^^^^
+
+warning: unused import: `Size`
+  --> src\compatibility_lab_ui.rs:17:75
+   |
+17 |         ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot,
+   |                                                                           ^^^^
+
+warning: unused imports: `CompatibilityLabError` and `accepted_evidence_kinds`
+  --> src\compatibility_lab_ui.rs:39:66
+   |
+39 |         CompatibilityLabAutomatedSignal, CompatibilityLabEngine, CompatibilityLabError,
+   |                                                                  ^^^^^^^^^^^^^^^^^^^^^
+...
+43 |         accepted_evidence_kinds, evidence_requirement_label, runtime_component_supported_on_host,
+   |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `CStr`
+   --> src\graphics_pipeline.rs:155:20
+    |
+155 |     use std::ffi::{CStr, CString, c_char, c_void};
+    |                    ^^^^
+
+warning: unused import: `REQUIRED_SNAPSHOT_KEYS_TEXT`
+    --> src\package_editor.rs:3173:17
+     |
+3173 | use manifests::{REQUIRED_SNAPSHOT_KEYS_TEXT, build_runtime_snapshot};
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HashSet`
+ --> src\resource_detail_search.rs:4:28
+  |
+4 |     collections::{HashMap, HashSet},
+  |                            ^^^^^^^
+
+warning: unused imports: `AppSwitch`, `CornerRadii`, `Size`, and `measure_styled`
+  --> src\runtime_overlay.rs:11:42
+   |
+11 |         ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, Size,
+   |                                          ^^^^^^^^^^^                                   ^^^^
+...
+16 |         AppAnchoredDropdown, AppDropdownItem, AppSlider, AppSwitch, DropdownOutput,
+   |                                                          ^^^^^^^^^
+...
+21 |         AppFloatingActionButton, Theme, measure_styled,
+   |                                         ^^^^^^^^^^^^^^
+
+warning: unused imports: `Command`, `Stdio`, `SystemTime`, and `UNIX_EPOCH`
+  --> src\runtime_overlay_window.rs:12:15
+   |
+12 |     process::{Command, Stdio},
+   |               ^^^^^^^  ^^^^^
+13 |     sync::mpsc::{self, TryRecvError},
+14 |     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+   |                               ^^^^^^^^^^  ^^^^^^^^^^
+
+warning: unused import: `OVERLAY_MODE_FLAG`
+  --> src\runtime_overlay_window.rs:24:5
+   |
+24 |     OVERLAY_MODE_FLAG, RuntimeOverlayAction, RuntimeOverlayInfo, RuntimeOverlayMetrics,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Snapshot`
+  --> src\scrape_select_ui.rs:12:88
+   |
+12 |         ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, Snapshot,
+   |                                                                                        ^^^^^^^^
+
+warning: unused imports: `AppSettingsButtonGroup` and `model::HitTargetStyle`
+  --> src\settings_ui.rs:12:35
+   |
+12 |         TextFormat, View, Widget, model::HitTargetStyle,
+   |                                   ^^^^^^^^^^^^^^^^^^^^^
+...
+27 |         settings_tiles::{AppSettingsButtonGroup, AppSettingsTile},
+   |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ScreenTranslationSettings`
+  --> src\settings_ui.rs:35:35
+   |
+35 |         ScreenTranslationProfile, ScreenTranslationSettings, luna_base_uri, openai_completions_uri,
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `Rect`, `Size as DrawSize`, `TextStyle`, and `material::Theme`
+  --> src\settings_ui_helpers.rs:9:5
+   |
+ 9 |     material::Theme,
+   |     ^^^^^^^^^^^^^^^
+10 |     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
+   |                           ^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^
+
+warning: unused import: `Path`
+ --> src\translation_secret_store.rs:7:12
+  |
+7 |     path::{Path, PathBuf},
+  |            ^^^^
+
+warning: unused imports: `AppExpressiveButton`, `Size`, and `measure_styled`
+  --> src\virtual_control_macro_editor_ui.rs:11:93
+   |
+11 |         AbsolutePosition, ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size,
+   |                                                                                             ^^^^
+...
+22 |     material::{AppExpressiveButton, Theme, measure_styled},
+   |                ^^^^^^^^^^^^^^^^^^^         ^^^^^^^^^^^^^^
+
+warning: unused import: `WS_MINIMIZEBOX`
+  --> src\windows_runtime_targets.rs:25:9
+   |
+25 |         WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+   |         ^^^^^^^^^^^^^^
+
+warning: unused import: `AppExpressiveButton`
+  --> src\virtual_control_macro_editor_ui.rs:22:16
+   |
+22 |     material::{AppExpressiveButton, Theme, measure_styled},
+   |                ^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `scanned`
+   --> src\compatibility_lab_ui.rs:184:21
+    |
+184 |         if let Some(scanned) = &scanned {
+    |                     ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_scanned`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `id`
+   --> src\engine_status.rs:362:32
+    |
+362 | pub fn probe_external_launcher(id: &str) -> ExternalAvailability {
+    |                                ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `expected_etag` is never read
+    --> src\official_game_download.rs:1247:17
+     |
+1247 |                 expected_etag = None;
+     |                 ^^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `height`
+   --> src\runtime_overlay_window.rs:407:9
+    |
+407 |         height: i32,
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_height`
+
+warning: unused variable: `apply_receiver`
+  --> src\scrape_select_ui.rs:91:28
+   |
+91 |         let (apply_sender, apply_receiver) = mpsc::channel();
+   |                            ^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_apply_receiver`
+
+warning: unused variable: `theme`
+   --> src\scrape_select_ui.rs:267:9
+    |
+267 |         theme: &Theme,
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_theme`
+
+warning: variable does not need to be mutable
+   --> src\scrape_select_ui.rs:472:13
+    |
+472 |         let mut tile = AppMasterDetailSelectionTile::new(candidate.title.clone())
+    |             ----^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `theme`
+   --> src\virtual_controls_ui.rs:785:9
+    |
+785 |         theme: &Theme,
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_theme`
+
+warning: unused variable: `reduce_motion`
+   --> src\virtual_controls_ui.rs:787:9
+    |
+787 |         reduce_motion: bool,
+    |         ^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_reduce_motion`
+
+warning: unused variable: `height`
+   --> src\virtual_controls_ui.rs:920:9
+    |
+920 |         height: f32,
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_height`
+
+warning: associated items `load_default` and `save_default` are never used
+   --> src\ai_workbench.rs:176:12
+    |
+115 | impl AiWorkbenchConfig {
+    | ---------------------- associated items in this implementation
+...
+176 |     pub fn load_default() -> AiWorkbenchResult<Self> {
+    |            ^^^^^^^^^^^^
+...
+200 |     pub fn save_default(&self) -> AiWorkbenchResult<()> {
+    |            ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `path` is never used
+   --> src\ai_workbench.rs:298:12
+    |
+289 | impl AiWorkbenchSecretStore {
+    | --------------------------- method in this implementation
+...
+298 |     pub fn path(&self) -> &Path {
+    |            ^^^^
+
+warning: associated items `new` and `root` are never used
+   --> src\ai_workbench.rs:874:12
+    |
+859 | impl AiWorkbenchWorkspace {
+    | ------------------------- associated items in this implementation
+...
+874 |     pub fn new(game: AiWorkbenchGame) -> AiWorkbenchResult<Self> {
+    |            ^^^
+...
+882 |     pub fn root(&self) -> &Path {
+    |            ^^^^
+
+warning: associated function `default_client` is never used
+    --> src\ai_workbench.rs:2375:12
+     |
+2374 | impl AiWorkbenchClient {
+     | ---------------------- associated function in this implementation
+2375 |     pub fn default_client() -> Self {
+     |            ^^^^^^^^^^^^^^
+
+warning: method `has_workspace` is never used
+   --> src\ai_workbench_ui.rs:127:12
+    |
+ 59 | impl AiWorkbenchUi {
+    | ------------------ method in this implementation
+...
+127 |     pub fn has_workspace(&self) -> bool {
+    |            ^^^^^^^^^^^^^
+
+warning: method `address_focused` is never used
+  --> src\browser_ui.rs:62:12
+   |
+39 | impl BrowserUi {
+   | -------------- method in this implementation
+...
+62 |     pub fn address_focused(&self) -> bool {
+   |            ^^^^^^^^^^^^^^^
+
+warning: field `id` is never read
+  --> src\catalog.rs:12:9
+   |
+11 | pub struct ResourceCategory {
+   |            ---------------- field in this struct
+12 |     pub id: String,
+   |         ^^
+
+warning: constant `MAXIMUM_EMBEDDED_READ` is never used
+  --> src\compatibility_lab.rs:40:7
+   |
+40 | const MAXIMUM_EMBEDDED_READ: usize = 262_144;
+   |       ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `as_str` is never used
+   --> src\compatibility_lab.rs:199:18
+    |
+198 | impl CompatibilityLabStageStatus {
+    | -------------------------------- method in this implementation
+199 |     pub const fn as_str(self) -> &'static str {
+    |                  ^^^^^^
+
+warning: method `as_str` is never used
+   --> src\compatibility_lab.rs:229:18
+    |
+228 | impl CompatibilityLabOutcome {
+    | ---------------------------- method in this implementation
+229 |     pub const fn as_str(self) -> &'static str {
+    |                  ^^^^^^
+
+warning: method `as_str` is never used
+   --> src\compatibility_lab.rs:254:18
+    |
+253 | impl CompatibilityLabObservationKind {
+    | ------------------------------------ method in this implementation
+254 |     pub const fn as_str(self) -> &'static str {
+    |                  ^^^^^^
+
+warning: method `satisfies_stage` is never used
+   --> src\compatibility_lab.rs:291:18
+    |
+290 | impl CompatibilityLabAutomatedSignal {
+    | ------------------------------------ method in this implementation
+291 |     pub const fn satisfies_stage(self) -> bool {
+    |                  ^^^^^^^^^^^^^^^
+
+warning: methods `stage` and `automated_observations_for` are never used
+   --> src\compatibility_lab.rs:391:12
+    |
+386 | impl CompatibilityLabRun {
+    | ------------------------ methods in this implementation
+...
+391 |     pub fn stage(&self, id: CompatibilityLabStageId) -> Option<&CompatibilityLabStage> {
+    |            ^^^^^
+...
+419 |     pub fn automated_observations_for(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `installed` and `update_available` are never used
+   --> src\compatibility_lab.rs:507:12
+    |
+506 | impl CompatibilityLabRuntimeStatus {
+    | ---------------------------------- methods in this implementation
+507 |     pub fn installed(&self) -> bool {
+    |            ^^^^^^^^^
+...
+511 |     pub fn update_available(&self) -> bool {
+    |            ^^^^^^^^^^^^^^^^
+
+warning: associated items `at`, `store`, and `session_id` are never used
+    --> src\compatibility_lab.rs:1226:12
+     |
+1221 | impl CompatibilityLabService {
+     | ---------------------------- associated items in this implementation
+...
+1226 |     pub fn at(path: impl Into<PathBuf>) -> Self {
+     |            ^^
+...
+1248 |     pub fn store(&self) -> &CompatibilityLabStore {
+     |            ^^^^^
+...
+1252 |     pub fn session_id(&self) -> &str {
+     |            ^^^^^^^^^^
+
+warning: function `text_action` is never used
+    --> src\compatibility_lab_ui.rs:2103:4
+     |
+2103 | fn text_action(
+     |    ^^^^^^^^^^^
+
+warning: struct `AndroidPackageProbe` is never constructed
+   --> src\engine_status.rs:162:12
+    |
+162 | pub struct AndroidPackageProbe {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `AndroidLauncherSpec` is never constructed
+   --> src\engine_status.rs:170:8
+    |
+170 | struct AndroidLauncherSpec {
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `ANDROID_LAUNCHER_SPECS` is never used
+   --> src\engine_status.rs:178:7
+    |
+178 | const ANDROID_LAUNCHER_SPECS: &[AndroidLauncherSpec] = &[
+    |       ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `android_launcher_spec` is never used
+   --> src\engine_status.rs:220:4
+    |
+220 | fn android_launcher_spec(id: &str) -> Option<&'static AndroidLauncherSpec> {
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `android_probe_packages` is never used
+   --> src\engine_status.rs:224:4
+    |
+224 | fn android_probe_packages(spec: &AndroidLauncherSpec) -> Vec<&'static str> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `evaluate_android_launcher` is never used
+   --> src\engine_status.rs:238:4
+    |
+238 | fn evaluate_android_launcher(id: &str, probes: &[AndroidPackageProbe]) -> ExternalAvailability {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variants `Available`, `Degraded`, and `Unavailable` are never constructed
+   --> src\engine_status.rs:337:5
+    |
+336 | pub enum ExternalAvailabilityState {
+    |          ------------------------- variants in this enum
+337 |     Available,
+    |     ^^^^^^^^^
+338 |     Degraded,
+    |     ^^^^^^^^
+339 |     Unsupported,
+340 |     Unavailable,
+    |     ^^^^^^^^^^^
+    |
+    = note: `ExternalAvailabilityState` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `simulator_manifest_present` is never used
+   --> src\engine_status.rs:553:8
+    |
+553 | pub fn simulator_manifest_present(runtime_root: &Path) -> bool {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_game` is never used
+  --> src\game_launch.rs:44:12
+   |
+43 | impl GameLaunchConfig {
+   | --------------------- associated function in this implementation
+44 |     pub fn from_game(game: &GameEntry) -> Self {
+   |            ^^^^^^^^^
+
+warning: fields `title`, `executable`, `exit_code`, and `logs` are never read
+   --> src\game_launch.rs:284:9
+    |
+283 | pub struct GameLaunchSnapshot {
+    |            ------------------ fields in this struct
+284 |     pub title: String,
+    |         ^^^^^
+285 |     pub executable: PathBuf,
+    |         ^^^^^^^^^^
+...
+291 |     pub exit_code: Option<i32>,
+    |         ^^^^^^^^^
+292 |     pub first_frame: Option<GameFirstFrameEvidence>,
+293 |     pub logs: Vec<GameLaunchLogLine>,
+    |         ^^^^
+    |
+    = note: `GameLaunchSnapshot` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: fields `width`, `height`, and `score` are never read
+   --> src\game_launch.rs:305:5
+    |
+302 | struct WindowCandidate {
+    |        --------------- fields in this struct
+...
+305 |     width: u32,
+    |     ^^^^^
+306 |     height: u32,
+    |     ^^^^^^
+307 |     score: u64,
+    |     ^^^^^
+
+warning: struct `WindowEnumeration` is never constructed
+   --> src\game_launch.rs:311:8
+    |
+311 | struct WindowEnumeration {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: methods `title` and `is_terminal` are never used
+   --> src\game_launch.rs:488:12
+    |
+335 | impl GameLaunchSession {
+    | ---------------------- methods in this implementation
+...
+488 |     pub fn title(&self) -> &str {
+    |            ^^^^^
+...
+500 |     pub fn is_terminal(&self) -> bool {
+    |            ^^^^^^^^^^^
+
+warning: function `enum_window` is never used
+   --> src\game_launch.rs:772:27
+    |
+772 | unsafe extern "system" fn enum_window(
+    |                           ^^^^^^^^^^^
+
+warning: function `resolved_executable_for_game` is never used
+    --> src\game_launch.rs:1013:8
+     |
+1013 | pub fn resolved_executable_for_game(game: &GameEntry) -> PathBuf {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `wants_continuous_frames`, `phase`, and `set_viewport` are never used
+   --> src\game_launch_ui.rs:270:12
+    |
+ 41 | impl GameLaunchUi {
+    | ----------------- methods in this implementation
+...
+270 |     pub fn wants_continuous_frames(&self) -> bool {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+...
+274 |     pub fn phase(&self) -> GameLaunchPhase {
+    |            ^^^^^
+...
+308 |     pub fn set_viewport(&mut self, width: u32, height: u32) {
+    |            ^^^^^^^^^^^^
+
+warning: function `wine_direct_x_api` is never used
+   --> src\game_launch_ui.rs:910:4
+    |
+910 | fn wine_direct_x_api(value: &str) -> &'static str {
+    |    ^^^^^^^^^^^^^^^^^
+
+warning: constant `SPACING_XXS` is never used
+  --> src\game_launcher_layout.rs:17:11
+   |
+17 | pub const SPACING_XXS: f32 = 4.0;
+   |           ^^^^^^^^^^^
+
+warning: constant `RADIUS_LARGE` is never used
+  --> src\game_launcher_layout.rs:23:11
+   |
+23 | pub const RADIUS_LARGE: f32 = 20.0;
+   |           ^^^^^^^^^^^^
+
+warning: constant `RADIUS_EXTRA_LARGE` is never used
+  --> src\game_launcher_layout.rs:24:11
+   |
+24 | pub const RADIUS_EXTRA_LARGE: f32 = 28.0;
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: function `surface` is never used
+   --> src\game_launcher_layout.rs:202:8
+    |
+202 | pub fn surface(key: &str, children: Vec<View>) -> View {
+    |        ^^^^^^^
+
+warning: function `card` is never used
+   --> src\game_launcher_layout.rs:219:8
+    |
+219 | pub fn card(key: &str, children: Vec<View>) -> View {
+    |        ^^^^
+
+warning: function `query_capability` is never used
+   --> src\graphics_pipeline.rs:414:8
+    |
+414 | pub fn query_capability() -> Result<GraphicsPipelineState, String> {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: function `configure` is never used
+   --> src\graphics_pipeline.rs:455:8
+    |
+455 | pub fn configure(
+    |        ^^^^^^^^^
+
+warning: function `query_capability` is never used
+   --> src\graphics_pipeline.rs:318:12
+    |
+318 |     pub fn query_capability() -> Result<GraphicsPipelineState, String> {
+    |            ^^^^^^^^^^^^^^^^
+
+warning: function `configure` is never used
+   --> src\graphics_pipeline.rs:365:12
+    |
+365 |     pub fn configure(
+    |            ^^^^^^^^^
+
+warning: function `muy_graphics_query_capability` is never used
+   --> src\graphics_pipeline.rs:214:12
+    |
+214 |         fn muy_graphics_query_capability(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `muy_graphics_configure` is never used
+   --> src\graphics_pipeline.rs:226:12
+    |
+226 |         fn muy_graphics_configure(
+    |            ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `has_dialog` and `mount_dialog` are never used
+   --> src\home_ui.rs:206:12
+    |
+130 | impl HomeUi {
+    | ----------- methods in this implementation
+...
+206 |     pub fn has_dialog(&self) -> bool {
+    |            ^^^^^^^^^^
+...
+963 |     pub fn mount_dialog(
+    |            ^^^^^^^^^^^^
+
+warning: variant `Initializing` is never constructed
+  --> src\krkr_runtime.rs:48:5
+   |
+47 | pub enum KrkrRuntimePhase {
+   |          ---------------- variant in this enum
+48 |     Initializing,
+   |     ^^^^^^^^^^^^
+   |
+   = note: `KrkrRuntimePhase` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `phase` is never used
+   --> src\krkr_runtime.rs:140:12
+    |
+ 99 | impl KrkrRuntimeUi {
+    | ------------------ method in this implementation
+...
+140 |     pub fn phase(&self) -> KrkrRuntimePhase {
+    |            ^^^^^
+
+warning: associated function `from_id` is never used
+  --> src\official_game_catalog.rs:61:12
+   |
+38 | impl OfficialGameCategory {
+   | ------------------------- associated function in this implementation
+...
+61 |     pub fn from_id(id: Option<&str>) -> Self {
+   |            ^^^^^^^
+
+warning: associated items `id`, `declared_by_launcher`, and `from_id` are never used
+   --> src\official_game_catalog.rs:91:18
+    |
+ 90 | impl OfficialAssetPlatform {
+    | -------------------------- associated items in this implementation
+ 91 |     pub const fn id(self) -> &'static str {
+    |                  ^^
+...
+117 |     pub const fn declared_by_launcher(self) -> bool {
+    |                  ^^^^^^^^^^^^^^^^^^^^
+...
+124 |     pub fn from_id(id: Option<&str>) -> Self {
+    |            ^^^^^^^
+
+warning: associated items `id` and `from_id` are never used
+   --> src\official_game_catalog.rs:168:18
+    |
+167 | impl OfficialAssetArchitecture {
+    | ------------------------------ associated items in this implementation
+168 |     pub const fn id(self) -> &'static str {
+    |                  ^^
+...
+190 |     pub fn from_id(id: Option<&str>) -> Self {
+    |            ^^^^^^^
+
+warning: associated items `id` and `from_id` are never used
+   --> src\official_game_catalog.rs:228:18
+    |
+227 | impl OfficialAssetKind {
+    | ---------------------- associated items in this implementation
+228 |     pub const fn id(self) -> &'static str {
+    |                  ^^
+...
+272 |     pub fn from_id(id: Option<&str>) -> Self {
+    |            ^^^^^^^
+
+warning: method `repository_uri` is never used
+   --> src\official_game_catalog.rs:341:12
+    |
+308 | impl OfficialGameSource {
+    | ----------------------- method in this implementation
+...
+341 |     pub fn repository_uri(&self) -> String {
+    |            ^^^^^^^^^^^^^^
+
+warning: method `usable_assets` is never used
+   --> src\official_game_catalog.rs:481:12
+    |
+480 | impl OfficialGameEntry {
+    | ---------------------- method in this implementation
+481 |     pub fn usable_assets(&self) -> Vec<&OfficialGameAsset> {
+    |            ^^^^^^^^^^^^^
+
+warning: method `has_release` is never used
+   --> src\official_game_catalog.rs:499:12
+    |
+498 | impl OfficialGameDetail {
+    | ----------------------- method in this implementation
+499 |     pub fn has_release(&self) -> bool {
+    |            ^^^^^^^^^^^
+
+warning: associated items `with_transport`, `with_maximum_concurrent_resolutions`, and `sources` are never used
+    --> src\official_game_catalog.rs:1168:12
+     |
+1157 | impl OfficialGameCatalogService {
+     | ------------------------------- associated items in this implementation
+...
+1168 |     pub fn with_transport(
+     |            ^^^^^^^^^^^^^^
+...
+1181 |     pub fn with_maximum_concurrent_resolutions(mut self, maximum: usize) -> Self {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1267 |     pub fn sources(&self) -> &[OfficialGameSource] {
+     |            ^^^^^^^
+
+warning: methods `launch_target_resolved` and `engine_id` are never used
+   --> src\official_game_download.rs:227:12
+    |
+226 | impl OfficialGameImportResult {
+    | ----------------------------- methods in this implementation
+227 |     pub fn launch_target_resolved(&self) -> bool {
+    |            ^^^^^^^^^^^^^^^^^^^^^^
+...
+231 |     pub fn engine_id(&self) -> &str {
+    |            ^^^^^^^^^
+
+warning: methods `root` and `start` are never used
+   --> src\official_game_download.rs:412:12
+    |
+380 | impl OfficialGameDownloadService {
+    | -------------------------------- methods in this implementation
+...
+412 |     pub fn root(&self) -> &Path {
+    |            ^^^^
+...
+560 |     pub fn start(&self, id: &str) -> Result<(), OfficialGameDownloadError> {
+    |            ^^^^^
+
+warning: associated items `DIRECT_TARGETS` and `id` are never used
+  --> src\package_editor.rs:80:15
+   |
+79 | impl RuntimePlatform {
+   | -------------------- associated items in this implementation
+80 |     pub const DIRECT_TARGETS: [Self; 5] = [
+   |               ^^^^^^^^^^^^^^
+...
+88 |     pub fn id(self) -> &'static str {
+   |            ^^
+
+warning: method `bitness` is never used
+   --> src\package_editor.rs:148:12
+    |
+121 | impl AndroidAbi {
+    | --------------- method in this implementation
+...
+148 |     pub fn bitness(self) -> u8 {
+    |            ^^^^^^^
+
+warning: associated function `from_id` is never used
+   --> src\package_editor.rs:330:12
+    |
+311 | impl GameRuntimeVariant {
+    | ----------------------- associated function in this implementation
+...
+330 |     pub fn from_id(value: &str) -> Option<Self> {
+    |            ^^^^^^^
+
+warning: variants `Ios` and `Unsupported` are never constructed
+   --> src\package_editor.rs:353:5
+    |
+348 | pub enum PackageHost {
+    |          ----------- variants in this enum
+...
+353 |     Ios,
+    |     ^^^
+354 |     Unsupported,
+    |     ^^^^^^^^^^^
+    |
+    = note: `PackageHost` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `to_contract_json` is never used
+   --> src\package_editor.rs:434:12
+    |
+413 | impl DirectPackageTargetPlan {
+    | ---------------------------- method in this implementation
+...
+434 |     pub fn to_contract_json(&self) -> Value {
+    |            ^^^^^^^^^^^^^^^^
+
+warning: function `windows_target_plans` is never used
+   --> src\package_editor.rs:540:8
+    |
+540 | pub fn windows_target_plans() -> Vec<DirectPackageTargetPlan> {
+    |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: method `resolve` is never used
+   --> src\package_editor.rs:629:12
+    |
+580 | impl AndroidPackageCustomization {
+    | -------------------------------- method in this implementation
+...
+629 |     pub fn resolve(&self) -> PackageEditorResult<ResolvedAndroidPackageCustomization> {
+    |            ^^^^^^^
+
+warning: methods `package_format`, `compile_sdk`, `signing_mode`, and `to_script_arguments` are never used
+   --> src\package_editor.rs:645:12
+    |
+644 | impl ResolvedAndroidPackageCustomization {
+    | ---------------------------------------- methods in this implementation
+645 |     pub fn package_format(&self) -> &'static str {
+    |            ^^^^^^^^^^^^^^
+...
+649 |     pub fn compile_sdk(&self) -> i32 {
+    |            ^^^^^^^^^^^
+...
+653 |     pub fn signing_mode(&self) -> &'static str {
+    |            ^^^^^^^^^^^^
+...
+676 |     pub fn to_script_arguments(&self) -> Vec<String> {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: method `to_script_arguments` is never used
+   --> src\package_editor.rs:876:12
+    |
+839 | impl ResolvedDirectPackageCustomization {
+    | --------------------------------------- method in this implementation
+...
+876 |     pub fn to_script_arguments(&self, include_android_package_parameters: bool) -> Vec<String> {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `PackageGameSourceSelection` is never constructed
+   --> src\package_editor.rs:900:12
+    |
+900 | pub struct PackageGameSourceSelection {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `validate` is never used
+   --> src\package_editor.rs:911:12
+    |
+910 | impl PackageGameSourceSelection {
+    | ------------------------------- method in this implementation
+911 |     pub fn validate(&self) -> PackageEditorResult<ResolvedPackageSource> {
+    |            ^^^^^^^^
+
+warning: field `file_name` is never read
+    --> src\package_editor.rs:3197:9
+     |
+3195 | pub struct WrittenPackageRequest {
+     |            --------------------- field in this struct
+3196 |     pub request_path: PathBuf,
+3197 |     pub file_name: String,
+     |         ^^^^^^^^^
+     |
+     = note: `WrittenPackageRequest` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `produced_artifact` is never used
+    --> src\package_editor.rs:3204:12
+     |
+3201 | impl WrittenPackageRequest {
+     | -------------------------- method in this implementation
+...
+3204 |     pub fn produced_artifact(&self) -> bool {
+     |            ^^^^^^^^^^^^^^^^^
+
+warning: function `create_package_request_manifest` is never used
+    --> src\package_editor.rs:3393:8
+     |
+3393 | pub fn create_package_request_manifest<S: Serialize + ?Sized>(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `create_package_request` is never used
+    --> src\package_editor.rs:3402:8
+     |
+3402 | pub fn create_package_request(result: &PackageGameEditorResult) -> PackageEditorResult<Value> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `create_package_request_with_settings` is never used
+    --> src\package_editor.rs:3406:8
+     |
+3406 | pub fn create_package_request_with_settings<S: Serialize + ?Sized>(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `write_package_request` is never used
+    --> src\package_editor.rs:3419:8
+     |
+3419 | pub fn write_package_request(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `write_package_request_with_settings` is never used
+    --> src\package_editor.rs:3426:8
+     |
+3426 | pub fn write_package_request_with_settings<S: Serialize + ?Sized>(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `write_package_request_at` is never used
+    --> src\package_editor.rs:3440:8
+     |
+3440 | pub fn write_package_request_at<S: Serialize + ?Sized>(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `output_key` is never used
+  --> src\package_executor.rs:67:14
+   |
+48 | impl ArtifactKind {
+   | ----------------- method in this implementation
+...
+67 |     const fn output_key(self) -> &'static str {
+   |              ^^^^^^^^^^
+
+warning: variant `Changed` is never constructed
+  --> src\package_history_ui.rs:25:5
+   |
+23 | pub enum PackageHistoryOutcome {
+   |          --------------------- variant in this enum
+24 |     Unchanged,
+25 |     Changed,
+   |     ^^^^^^^
+
+warning: variant `Requested` is never constructed
+  --> src\package_history_ui.rs:33:5
+   |
+30 | pub enum PackageTaskStatus {
+   |          ----------------- variant in this enum
+...
+33 |     Requested,
+   |     ^^^^^^^^^
+   |
+   = note: `PackageTaskStatus` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: associated function `new` is never used
+  --> src\package_history_ui.rs:88:12
+   |
+87 | impl PackageHistoryUi {
+   | --------------------- associated function in this implementation
+88 |     pub fn new() -> Self {
+   |            ^^^
+
+warning: method `root` is never used
+  --> src\pc_engine_file_service.rs:58:12
+   |
+36 | impl PcEngineFileService {
+   | ------------------------ method in this implementation
+...
+58 |     pub fn root(&self) -> Option<&Path> {
+   |            ^^^^
+
+warning: associated items `from_fn` and `list` are never used
+   --> src\resource_catalog_service.rs:409:12
+    |
+398 | impl CatalogService {
+    | ------------------- associated items in this implementation
+...
+409 |     pub fn from_fn(dispatch: impl Fn(&str) -> String + Send + Sync + 'static) -> Self {
+    |            ^^^^^^^
+...
+454 |     pub fn list(
+    |            ^^^^
+
+warning: associated function `new` is never used
+  --> src\resource_detail.rs:44:12
+   |
+43 | impl ResourceDetailController {
+   | ----------------------------- associated function in this implementation
+44 |     pub fn new(record: CatalogRecord, show_guides_first: bool, service: CatalogService) -> Self {
+   |            ^^^
+
+warning: associated items `new` and `controller` are never used
+  --> src\resource_detail_ui.rs:49:12
+   |
+48 | impl ResourceDetailUi {
+   | --------------------- associated items in this implementation
+49 |     pub fn new(record: CatalogRecord, show_guides_first: bool, service: CatalogService) -> Self {
+   |            ^^^
+...
+81 |     pub fn controller(&self) -> &ResourceDetailController {
+   |            ^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> src\resource_guides.rs:22:12
+   |
+21 | impl ResourceGuidesController {
+   | ----------------------------- associated function in this implementation
+22 |     pub fn new(work_id: impl Into<String>) -> Self {
+   |            ^^^
+
+warning: method `submit` is never used
+   --> src\resources_controller.rs:196:12
+    |
+ 76 | impl ResourcesController {
+    | ------------------------ method in this implementation
+...
+196 |     pub fn submit(&mut self) {
+    |            ^^^^^^
+
+warning: function `state_view` is never used
+   --> src\resources_ui.rs:547:4
+    |
+547 | fn state_view(
+    |    ^^^^^^^^^^
+
+warning: function `centered` is never used
+   --> src\resources_ui.rs:666:4
+    |
+666 | fn centered(key: &str, available: f32, child_width: f32, child: View) -> View {
+    |    ^^^^^^^^
+
+warning: field `tested_targets` is never read
+  --> src\runtime_component_manager.rs:94:5
+   |
+87 | struct RuntimeManifest {
+   |        --------------- field in this struct
+...
+94 |     tested_targets: Vec<(String, String)>,
+   |     ^^^^^^^^^^^^^^
+   |
+   = note: `RuntimeManifest` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Linux`, `Macos`, and `Ios` are never constructed
+  --> src\runtime_components.rs:22:5
+   |
+19 | pub enum RuntimePlatform {
+   |          --------------- variants in this enum
+...
+22 |     Linux,
+   |     ^^^^^
+23 |     Macos,
+   |     ^^^^^
+24 |     Ios,
+   |     ^^^
+   |
+   = note: `RuntimePlatform` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `label` is never used
+  --> src\runtime_components.rs:80:18
+   |
+79 | impl RuntimeComponentSource {
+   | --------------------------- method in this implementation
+80 |     pub const fn label(self) -> &'static str {
+   |                  ^^^^^
+
+warning: associated function `refresh` is never used
+   --> src\runtime_components.rs:637:12
+    |
+623 | impl LocalInstallIndex {
+    | ---------------------- associated function in this implementation
+...
+637 |     pub fn refresh(root: PathBuf) -> Self {
+    |            ^^^^^^^
+
+warning: function `virtual_keys_for_label` is never used
+    --> src\runtime_overlay.rs:2073:8
+     |
+2073 | pub fn virtual_keys_for_label(label: &str) -> Vec<i32> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `measure_panel_title` is never used
+    --> src\runtime_overlay_widgets.rs:1099:15
+     |
+1099 | pub(crate) fn measure_panel_title(
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: function `terminate_process` is never used
+    --> src\runtime_overlay_window.rs:2934:8
+     |
+2934 |     fn terminate_process(process_id: u32) {
+     |        ^^^^^^^^^^^^^^^^^
+
+warning: field `apply_sender` is never read
+  --> src\scrape_select_ui.rs:74:5
+   |
+65 | pub struct ScrapeSelectUi {
+   |            -------------- field in this struct
+...
+74 |     apply_sender: Sender<ApplyResult>,
+   |     ^^^^^^^^^^^^
+
+warning: function `animation_style_options` is never used
+   --> src\settings_model.rs:482:8
+    |
+482 | pub fn animation_style_options() -> &'static [(&'static str, &'static str, &'static str)] {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `current_option` is never used
+   --> src\settings_model.rs:516:8
+    |
+516 | pub fn current_option(settings: &AppSettings, field: &str) -> String {
+    |        ^^^^^^^^^^^^^^
+
+warning: variants `ExportVirtualControls` and `ImportVirtualControls` are never constructed
+   --> src\settings_ui.rs:110:5
+    |
+104 | pub enum SettingsUiOutcome {
+    |          ----------------- variants in this enum
+...
+110 |     ExportVirtualControls,
+    |     ^^^^^^^^^^^^^^^^^^^^^
+111 |     ImportVirtualControls,
+    |     ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `SettingsUiOutcome` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: associated function `at` is never used
+  --> src\translation_secret_store.rs:24:12
+   |
+17 | impl TranslationSecretStore {
+   | --------------------------- associated function in this implementation
+...
+24 |     pub fn at(path: PathBuf) -> Self {
+   |            ^^
+
+warning: method `normalize` is never used
+   --> src\virtual_controls.rs:182:12
+    |
+170 | impl VirtualControlMacroPoint {
+    | ----------------------------- method in this implementation
+...
+182 |     pub fn normalize(&mut self) {
+    |            ^^^^^^^^^
+
+warning: method `normalize` is never used
+   --> src\virtual_controls.rs:209:12
+    |
+193 | impl VirtualControlMacroPath {
+    | ---------------------------- method in this implementation
+...
+209 |     pub fn normalize(&mut self) {
+    |            ^^^^^^^^^
+
+warning: method `normalize` is never used
+   --> src\virtual_controls.rs:332:12
+    |
+247 | impl VirtualControlMacroStep {
+    | ---------------------------- method in this implementation
+...
+332 |     pub fn normalize(&mut self) {
+    |            ^^^^^^^^^
+
+warning: methods `execution_count` and `normalize` are never used
+   --> src\virtual_controls.rs:377:12
+    |
+361 | impl VirtualControlMacro {
+    | ------------------------ methods in this implementation
+...
+377 |     pub fn execution_count(&self) -> Option<i32> {
+    |            ^^^^^^^^^^^^^^^
+...
+407 |     pub fn normalize(&mut self) {
+    |            ^^^^^^^^^
+
+warning: associated items `SCHEMA_VERSION`, `CODEC`, `normalize`, `touched`, and `to_json_value` are never used
+   --> src\virtual_controls.rs:526:15
+    |
+525 | impl VirtualControlProfile {
+    | -------------------------- associated items in this implementation
+526 |     pub const SCHEMA_VERSION: i32 = SCHEMA_VERSION;
+    |               ^^^^^^^^^^^^^^
+527 |     pub const CODEC: &'static str = PROFILE_CODEC;
+    |               ^^^^^
+...
+634 |     pub fn normalize(&mut self) {
+    |            ^^^^^^^^^
+...
+642 |     pub fn touched(&self) -> Self {
+    |            ^^^^^^^
+...
+652 |     pub fn to_json_value(&self) -> Value {
+    |            ^^^^^^^^^^^^^
+
+warning: associated items `from_file` and `path` are never used
+    --> src\virtual_controls.rs:1045:12
+     |
+1034 | impl VirtualControlStore {
+     | ------------------------ associated items in this implementation
+...
+1045 |     pub fn from_file(path: PathBuf) -> Self {
+     |            ^^^^^^^^^
+...
+1049 |     pub fn path(&self) -> &Path {
+     |            ^^^^
+
+warning: function `is_action_valid` is never used
+    --> src\virtual_controls.rs:1345:8
+     |
+1345 | pub fn is_action_valid(r#type: VirtualControlElementType, action: &str) -> bool {
+     |        ^^^^^^^^^^^^^^^
+
+warning: method `has_dialog` is never used
+   --> src\virtual_controls_ui.rs:168:12
+    |
+124 | impl VirtualControlsUi {
+    | ---------------------- method in this implementation
+...
+168 |     pub fn has_dialog(&self) -> bool {
+    |            ^^^^^^^^^^
+
+warning: value assigned to `finished` is never read
+    --> src\app.rs:2398:28
+     |
+2398 |         let mut finished = false;
+     |                            ^^^^^ this value is reassigned later and never used
+...
+2404 |                 finished = true;
+     |                 --------------- `finished` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `finished` is never read
+    --> src\app.rs:2544:28
+     |
+2544 |         let mut finished = false;
+     |                            ^^^^^ this value is reassigned later and never used
+...
+2554 |                 finished = true;
+     |                 --------------- `finished` is overwritten here before the previous value is read
+
+warning: value assigned to `expected_etag` is never read
+    --> src\official_game_download.rs:1247:17
+     |
+1247 |                 expected_etag = None;
+     |                 ^^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: method `session_id` is never used
+    --> src\compatibility_lab.rs:1252:12
+     |
+1221 | impl CompatibilityLabService {
+     | ---------------------------- method in this implementation
+...
+1252 |     pub fn session_id(&self) -> &str {
+     |            ^^^^^^^^^^
+
+warning: fields `title`, `executable`, and `exit_code` are never read
+   --> src\game_launch.rs:284:9
+    |
+283 | pub struct GameLaunchSnapshot {
+    |            ------------------ fields in this struct
+284 |     pub title: String,
+    |         ^^^^^
+285 |     pub executable: PathBuf,
+    |         ^^^^^^^^^^
+...
+291 |     pub exit_code: Option<i32>,
+    |         ^^^^^^^^^
+    |
+    = note: `GameLaunchSnapshot` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: method `title` is never used
+   --> src\game_launch.rs:488:12
+    |
+335 | impl GameLaunchSession {
+    | ---------------------- method in this implementation
+...
+488 |     pub fn title(&self) -> &str {
+    |            ^^^^^
+
+warning: methods `with_maximum_concurrent_resolutions` and `sources` are never used
+    --> src\official_game_catalog.rs:1181:12
+     |
+1157 | impl OfficialGameCatalogService {
+     | ------------------------------- methods in this implementation
+...
+1181 |     pub fn with_maximum_concurrent_resolutions(mut self, maximum: usize) -> Self {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1267 |     pub fn sources(&self) -> &[OfficialGameSource] {
+     |            ^^^^^^^
+
+warning: method `list` is never used
+   --> src\resource_catalog_service.rs:454:12
+    |
+398 | impl CatalogService {
+    | ------------------- method in this implementation
+...
+454 |     pub fn list(
+    |            ^^^^
+
+warning: method `controller` is never used
+  --> src\resource_detail_ui.rs:81:12
+   |
+48 | impl ResourceDetailUi {
+   | --------------------- method in this implementation
+...
+81 |     pub fn controller(&self) -> &ResourceDetailController {
+   |            ^^^^^^^^^^
+
+warning: method `execution_count` is never used
+   --> src\virtual_controls.rs:377:12
+    |
+361 | impl VirtualControlMacro {
+    | ------------------------ method in this implementation
+...
+377 |     pub fn execution_count(&self) -> Option<i32> {
+    |            ^^^^^^^^^^^^^^^
+
+warning: associated items `SCHEMA_VERSION`, `CODEC`, `normalize`, and `touched` are never used
+   --> src\virtual_controls.rs:526:15
+    |
+525 | impl VirtualControlProfile {
+    | -------------------------- associated items in this implementation
+526 |     pub const SCHEMA_VERSION: i32 = SCHEMA_VERSION;
+    |               ^^^^^^^^^^^^^^
+527 |     pub const CODEC: &'static str = PROFILE_CODEC;
+    |               ^^^^^
+...
+634 |     pub fn normalize(&mut self) {
+    |            ^^^^^^^^^
+...
+642 |     pub fn touched(&self) -> Self {
+    |            ^^^^^^^
+
+warning: associated function `from_file` is never used
+    --> src\virtual_controls.rs:1045:12
+     |
+1034 | impl VirtualControlStore {
+     | ------------------------ associated function in this implementation
+...
+1045 |     pub fn from_file(path: PathBuf) -> Self {
+     |            ^^^^^^^^^
+
+warning: `gamelaucher_must_you` (lib) generated 135 warnings (run `cargo fix --lib -p gamelaucher_must_you` to apply 26 suggestions)
+warning: `gamelaucher_must_you` (lib test) generated 109 warnings (96 duplicates) (run `cargo fix --lib -p gamelaucher_must_you --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.09s
+     Running unittests src\lib.rs (H:/vibecoding/gamelauchertarget\debug\deps\gamelaucher_must_you-9b296f203632f420.exe)
+
+running 236 tests
+test ai_workbench::tests::tool_schema_and_error_json_match_tool_contract ... ok
+test ai_workbench::tests::config_validates_url_policy_round_trips_and_never_contains_key ... ok
+test ai_workbench_ui::tests::config_page_edits_sliders_saves_config_and_protects_credential ... ok
+test ai_workbench::tests::workspace_inspects_read_only_and_persists_discardable_stages ... ok
+test app::tests::pc_file_manager_route_renders_real_listing_and_back_restores_settings ... ok
+test ai_workbench_ui::tests::workbench_uses_shared_sections_analyzes_project_and_applies_staged_change ... ok
+test app::tests::settings_engine_status_dialog_opens_over_runtime_page_and_close_restores_it ... ok
+test browser_ui::tests::only_http_documents_open_in_the_embedded_browser ... ok
+test browser_ui::tests::standalone_browser_uses_shared_page_without_workspace_tabs ... ok
+test compatibility_lab::tests::automated_first_frame_signal_is_audit_only_and_never_replaces_manual_observation ... ok
+test app::tests::virtual_controls_route_renders_shared_page_and_back_restores_full_settings ... ok
+test browser_ui::tests::typed_address_is_resolved_by_shared_browser_policy ... ok
+test ai_workbench::tests::staged_apply_backs_up_writes_atomically_and_keeps_secrets_out ... ok
+test compatibility_lab::tests::dispatch_records_exact_counts_failures_and_seals_engine_selection ... ok
+test app::tests::projects_opens_compatibility_lab_page_and_back_restores_projects ... ok
+test compatibility_lab::tests::start_run_initializes_thirteen_stages_and_selection_is_mutable_until_dispatch ... ok
+test compatibility_lab::tests::evidence_probe_uses_content_and_enforces_dimensions_bytes_and_media_payload ... ok
+test app::tests::home_opens_ai_workbench_and_back_restores_home ... ok
+test compatibility_lab::tests::strict_storage_rejects_corruption_old_schema_unknown_fields_and_duplicate_keys ... ok
+test compatibility_lab::tests::export_recomputes_evidence_and_failed_validation_marks_export_failed ... ok
+test cover_loader::tests::bad_payload_is_a_placeholder_and_requests_are_deduplicated ... ok
+test cover_loader::tests::invalid_network_scheme_is_rejected_before_ureq ... ok
+test compatibility_lab_ui::tests::failed_manual_observation_and_incomplete_export_persist_through_service ... ok
+test app::tests::full_settings_entry_opens_shared_settings_pc_engine_and_back_restores_parent ... ok
+test app::tests::reduced_motion_settles_update_output_and_mid_animation_switch ... ok
+test engine_status::tests::android_launcher_probe_matches_target_and_plugin_rules ... ok
+test compatibility_lab::tests::store_bounds_forty_runs_and_sorts_newest_first ... ok
+test cover_loader::tests::native_decode_and_cover_crop_produce_the_requested_raster_size ... ok
+test engine_status::tests::desktop_external_launcher_probe_reports_platform_unsupported ... ok
+test engine_status::tests::catalog_matches_the_source_section_counts_and_wine_gap ... ok
+test engine_status::tests::simulator_probe_requires_manifest_and_helper_before_claiming_ready ... ok
+test download_manager_ui::tests::empty_queue_renders_shared_empty_state_and_back_closes ... ok
+test game_launch::tests::directory_game_resolves_relative_launch_target_and_working_directory ... ok
+test game_launch::tests::invalid_pc_launch_arguments_fail_before_spawn ... ok
+test game_launch::tests::missing_executable_is_a_real_failed_launch ... ok
+test app::tests::game_launch_intercepts_top_and_legacy_commands_and_returns_to_library ... ok
+test download_manager_ui::tests::download_page_uses_real_queue_rows_and_transitions ... ok
+test game_launch::tests::native_engine_game_uses_windows_engine_launcher_plan ... ok
+test engine_status_ui::tests::refresh_and_close_use_shared_dialog_lifecycle ... ok
+test game_launch::tests::web_engine_game_resolves_index_html_protocol_handler ... ok
+test game_launch::tests::windows_script_and_msi_commands_match_flutter_launcher ... ok
+test engine_status_ui::tests::dialog_composes_source_sections_status_and_platform_unsupported_rows ... ok
+test ai_workbench::tests::dpapi_secret_round_trip_does_not_store_plaintext ... ok
+test app::tests::projects_package_history_action_opens_empty_route_and_back_restores_projects ... ok
+test ai_workbench::tests::path_escape_tampering_and_stale_translation_are_rejected ... ok
+test game_launch::tests::cancel_kills_a_live_child_and_marks_the_session_failed ... ok
+test game_launch_ui::tests::loading_surface_matches_flutter_progress_cancel_and_notice_structure ... ok
+test game_launch_ui::tests::failed_surface_shows_os_error_and_flutter_actions ... ok
+test app::tests::projects_and_home_open_package_editor_and_back_restores_section ... ok
+test game_scanner::tests::common_directory_scan_finds_nested_games_and_skips_hidden_directories ... ok
+test game_launch_ui::tests::wine_detail_label_matches_flutter_runtime_settings_parts ... ok
+test game_source_picker_ui::tests::directory_selection_and_back_to_browser_follow_source_steps ... ok
+test game_scanner::tests::directory_without_launchable_file_is_not_imported ... ok
+test game_scanner::tests::selects_windows_entry_without_game_identity_metadata ... ok
+test game_launch_ui::tests::running_surface_offers_focus_and_library_return_without_loading_controls ... ok
+test compatibility_lab::tests::manual_observation_gates_details_dispatch_audio_reuse_and_stale_evidence ... ok
+test graphics_pipeline::tests::enhancement_modes_enable_the_pipeline ... ok
+test graphics_pipeline::tests::evidence_requires_real_capture_and_changed_output_checksum ... ok
+test app::tests::downloads_action_opens_the_native_queue_and_back_restores_resources ... ok
+test game_source_picker_ui::tests::browser_filters_auxiliary_files_and_requires_manual_engine_choice ... ok
+test game_launch_ui::tests::loading_title_uses_full_natural_width ... ok
+test home_ui::tests::add_game_uses_material_dialog_and_keeps_validation_errors ... ok
+test compatibility_lab_ui::tests::page_uses_shared_master_detail_cards_buttons_and_real_engine_dropdown ... ok
+test home_ui::tests::cover_picker_bridge_completes_shared_directory_requests_and_cancels ... ok
+test compatibility_lab::tests::complete_run_exports_recomputable_bilingual_audit_document_and_backfills_run ... ok
+test home_ui::tests::game_cards_match_source_border_spacing_duration_and_fallback_cover ... ok
+test home_ui::tests::imported_cover_work_result_updates_the_game_and_rendered_cover_raster ... ok
+test home_ui::tests::keyboard_context_menu_confirms_removal_and_persists_the_library ... ok
+test krkr_engine::tests::maps_virtual_and_physical_keys_to_flutter_logical_ids ... ok
+test krkr_engine::tests::packs_strided_rgba_rows ... ok
+test game_launch::tests::wine_compatibility_game_receives_pc_arguments_and_environment ... ok
+test app::tests::official_games_route_renders_shared_catalogue_and_back_restores_home ... ok
+test app::tests::advance_frame_uses_platform_timing_and_stops_requesting_frames ... ok
+test krkr_runtime::tests::synthetic_frame_policy_matches_flutter_modes_and_overrides ... ok
+test krkr_runtime::tests::runtime_option_pairs_match_flutter_memory_and_enhancement_keys ... ok
+test metadata_scraper::tests::image_extension_matches_flutter_uri_and_content_type_rules ... ok
+test metadata_scraper::tests::vndb_payload_maps_titles_images_and_first_developer ... ok
+test krkr_engine::tests::resolves_manifest_verified_installed_engine ... ok
+test official_game_catalog::tests::live_github_catalog_returns_a_real_release_and_repository_info ... ignored, uses the live unauthenticated GitHub API
+test local_cover::tests::unreadable_or_non_image_cover_is_rejected ... ok
+test home_ui::tests::right_click_menu_renames_a_game_through_the_shared_dialog ... ok
+test official_game_catalog::tests::default_catalogue_matches_flutter_sources ... ok
+test official_game_catalog::tests::classifier_rejects_unmarked_archives_http_sources_and_ios ... ok
+test home_ui::tests::empty_library_uses_shared_empty_state_and_top_bar ... ok
+test official_game_download::tests::redirect_policy_only_accepts_https_github_owned_hosts ... ok
+test official_game_catalog::tests::repository_parser_reads_presentational_metadata ... ok
+test official_game_catalog::tests::parser_keeps_only_complete_api_assets_and_classifies_portable_zip ... ok
+test official_game_catalog::tests::no_release_is_cached_as_an_explicit_empty_state ... ok
+test official_game_catalog::tests::catalogue_searches_caches_and_surfaces_per_source_errors ... ok
+test official_game_download::tests::enqueue_rejects_checksums_and_non_payload_assets ... ok
+test home_ui::tests::scan_dialog_filters_existing_games_and_imports_only_checked_candidates ... ok
+test official_game_download::tests::restore_marks_interrupted_tasks_paused_and_skips_invalid_entries ... ok
+test game_launch::tests::real_process_logs_and_nonzero_exit_are_reported ... ok
+test official_game_download::tests::task_progress_and_controls_match_source_lifecycle ... ok
+test official_game_download::tests::zip_extractor_rejects_traversal_duplicate_and_oversized_entries ... ok
+test official_game_catalog::tests::failed_source_remains_visible_and_is_retried_on_next_search ... ok
+test official_game_download::tests::zip_import_without_engine_entry_fails_explicitly ... ok
+test package_editor::tests::validation_rejects_bad_source_entry_abi_customization_and_profile ... ok
+test home_ui::tests::library_uses_paged_project_grid_and_selection_state ... ok
+test krkr_runtime::tests::running_view_uses_raster_frame_and_embedded_runtime_overlay ... ok
+test krkr_runtime::tests::embedded_translation_regions_follow_contained_frame_placement ... ok
+test package_executor::tests::artifact_kind_labels_match_platform_contract ... ok
+test package_editor::tests::zip_source_requires_confirmed_extracted_directory ... ok
+test official_game_download::tests::zip_import_extracts_scans_persists_and_exposes_start_candidates ... ok
+test krkr_runtime::tests::surface_placement_and_pointer_mapping_follow_screen_adaptive_fit ... ok
+test package_executor::tests::output_tail_is_bounded_and_keeps_last_error_lines ... ok
+test package_editor::tests::windows_plans_fail_fast_before_writing ... ok
+test package_editor_ui::tests::unsupported_host_target_fails_without_creating_a_task ... ok
+test package_executor::tests::parser_reads_apk_exe_and_both_hash_keys ... ok
+test package_executor::tests::android_plan_matches_flutter_script_arguments_and_omits_non_parameters ... ok
+test package_executor::tests::windows_plan_uses_platform_action_and_omits_android_customization ... ok
+test package_executor::tests::sha256_matches_known_bytes ... ok
+test app::tests::resource_settings_page_transition_is_driven_by_frame_hook ... ok
+test package_history_ui::tests::back_requests_close_route ... ok
+test package_editor::tests::value_and_appsettings_shaped_inputs_produce_complete_request ... ok
+test package_editor::tests::wine_runtime_sdk_abi_and_profile_requirements_are_enforced ... ok
+test package_history_ui::tests::empty_page_uses_shared_page_header_and_empty_state ... ok
+test pc_engine_file_service::tests::rejects_traversal_absolute_drive_and_unsafe_names ... ok
+test package_editor::tests::writes_request_atomically_with_safe_title_and_duplicate_guard ... ok
+test pc_engine_file_manager_ui::tests::invalid_name_keeps_dialog_open_with_error ... ok
+test pc_engine_file_manager_ui::tests::toast_remaining_time_expires_on_wall_clock_even_with_reduced_motion ... ok
+test pc_engine_file_service::tests::directory_cannot_be_copied_into_itself ... ok
+test pc_engine_file_manager_ui::tests::renders_shared_page_rows_and_safety_copy ... ok
+test pc_engine_file_service::tests::unavailable_service_never_invents_a_container ... ok
+test pc_engine_settings::tests::environment_presets_and_launch_argument_rules_match_source ... ok
+test resource_catalog_service::tests::bridge_record_folds_both_existing_cards ... ok
+test resource_catalog_service::tests::typed_merge_keeps_real_identities_and_localized_description ... ok
+test package_editor_ui::tests::editor_renders_shared_form_controls_and_writes_real_request_not_fake_package ... ok
+test package_history_ui::tests::rows_preserve_source_status_progress_and_narrow_layout ... ok
+test pc_engine_file_manager_ui::tests::mounted_dialog_reconciles_without_duplicate_route_keys ... ok
+test pc_engine_file_service::tests::list_is_sorted_and_skips_symbolic_links ... ok
+test resource_detail_search::tests::source_catalog_priority_names_openlist_then_direct_sources ... ok
+test resource_catalog_service::tests::merged_request_isolates_a_provider_failure ... ok
+test resource_detail_search::tests::direct_result_queues_native_download_with_trusted_title_and_message ... ok
+test resource_settings::tests::corrupt_document_is_reported_and_reload_recovers_after_repair ... ok
+test pc_engine_file_manager_ui::tests::create_and_open_directory_commands_update_real_listing ... ok
+test resource_settings::tests::hidden_edits_reconstruct_the_private_draft ... ok
+test resource_detail_search::tests::restart_cancels_the_previous_job_and_discards_its_snapshot ... ok
+test resource_settings::tests::masked_rendering_never_contains_the_original_secret ... ok
+test resource_guides::tests::list_paginates_and_selected_detail_decodes_routes ... ok
+test resource_detail::tests::merged_source_details_keep_successes_and_report_partial_failures ... ok
+test official_games_ui::tests::page_uses_shared_master_detail_and_real_catalogue_controls ... ok
+test krkr_runtime::tests::boot_log_view_contains_terminal_labels_and_controls ... ok
+test pc_engine_file_service::tests::create_copy_move_rename_and_delete_real_entries ... ok
+test resource_guides::tests::list_and_detail_failures_expose_source_text_and_retry ... ok
+test official_games_ui::tests::compact_detail_route_keeps_source_header_and_back_returns_to_master ... ok
+test resource_detail::tests::all_detail_failures_are_visible_and_character_results_decode ... ok
+test resource_detail_search::tests::progressive_snapshots_deduplicate_urls_and_release_the_job ... ok
+test resources_controller::tests::all_failed_initial_load_exposes_the_source_summary ... ok
+test resource_settings::tests::shared_core_round_trip_applies_keep_clear_and_restore_semantics ... ok
+test official_games_ui::tests::imported_task_uses_shared_anchored_dropdown_and_persists_selected_launch_target ... ok
+test runtime_component_manager::tests::fixed_model_release_can_be_located_and_removed ... ok
+test resources_controller::tests::retry_replaces_only_the_failed_source_and_clears_the_failure ... ok
+test resources_controller::tests::bootstrap_merges_real_pages_and_only_loads_more_from_unfinished_providers ... ok
+test resource_guides_ui::tests::source_text_and_decoded_route_steps_render_through_shared_widgets ... ok
+test runtime_component_manager::tests::live_project_release_downloads_and_installs_ons ... ignored, network integration check; run explicitly
+test runtime_component_manager::tests::install_archive_rejects_path_traversal_and_cancel ... ok
+test resources_controller::tests::guide_mode_uses_walkthrough_cursor_and_search_stays_on_nextmoe ... ok
+test runtime_component_manager::tests::install_archive_writes_flutter_compatible_manifest_and_payload ... ok
+test resources_controller::tests::debounce_starts_at_320ms_and_a_new_keyword_discards_slow_old_results ... ok
+test runtime_component_manager::tests::installed_timestamp_is_valid_utc_rfc3339 ... ok
+test runtime_components::tests::catalogue_matches_flutter_engine_and_auxiliary_counts ... ok
+test runtime_component_manager::tests::manifest_contract_and_target_selection_reject_mismatches ... ok
+test runtime_components_ui::tests::custom_source_rejects_a_missing_manifest_before_queueing ... ok
+test runtime_components_ui::tests::official_source_uses_confirmation_modal_before_switching ... ok
+test runtime_components_ui::tests::engine_card_click_opens_shared_material_dialog ... ok
+test runtime_media_control::tests::physical_restore_keys_include_device_and_index ... ok
+test runtime_components_ui::tests::installed_model_delete_uses_confirmation_and_removes_fixed_version ... ok
+test runtime_media_control::tests::gamma_brightness_uses_white_endpoints ... ok
+test resource_settings_ui::tests::standard_motion_drives_category_and_restore_dialog_then_settles ... ok
+test resources_ui::tests::shared_page_header_categories_grid_and_merged_cards_lay_out ... ok
+test runtime_overlay::tests::collapsed_translation_panel_uses_hud_dimensions_and_opens_on_click ... ok
+test runtime_components_ui::tests::software_segment_shows_models_and_packaging_shells ... ok
+test resource_settings_ui::tests::reduced_motion_snaps_category_and_dialog_without_follow_up_frames ... ok
+test runtime_components_ui::tests::page_matches_source_sections_and_engine_card_keys ... ok
+test resources_ui::tests::decoded_cover_replaces_the_placeholder_after_frame_polling ... ok
+test runtime_overlay::tests::virtual_key_commands_decode_multi_key_sequences ... ok
+test resources_ui::tests::shared_category_bar_switches_to_walkthrough_works ... ok
+test scrape_select_ui::tests::empty_results_and_back_close_follow_source_state ... ok
+test screen_translation::tests::action_mapping_matches_windows_virtual_keys ... ok
+test screen_translation::tests::base64_matches_known_vectors ... ok
+test screen_translation::tests::parses_plain_and_structured_regions ... ok
+test settings_ui::tests::defaults_labels_and_normalization_match_flutter_runtime_settings ... ok
+test runtime_overlay_window::tests::overlay_arguments_require_flag_and_parse_session_fields ... ok
+test runtime_overlay::tests::collapsed_and_expanded_views_match_flutter_dimensions_and_components ... ok
+test runtime_overlay::tests::commands_toggle_resize_priority_hud_and_translation_card ... ok
+test screen_translation_settings::tests::connection_requests_match_flutter_endpoints_methods_and_payload ... ok
+test runtime_overlay_window::tests::flutter_session_arguments_parse_and_apply_to_overlay_settings ... ok
+test settings_ui::tests::pc_engine_edits_presets_and_restore_are_independent_from_runtime_settings ... ok
+test resources_ui::tests::typing_and_clearing_drive_the_controlled_search_field ... ok
+test scrape_select_ui::tests::candidate_selection_and_confirmation_apply_title_developer_without_fake_cover ... ok
+test runtime_overlay::tests::priority_menu_mounts_the_shared_anchored_dropdown_overlay ... ok
+test settings_ui::tests::shared_switch_slider_color_chip_and_restore_dialog_update_settings ... ok
+test settings_ui::tests::virtual_controls_export_and_import_match_flutter_schema_and_coercions ... ok
+test settings_ui::tests::dropdown_uses_shared_overlay_and_applies_selected_runtime_value ... ok
+test translation_secret_store::tests::hex_round_trip_preserves_binary_blob ... ok
+test settings_ui::tests::settings_round_trip_uses_the_same_values_and_bounds ... ok
+test translation_secret_store::tests::dpapi_round_trip_does_not_store_plaintext ... ok
+test virtual_control_macro_runtime::tests::key_tap_and_loop_release_keys_in_order ... ok
+test resources_ui::tests::loading_and_all_failed_states_are_explicit ... ok
+test virtual_controls::tests::codec_roundtrips_every_element_and_macro_step_type ... ok
+test virtual_control_macro_runtime::tests::multi_point_tap_maps_pointers_to_pointer_phases ... ok
+test virtual_controls::tests::corrupted_storage_is_repaired_or_reset ... ok
+test settings_ui::tests::translation_profile_dialog_validates_persists_profile_and_protects_secret ... ok
+test virtual_controls::tests::default_profile_matches_flutter_layout ... ok
+test virtual_controls::tests::normalization_matches_bounds_dedup_and_macro_rules ... ok
+test resource_settings_ui::tests::must_you_page_shell_binds_source_fields_save_and_restore_confirmation ... ok
+test virtual_controls::tests::legacy_element_json_defaults_corner_radius_by_type ... ok
+test virtual_controls::tests::import_rejects_bad_schema_fields_and_actions ... ok
+test virtual_controls::tests::store_crud_persists_profiles_and_wrapper_codec ... ok
+test virtual_controls_ui::tests::editor_adds_edits_validates_undoes_and_saves_to_v2_store ... ok
+test virtual_controls_ui::tests::macro_editor_round_trip_updates_selected_element_and_undo_history ... ok
+test virtual_control_macro_editor_ui::tests::macro_editor_adds_edits_reorders_and_normalizes_all_step_types ... ok
+test windows_engine_launcher::tests::default_search_roots_include_ancestors_of_additional_roots ... ok
+test windows_engine_launcher::tests::krkr_prefers_bundled_launcher_then_reports_missing_runtime ... ok
+test app::tests::resources_destination_collects_native_results_through_frame_hook ... ok
+test virtual_control_macro_runtime::tests::cancellation_releases_held_key ... ok
+test virtual_controls_ui::tests::apply_duplicate_and_confirmed_delete_update_real_store ... ok
+test windows_engine_launcher::tests::runtime_path_resolution_matches_game_info_rules ... ok
+test windows_engine_launcher::tests::krkr_project_input_keeps_explicit_xp3_and_normalizes_initialize_tjs ... ok
+test windows_engine_launcher::tests::krkr_uses_downloaded_interpreter_and_data_xp3_when_no_loose_startup ... ok
+test virtual_controls_ui::tests::profile_list_create_dialog_and_editor_use_shared_controls_and_persist ... ok
+test app::tests::resource_card_opens_full_route_and_back_restores_the_catalogue ... ok
+test windows_engine_launcher::tests::web_engines_open_index_html_through_the_protocol_handler ... ok
+test windows_engine_launcher::tests::krkr_prefers_installed_standalone_runtime_with_project_data_xp3 ... ok
+test windows_engine_launcher::tests::ons_prefers_game_launcher_then_downloaded_interpreter ... ok
+test windows_engine_launcher::tests::rpg_prefers_rpg_rt_then_generic_launcher_then_easyrpg ... ok
+test ui::tests::projects_page_uses_source_sections_and_real_game_entries ... ok
+test local_cover::tests::imported_cover_is_bounded_png_with_a_stable_application_path ... ok
+test runtime_overlay::tests::virtual_controls_keep_content_inside_304dp_scroll_width ... ok
+test settings_ui::tests::pc_engine_page_maps_all_nine_categories_to_shared_controls ... ok
+test settings_ui::tests::all_eleven_source_categories_map_to_real_shared_controls ... ok
+test resource_detail_ui::tests::detail_page_composes_metadata_walkthroughs_and_characters ... ok
+test runtime_overlay::tests::runtime_list_rows_use_flutter_theme_metrics_and_shared_controls ... ok
+test game_launch::tests::real_visible_colored_window_reaches_running_with_first_frame_evidence ... ok
+test screen_translation::tests::prepares_jpeg_and_hash_for_large_capture ... ok
+
+test result: ok. 234 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.94s
+
+     Running unittests src\main.rs (H:/vibecoding/gamelauchertarget\debug\deps\gamelaucher_must_you-420290104fd583d9.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gamelaucher_must_you
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

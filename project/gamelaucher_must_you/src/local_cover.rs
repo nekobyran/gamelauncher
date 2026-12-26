@@ -81,9 +81,12 @@ fn bounded_image(decoded: DynamicImage) -> DynamicImage {
     }
     let scale = MAX_STORED_DIMENSION as f64 / f64::from(width.max(height));
     let target_width = ((f64::from(width) * scale).round() as u32).clamp(1, MAX_STORED_DIMENSION);
-    let target_height =
-        ((f64::from(height) * scale).round() as u32).clamp(1, MAX_STORED_DIMENSION);
-    decoded.resize_exact(target_width, target_height, image::imageops::FilterType::Triangle)
+    let target_height = ((f64::from(height) * scale).round() as u32).clamp(1, MAX_STORED_DIMENSION);
+    decoded.resize_exact(
+        target_width,
+        target_height,
+        image::imageops::FilterType::Triangle,
+    )
 }
 
 #[cfg(test)]

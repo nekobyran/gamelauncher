@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use rustui::{
     core::{
-        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View,
-        Widget, model::HitTargetStyle,
+        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
+        model::HitTargetStyle,
     },
     flutterdesign::{
         controls::{
             AppDialogAction, AppDialogViewport, AppMaterialDialog, AppMaterialDialogModal,
-            AppMaterialDialogMotion, AppMaterialModalEvent, AppSlider, AppTextButtonIcon,
-            DialogChildMetrics, DialogPresentation, show_app_material_dialog_with_motion,
+            AppMaterialDialogMotion, AppMaterialModalEvent, AppSlider, DialogChildMetrics,
+            DialogPresentation, show_app_material_dialog_with_motion,
         },
         layouts::AppCategoryBar,
         settings::{
@@ -27,12 +27,12 @@ use rustui::{
     render::{CpuRenderer, Size as DrawSize},
 };
 
+use crate::game_launcher_layout::{MaterialButton, MaterialIconButton};
 use crate::resource_settings::{
-    CHARLOTTE_CLEAR_KEY, CHARLOTTE_KEY_KEY, CHARLOTTE_SHOW_KEY, CHARLOTTE_URL_KEY,
-    CONCURRENCY_KEY, JIULI_CLEAR_KEY, JIULI_KEY_KEY, JIULI_SHOW_KEY, JIULI_URL_KEY,
-    MAX_MAX_PARALLEL, MIN_MAX_PARALLEL, RELOAD_KEY, RELOAD_TOUCHGAL_KEY,
-    ResourceSettingsController, TOUCHGAL_CLEAR_KEY, TOUCHGAL_OPEN_KEY, TOUCHGAL_SHOW_KEY,
-    TOUCHGAL_TOKEN_KEY,
+    CHARLOTTE_CLEAR_KEY, CHARLOTTE_KEY_KEY, CHARLOTTE_SHOW_KEY, CHARLOTTE_URL_KEY, CONCURRENCY_KEY,
+    JIULI_CLEAR_KEY, JIULI_KEY_KEY, JIULI_SHOW_KEY, JIULI_URL_KEY, MAX_MAX_PARALLEL,
+    MIN_MAX_PARALLEL, RELOAD_KEY, RELOAD_TOUCHGAL_KEY, ResourceSettingsController,
+    TOUCHGAL_CLEAR_KEY, TOUCHGAL_OPEN_KEY, TOUCHGAL_SHOW_KEY, TOUCHGAL_TOKEN_KEY,
 };
 
 const PAGE: &str = "gamelauncher.resource-search";
@@ -66,7 +66,10 @@ impl ResourceSettingsUi {
         };
         let mut page = AppSettingsPage::new_keyed(
             PAGE,
-            vec![empty("performance", "搜索性能"), empty("authorization", "站点授权")],
+            vec![
+                empty("performance", "搜索性能"),
+                empty("authorization", "站点授权"),
+            ],
             0,
         );
         page.title = "资源搜索".into();
@@ -269,8 +272,10 @@ impl ResourceSettingsUi {
             + 4.0
             + f64::from(subtitle.height.max(20.0))
             + 18.0;
-        let bar_height =
-            f64::from(AppSettingsPage::category_bar_height(desktop, f64::from(label_height)));
+        let bar_height = f64::from(AppSettingsPage::category_bar_height(
+            desktop,
+            f64::from(label_height),
+        ));
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
         let mut options =
             AppSettingsPageViewOptions::new(rustui::core::Size::new(width, body_height), &widths);
@@ -311,11 +316,9 @@ impl ResourceSettingsUi {
             return host;
         };
         let viewport = AppDialogViewport::new(rustui::core::Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(360.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
@@ -374,12 +377,7 @@ impl ResourceSettingsUi {
                 width: cancel_width,
             },
             AppDialogAction {
-                view: dialog_action(
-                    DIALOG_CONFIRM,
-                    "恢复默认",
-                    ColorRole::Error,
-                    restore_width,
-                ),
+                view: dialog_action(DIALOG_CONFIRM, "恢复默认", ColorRole::Error, restore_width),
                 width: restore_width,
             },
         ];
@@ -390,10 +388,8 @@ impl ResourceSettingsUi {
         let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
             return host;
         };
-        let body_size = rustui::core::Size::new(
-            snapshot.body.width() as f32,
-            snapshot.body.height() as f32,
-        );
+        let body_size =
+            rustui::core::Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
         let dialog = AppMaterialDialog {
             semantic_title: AppSettingsPage::RESTORE_TITLE.into(),
             ..AppMaterialDialog::default()
@@ -481,7 +477,7 @@ fn categories(
         vec![link_button(
             TOUCHGAL_OPEN_KEY,
             "打开 TouchGal 开发者平台",
-            MaterialIcon::OpenInNewRounded,
+            MaterialIcon::OpenInBrowser,
         )],
     ));
 
@@ -597,62 +593,55 @@ fn secret_field(
     field: SecretField<'_>,
 ) -> View {
     let ready = business.is_ready();
+    let eye = if field.shown {
+        MaterialIcon::VisibilityOffOutlined
+    } else {
+        MaterialIcon::VisibilityOutlined
+    };
     row(
         &format!("{}.row", field.input_key),
         row_width,
         vec![
-            View::new(
-                field.input_key,
-                Widget::Input {
-                    label: field.caption.into(),
-                    value: business.secret_field_view(field.input_key),
-                    hint: String::new(),
-                    multiline: false,
-                },
-            )
-            .disabled(!ready)
-            .with_layout(Layout {
-                height: Some(56.0),
-                ..Layout::default()
-            }),
-            supporting(&format!("{}.helper", field.input_key), &field.helper),
             View::group(
-                format!("{}.actions", field.input_key),
+                format!("{}.field-row", field.input_key),
                 [
-                    View::button(
-                        field.show_key,
-                        if field.shown { "隐藏" } else { "显示" },
-                        ButtonStyle::Text,
+                    View::new(
+                        field.input_key,
+                        Widget::Input {
+                            label: field.caption.into(),
+                            value: business.secret_field_view(field.input_key),
+                            hint: String::new(),
+                            multiline: false,
+                        },
                     )
+                    .disabled(!ready)
                     .with_layout(Layout {
-                        height: Some(32.0),
+                        height: Some(48.0),
+                        grow: 1.0,
                         ..Layout::default()
                     }),
-                    View::button(field.clear_key, "清除", ButtonStyle::Text)
+                    MaterialIconButton::new(
+                        field.show_key,
+                        if field.shown { "隐藏" } else { "显示" },
+                        eye,
+                    )
+                    .view(),
+                    MaterialIconButton::new(field.clear_key, "清除", MaterialIcon::Clear)
                         .disabled(!ready)
-                        .with_layout(Layout {
-                            height: Some(32.0),
-                            ..Layout::default()
-                        }),
+                        .view(),
                 ],
             )
             .with_layout(Layout {
                 direction: Direction::Row,
-                gap: 4.0,
+                width: Some(row_width - 32.0),
                 ..Layout::default()
             }),
+            supporting(&format!("{}.helper", field.input_key), &field.helper),
         ],
     )
 }
 
-fn url_field(
-    row_width: f32,
-    key: &str,
-    label: &str,
-    value: &str,
-    hint: &str,
-    ready: bool,
-) -> View {
+fn url_field(row_width: f32, key: &str, label: &str, value: &str, hint: &str, ready: bool) -> View {
     row(
         &format!("{key}.row"),
         row_width,
@@ -702,7 +691,7 @@ fn status_rows(
             vec![link_button(
                 reload_key,
                 "重新读取",
-                MaterialIcon::RefreshRounded,
+                MaterialIcon::Refresh,
             )],
         ));
     }
@@ -724,29 +713,12 @@ fn supporting(key: &str, value: &str) -> View {
 }
 
 fn link_button(key: &str, label: &str, icon: MaterialIcon) -> View {
-    AppTextButtonIcon {
-        label: label.into(),
-        icon,
-        icon_size: 18.0,
-        font_size: 14.0,
-        line_height: 20.0 / 14.0,
-        weight: 500.0,
-        color: ColorRole::Primary,
-        icon_gap: 8.0,
-        horizontal_padding: 12.0,
-        min_height: 40.0,
-        rtl: false,
-    }
-    .view(key)
+    MaterialButton::new(key, label, ButtonStyle::Text)
+        .icon(icon)
+        .view()
 }
 
-fn text(
-    key: &str,
-    value: &str,
-    size: f32,
-    color: ColorRole,
-    heading: bool,
-) -> View {
+fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> View {
     View::new(
         key,
         Widget::Text {
@@ -776,20 +748,27 @@ fn dialog_action(key: &str, caption: &str, color: ColorRole, width: f32) -> View
     })
     .with_semantics_excluded();
     let margin = |side: &str| {
-        View::group(format!("{key}.{side}"), [])
-            .with_layout(Layout { grow: 1.0, ..Layout::default() })
-    };
-    View::new(key, Widget::HitTarget { label: caption.into() })
-        .with_layout(Layout {
-            direction: Direction::Row,
-            width: Some(width),
-            height: Some(32.0),
+        View::group(format!("{key}.{side}"), []).with_layout(Layout {
+            grow: 1.0,
             ..Layout::default()
         })
-        .with_hit_target_style(
-            HitTargetStyle::new(color, 16.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
-        )
-        .with_children([margin("start"), label, margin("end")])
+    };
+    View::new(
+        key,
+        Widget::HitTarget {
+            label: caption.into(),
+        },
+    )
+    .with_layout(Layout {
+        direction: Direction::Row,
+        width: Some(width),
+        height: Some(32.0),
+        ..Layout::default()
+    })
+    .with_hit_target_style(
+        HitTargetStyle::new(color, 16.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
+    )
+    .with_children([margin("start"), label, margin("end")])
 }
 
 #[cfg(test)]
@@ -826,7 +805,8 @@ mod tests {
         font: &mut CpuRenderer,
     ) -> UiTree {
         let mut tree = UiTree::default();
-        tree.reconcile(view).expect("settings view has unique valid keys");
+        tree.reconcile(view)
+            .expect("settings view has unique valid keys");
         tree.layout_styled(Size::new(width, height), |text, size, width, format| {
             measure_styled(font, theme, text, size, width, format)
         })
@@ -918,7 +898,9 @@ mod tests {
         let authorization_tab = ui.page.category_tab_key(1);
         assert_eq!(
             ui.update(
-                &Command::Click { key: authorization_tab },
+                &Command::Click {
+                    key: authorization_tab
+                },
                 &mut business,
                 false,
                 AppMaterialDialogMotion::Spatial,
@@ -1053,7 +1035,10 @@ mod tests {
             "standard motion opens the dialog over frames"
         );
         let modal = ui.dialog.as_ref().expect("restore dialog route");
-        assert_eq!(modal.route.motion, AppMaterialDialogMotion::MaterialReference);
+        assert_eq!(
+            modal.route.motion,
+            AppMaterialDialogMotion::MaterialReference
+        );
         assert!(!modal.reduce_motion);
         assert!(ui.advance(Duration::from_millis(16), false));
         let mut dialog_frames = 1;

@@ -13,14 +13,13 @@ use std::{
 
 use rustui::{
     core::{
-        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot, TextFormat,
-        View, Widget,
-        model::TextOverflow,
+        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot,
+        TextFormat, View, Widget, model::TextOverflow,
     },
     flutterdesign::{
         controls::{
-            AppAnchoredDropdown, AppDropdownItem, DropdownOutput, DropdownUiContent,
-            AppFileFilter, AppFilePickerButton, AppFilePickerMotion, DropdownUiOptions,
+            AppAnchoredDropdown, AppDropdownItem, AppFileFilter, AppFilePickerButton,
+            AppFilePickerMotion, DropdownOutput, DropdownUiContent, DropdownUiOptions,
             FilePickerEvent, FilePickerReply, FilePickerWork, IoAppFileBrowserPlatform,
         },
         settings::{AppPageHeader, AppSettingsSectionCard},
@@ -105,7 +104,9 @@ impl PackageEditorUi {
             min_sdk: "24".into(),
             target_sdk: "36".into(),
             icon_path: String::new(),
-            output_root: default_request_output_root(&documents_root()).to_string_lossy().into_owned(),
+            output_root: default_request_output_root(&documents_root())
+                .to_string_lossy()
+                .into_owned(),
             message: None,
             dropdowns: HashMap::new(),
             icon_picker: None,
@@ -166,7 +167,11 @@ impl PackageEditorUi {
                 .any(|dropdown| dropdown.menu.overlay_visible())
     }
 
-    fn dispatch_dropdown(&mut self, command: &Command, reduce_motion: bool) -> Option<(String, String)> {
+    fn dispatch_dropdown(
+        &mut self,
+        command: &Command,
+        reduce_motion: bool,
+    ) -> Option<(String, String)> {
         let ids: Vec<String> = self.dropdowns.keys().cloned().collect();
         for id in ids {
             let viewport = self.viewport;
@@ -206,9 +211,7 @@ impl PackageEditorUi {
             } else {
                 self.icon_picker
                     .as_mut()
-                    .map(|picker| {
-                        picker.handle_command("package-editor-icon-picker", command)
-                    })
+                    .map(|picker| picker.handle_command("package-editor-icon-picker", command))
                     .unwrap_or_default()
             };
             return if self.process_icon_picker_events(events) {
@@ -225,10 +228,11 @@ impl PackageEditorUi {
                             self.engine = engine;
                             self.application_id = default_application_id(&self.title, engine);
                             if engine.uses_wine_compatibility_runtime() {
-                                self.min_sdk = self.min_sdk.parse::<i32>().ok().map_or_else(
-                                    || "29".into(),
-                                    |value| value.max(29).to_string(),
-                                );
+                                self.min_sdk = self
+                                    .min_sdk
+                                    .parse::<i32>()
+                                    .ok()
+                                    .map_or_else(|| "29".into(), |value| value.max(29).to_string());
                             }
                         }
                     }
@@ -411,7 +415,12 @@ impl PackageEditorUi {
         }
         match prepared.write_atomic(&output_root) {
             Ok(written) => {
-                let title = if result.customization.game_title.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                let title = if result
+                    .customization
+                    .game_title
+                    .as_deref()
+                    .is_some_and(|value| !value.trim().is_empty())
+                {
                     self.title.trim().to_owned()
                 } else {
                     "未命名游戏".into()
@@ -447,11 +456,9 @@ impl PackageEditorUi {
         loop {
             let reply = match self.icon_picker_receiver.try_recv() {
                 Ok(reply) => reply,
-                Err(mpsc::TryRecvError::Empty)
-                | Err(mpsc::TryRecvError::Disconnected) => break,
+                Err(mpsc::TryRecvError::Empty) | Err(mpsc::TryRecvError::Disconnected) => break,
             };
-            self.pending_icon_picker_requests =
-                self.pending_icon_picker_requests.saturating_sub(1);
+            self.pending_icon_picker_requests = self.pending_icon_picker_requests.saturating_sub(1);
             let events = self
                 .icon_picker
                 .as_mut()
@@ -486,17 +493,16 @@ impl PackageEditorUi {
                 .filter(|parent| parent.is_dir())
                 .map(|parent| parent.to_string_lossy().into_owned())
         };
-        let initial = initial
-            .or_else(|| {
-                let source = Path::new(&self.source_path);
-                if source.is_dir() {
-                    Some(source.to_string_lossy().into_owned())
-                } else {
-                    source
-                        .parent()
-                        .map(|parent| parent.to_string_lossy().into_owned())
-                }
-            });
+        let initial = initial.or_else(|| {
+            let source = Path::new(&self.source_path);
+            if source.is_dir() {
+                Some(source.to_string_lossy().into_owned())
+            } else {
+                source
+                    .parent()
+                    .map(|parent| parent.to_string_lossy().into_owned())
+            }
+        });
         picker.initial_directory = initial;
         let events = picker.handle_command(
             "package-editor-icon-picker",
@@ -504,8 +510,7 @@ impl PackageEditorUi {
                 key: "package-editor-icon-picker/trigger".into(),
             },
         );
-        self.icon_picker_motion =
-            AppFilePickerMotion::new_for_presentation(true, reduce_motion);
+        self.icon_picker_motion = AppFilePickerMotion::new_for_presentation(true, reduce_motion);
         self.icon_picker_motion.sync_picker(&picker, reduce_motion);
         self.icon_picker = Some(picker);
         self.process_icon_picker_events(events);
@@ -550,7 +555,8 @@ impl PackageEditorUi {
         let width = width.max(1.0);
         let height = height.max(1.0);
         self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        let header = AppPageHeader::new("打包游戏编辑").view("package-editor-header", true, 0.0, true);
+        let header =
+            AppPageHeader::new("打包游戏编辑").view("package-editor-header", true, 0.0, true);
         let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
         let inner = (width - horizontal * 2.0).max(300.0).min(980.0);
         let _ = state;
@@ -580,7 +586,12 @@ impl PackageEditorUi {
         let icon_path = self.icon_path.clone();
         let output_root = self.output_root.clone();
         form.extend([
-            input("package-editor-source", "游戏来源文件或目录", &source_copy, inner),
+            input(
+                "package-editor-source",
+                "游戏来源文件或目录",
+                &source_copy,
+                inner,
+            ),
             input(
                 "package-editor-package-path",
                 "已解压/暂存载荷目录（不能是 ZIP）",
@@ -599,7 +610,15 @@ impl PackageEditorUi {
             .map(|engine| {
                 (
                     engine.id().to_owned(),
-                    format!("{} · {}", engine.label(), if engine.uses_wine_compatibility_runtime() { "Wine/兼容运行时" } else { "原生/Web 运行时" }),
+                    format!(
+                        "{} · {}",
+                        engine.label(),
+                        if engine.uses_wine_compatibility_runtime() {
+                            "Wine/兼容运行时"
+                        } else {
+                            "原生/Web 运行时"
+                        }
+                    ),
                 )
             })
             .collect();
@@ -622,7 +641,11 @@ impl PackageEditorUi {
             .map(|plan| {
                 (
                     platform_id(&plan.platform).into(),
-                    format!("{} · {}", plan.platform.display_label(), plan.artifact_label),
+                    format!(
+                        "{} · {}",
+                        plan.platform.display_label(),
+                        plan.artifact_label
+                    ),
                 )
             })
             .collect();
@@ -688,8 +711,18 @@ impl PackageEditorUi {
             ..Layout::default()
         });
         form.extend([
-            input("package-editor-version-name", "versionName", &version_name, inner),
-            input("package-editor-version-code", "versionCode", &version_code, inner),
+            input(
+                "package-editor-version-name",
+                "versionName",
+                &version_name,
+                inner,
+            ),
+            input(
+                "package-editor-version-code",
+                "versionCode",
+                &version_code,
+                inner,
+            ),
             input("package-editor-min-sdk", "minSdk", &min_sdk, inner),
             input("package-editor-target-sdk", "targetSdk", &target_sdk, inner),
             icon_row,
@@ -716,8 +749,8 @@ impl PackageEditorUi {
         );
         let target_card = AppSettingsSectionCard::new("构建能力边界（只读）", plan_rows)
             .view("package-editor-target-plans");
-        let first_card = AppSettingsSectionCard::new("来源、引擎与定制", form)
-            .view("package-editor-form");
+        let first_card =
+            AppSettingsSectionCard::new("来源、引擎与定制", form).view("package-editor-form");
         let mut children = vec![first_card, target_card];
         if let Some(message) = &self.message {
             children.push(message_banner("package-editor-message", message));
@@ -761,7 +794,11 @@ impl PackageEditorUi {
         };
         let body = View::group(
             "package-editor-body",
-            [spacer("package-editor-side-start"), content, spacer("package-editor-side-end")],
+            [
+                spacer("package-editor-side-start"),
+                content,
+                spacer("package-editor-side-end"),
+            ],
         )
         .with_layout(Layout {
             width: Some(width),
@@ -833,16 +870,12 @@ impl PackageEditorUi {
         let mut measure = |label: &str, mut style: TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            DrawSize::new(
-                f64::from(metrics.width) * 1.35,
-                f64::from(metrics.height),
-            )
+            DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
         };
-        let mut trigger = state.menu.trigger_view_styled(
-            options,
-            &DropdownUiContent::default(),
-            &mut measure,
-        );
+        let mut trigger =
+            state
+                .menu
+                .trigger_view_styled(options, &DropdownUiContent::default(), &mut measure);
         trigger.layout.width = Some(width);
         trigger
     }
@@ -912,16 +945,13 @@ impl PackageEditorUi {
             let mut measure = |label: &str, mut style: TextStyle| {
                 style.size = theme.text_dp(style.size);
                 let metrics = font.measure_styled_text(label, style);
-                DrawSize::new(
-                    f64::from(metrics.width) * 1.35,
-                    f64::from(metrics.height),
-                )
+                DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
             };
-            if let Some(overlay) = state.menu.overlay_view_styled(
-                options,
-                &DropdownUiContent::default(),
-                &mut measure,
-            ) {
+            if let Some(overlay) =
+                state
+                    .menu
+                    .overlay_view_styled(options, &DropdownUiContent::default(), &mut measure)
+            {
                 overlays.push(overlay);
             }
         }
@@ -1039,7 +1069,11 @@ fn target_plan_row(plan: &DirectPackageTargetPlan, width: f32) -> View {
         [
             text(
                 &format!("package-editor-plan-{}-title", platform_id(&plan.platform)),
-                &format!("{} · {}", plan.platform.display_label(), plan.artifact_label),
+                &format!(
+                    "{} · {}",
+                    plan.platform.display_label(),
+                    plan.artifact_label
+                ),
                 14.0,
                 role,
                 false,
@@ -1260,7 +1294,11 @@ mod tests {
         );
         assert_eq!(outcome, PackageEditorOutcome::Submitted);
         assert!(ui.take_job().is_none());
-        assert!(ui.message.as_deref().is_some_and(|message| message.contains("wrong_host")));
+        assert!(
+            ui.message
+                .as_deref()
+                .is_some_and(|message| message.contains("wrong_host"))
+        );
         assert!(!root.join("requests").exists());
         std::fs::remove_dir_all(root).unwrap();
     }

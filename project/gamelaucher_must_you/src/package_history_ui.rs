@@ -9,11 +9,12 @@ use rustui::{
         ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
         model::TextOverflow,
     },
-    flutterdesign::{
-        feedback::AppEmptyState,
-        settings::AppPageHeader,
-    },
+    flutterdesign::settings::AppPageHeader,
+    material::Theme,
+    render::CpuRenderer,
 };
+
+use crate::game_launcher_layout::GameLauncherStateView;
 
 const PAGE_MAX_WIDTH: f32 = 960.0;
 const HEADER_KEY: &str = "package-history.header";
@@ -47,11 +48,11 @@ impl PackageTaskStatus {
 
     const fn icon(self) -> MaterialIcon {
         match self {
-            Self::Queued => MaterialIcon::HourglassEmptyRounded,
-            Self::Running => MaterialIcon::RefreshRounded,
+            Self::Queued => MaterialIcon::Schedule,
+            Self::Running => MaterialIcon::Sync,
             Self::Requested => MaterialIcon::DescriptionOutlined,
-            Self::Succeeded => MaterialIcon::CheckCircleRounded,
-            Self::Failed => MaterialIcon::ErrorOutlineRounded,
+            Self::Succeeded => MaterialIcon::CheckCircle,
+            Self::Failed => MaterialIcon::Error,
         }
     }
 
@@ -100,15 +101,16 @@ impl PackageHistoryUi {
         }
     }
 
-    pub fn view(&self, width: f32, height: f32) -> View {
+    pub fn view(
+        &self,
+        width: f32,
+        height: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let header = AppPageHeader::new("打包记录").view(
-            HEADER_KEY,
-            true,
-            0.0,
-            true,
-        );
+        let header = AppPageHeader::new("打包记录").view(HEADER_KEY, true, 0.0, true);
         let page_width = width.min(PAGE_MAX_WIDTH);
         let side = ((width - page_width) * 0.5).max(0.0);
         let horizontal = if width < 600.0 {
@@ -124,15 +126,13 @@ impl PackageHistoryUi {
         let inner_width = (page_width - horizontal * 2.0).max(1.0);
         let body = if self.tasks.is_empty() {
             let remaining = (height - 64.0 - vertical - 32.0).max(220.0);
-            let mut empty = AppEmptyState::new(
+            GameLauncherStateView::new(
+                "package-history-empty",
+                MaterialIcon::Inventory2Outlined,
                 "暂无打包记录",
                 "打包任务开始后，会在这里持续显示进度、结果与失败原因。",
             )
-            .icon(MaterialIcon::Inventory2Outlined)
-            .view("package-history-empty");
-            empty.layout.width = Some(inner_width);
-            empty.layout.min_height = remaining;
-            empty
+            .view(inner_width, remaining, theme, font)
         } else {
             task_list(&self.tasks, inner_width)
         };
@@ -190,12 +190,13 @@ fn task_list(tasks: &[PackageTask], width: f32) -> View {
     for (index, task) in tasks.iter().enumerate() {
         if index > 0 {
             children.push(
-                View::new(format!("package-history-divider-{index}"), Widget::Divider)
-                    .with_layout(Layout {
+                View::new(format!("package-history-divider-{index}"), Widget::Divider).with_layout(
+                    Layout {
                         width: Some(width),
                         height: Some(1.0),
                         ..Layout::default()
-                    }),
+                    },
+                ),
             );
         }
         children.push(task_row(task, width));
@@ -215,10 +216,7 @@ fn task_row(task: &PackageTask, width: f32) -> View {
     let summary = if narrow {
         let top = View::group(
             format!("package-history-{}-top", task.id),
-            [
-                task_title(task, None),
-                task_status(task.status),
-            ],
+            [task_title(task, None), task_status(task.status)],
         )
         .with_layout(Layout {
             direction: Direction::Row,
@@ -250,8 +248,16 @@ fn task_row(task: &PackageTask, width: f32) -> View {
             ..Layout::default()
         })
     };
-    let mut children = vec![summary];
+    let mut children = vec![
+        spacer(&format!("package-history-{}-padding-top", task.id), width, 12.0),
+        summary,
+    ];
     if task.status.active() {
+        children.push(spacer(
+            &format!("package-history-{}-gap-progress", task.id),
+            width,
+            8.0,
+        ));
         children.push(
             View::new(
                 format!("package-history-{}-progress", task.id),
@@ -269,14 +275,14 @@ fn task_row(task: &PackageTask, width: f32) -> View {
             }),
         );
     }
-    View::group(
-        format!("package-history-row-{}", task.id),
-        children,
-    )
-    .with_layout(Layout {
+    children.push(spacer(
+        &format!("package-history-{}-padding-bottom", task.id),
+        width,
+        12.0,
+    ));
+    View::group(format!("package-history-row-{}", task.id), children).with_layout(Layout {
         width: Some(width),
-        padding: 12.0,
-        gap: 8.0,
+        gap: 0.0,
         stretch_children: true,
         ..Layout::default()
     })
@@ -401,6 +407,13 @@ fn spacer(key: &str, width: f32, height: f32) -> View {
 mod tests {
     use super::*;
     use rustui::core::{Size, UiTree};
+    use rustui::material::ThemeConfig;
+
+    fn page_view(ui: &PackageHistoryUi, width: f32, height: f32) -> View {
+        let theme = Theme::new(ThemeConfig::default());
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        ui.view(width, height, &theme, &mut font)
+    }
 
     fn snapshot(view: View, width: f32, height: f32) -> rustui::core::Snapshot {
         let mut tree = UiTree::default();
@@ -415,12 +428,12 @@ mod tests {
     #[test]
     fn empty_page_uses_shared_page_header_and_empty_state() {
         let ui = PackageHistoryUi::new();
-        let snapshot = snapshot(ui.view(960.0, 700.0), 960.0, 700.0);
+        let snapshot = snapshot(page_view(&ui, 960.0, 700.0), 960.0, 700.0);
         for key in [
             "package-history.header.title",
             "package-history.header.back",
-            "package-history-empty.title",
-            "package-history-empty.message",
+            "package-history-empty.title.text",
+            "package-history-empty.description.text",
         ] {
             assert!(snapshot.nodes.iter().any(|node| node.key == key), "{key}");
         }
@@ -445,20 +458,25 @@ mod tests {
             },
         ];
         let ui = PackageHistoryUi::with_tasks(tasks);
-        let wide = snapshot(ui.view(960.0, 700.0), 960.0, 700.0);
-        assert!(wide
-            .nodes
-            .iter()
-            .any(|node| node.key == "package-history-1-progress"));
-        assert!(!wide
-            .nodes
-            .iter()
-            .any(|node| node.key == "package-history-2-progress"));
-        let narrow = snapshot(ui.view(520.0, 700.0), 520.0, 700.0);
-        assert!(narrow
-            .nodes
-            .iter()
-            .any(|node| node.key == "package-history-1-top"));
+        let wide = snapshot(page_view(&ui, 960.0, 700.0), 960.0, 700.0);
+        assert!(
+            wide.nodes
+                .iter()
+                .any(|node| node.key == "package-history-1-progress")
+        );
+        assert!(
+            !wide
+                .nodes
+                .iter()
+                .any(|node| node.key == "package-history-2-progress")
+        );
+        let narrow = snapshot(page_view(&ui, 520.0, 700.0), 520.0, 700.0);
+        assert!(
+            narrow
+                .nodes
+                .iter()
+                .any(|node| node.key == "package-history-1-top")
+        );
     }
 
     #[test]

@@ -347,7 +347,10 @@ impl OfficialGameSource {
     }
 
     pub fn releases_api_url(&self) -> String {
-        format!("https://api.github.com/repos/{}/releases/latest", self.slug())
+        format!(
+            "https://api.github.com/repos/{}/releases/latest",
+            self.slug()
+        )
     }
 
     pub fn repository_api_url(&self) -> String {
@@ -437,10 +440,9 @@ impl OfficialGameRelease {
         let Some(raw) = self.published_at.as_deref() else {
             return "未标注".into();
         };
-        let Ok(parsed) = time::OffsetDateTime::parse(
-            raw,
-            &time::format_description::well_known::Rfc3339,
-        ) else {
+        let Ok(parsed) =
+            time::OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339)
+        else {
             return raw.to_owned();
         };
         let offset = time::UtcOffset::current_local_offset().unwrap_or(parsed.offset());
@@ -677,10 +679,7 @@ impl OfficialGameAssetClassifier {
     }
 
     fn architecture_of(lower: &str, kind: OfficialAssetKind) -> OfficialAssetArchitecture {
-        if lower.contains("arm64-v8a")
-            || lower.contains("arm64")
-            || lower.contains("aarch64")
-        {
+        if lower.contains("arm64-v8a") || lower.contains("arm64") || lower.contains("aarch64") {
             return OfficialAssetArchitecture::Arm64;
         }
         if lower.contains("armeabi-v7a")
@@ -771,9 +770,7 @@ impl OfficialGameAssetClassifier {
                     "仅提供官方下载；请在目标平台手动解压。"
                 }
             }
-            OfficialAssetKind::AppImage => {
-                "仅提供官方下载；Linux 上需自行授予可执行权限后运行。"
-            }
+            OfficialAssetKind::AppImage => "仅提供官方下载；Linux 上需自行授予可执行权限后运行。",
             OfficialAssetKind::Flatpak => "仅提供官方下载；需通过系统 flatpak 安装。",
             OfficialAssetKind::Apk => {
                 "仅提供官方下载；需由 Android 系统包安装器安装，启动器不代装。"
@@ -783,9 +780,7 @@ impl OfficialGameAssetClassifier {
             OfficialAssetKind::TarArchive => {
                 "仅提供官方下载；当前导入器只支持 ZIP，请手动解压后再添加。"
             }
-            OfficialAssetKind::Installer => {
-                "仅提供官方下载；这是安装程序，启动器不会静默执行。"
-            }
+            OfficialAssetKind::Installer => "仅提供官方下载；这是安装程序，启动器不会静默执行。",
             OfficialAssetKind::SourceArchive
             | OfficialAssetKind::Checksum
             | OfficialAssetKind::Metadata => return None,
@@ -860,7 +855,11 @@ impl OfficialGameReleaseParser {
             left.platform
                 .order()
                 .cmp(&right.platform.order())
-                .then_with(|| left.name.to_ascii_lowercase().cmp(&right.name.to_ascii_lowercase()))
+                .then_with(|| {
+                    left.name
+                        .to_ascii_lowercase()
+                        .cmp(&right.name.to_ascii_lowercase())
+                })
         });
         let release_uri = payload
             .get("html_url")
@@ -881,9 +880,7 @@ impl OfficialGameReleaseParser {
                 .map(str::to_owned),
             release_uri,
             prerelease: payload.get("prerelease").and_then(Value::as_bool) == Some(true),
-            notes_summary: summarize_notes(
-                payload.get("body").and_then(Value::as_str),
-            ),
+            notes_summary: summarize_notes(payload.get("body").and_then(Value::as_str)),
             assets,
         })
     }
@@ -1017,9 +1014,7 @@ impl GitHubOfficialGameReleaseTransport {
             }
         };
         let status = response.status();
-        let remaining = response
-            .header("x-ratelimit-remaining")
-            .map(str::to_owned);
+        let remaining = response.header("x-ratelimit-remaining").map(str::to_owned);
         let mut bytes = Vec::new();
         response
             .into_reader()
@@ -1090,7 +1085,10 @@ impl GitHubOfficialGameReleaseTransport {
         if !value.is_object() {
             return Err(OfficialGameCatalogError::new(
                 "response_invalid",
-                format!("{} 的官方响应无法解析：root is not a JSON object", source.slug()),
+                format!(
+                    "{} 的官方响应无法解析：root is not a JSON object",
+                    source.slug()
+                ),
                 Some(&source.id),
                 false,
             ));
@@ -1467,7 +1465,11 @@ mod tests {
             ]
         );
         assert!(sources[4].host_requirements[0].detail.contains("ContentDB"));
-        assert!(sources[5].host_requirements[0].detail.contains("RollerCoaster"));
+        assert!(
+            sources[5].host_requirements[0]
+                .detail
+                .contains("RollerCoaster")
+        );
     }
 
     #[test]
@@ -1506,11 +1508,22 @@ mod tests {
         let apk = &release.assets[1];
         assert_eq!(apk.kind, OfficialAssetKind::Apk);
         assert!(apk.usable && !apk.installable_by_launcher());
-        assert!(apk.install_strategy_note.as_deref().unwrap().contains("系统包安装器"));
+        assert!(
+            apk.install_strategy_note
+                .as_deref()
+                .unwrap()
+                .contains("系统包安装器")
+        );
         let checksum = &release.assets[2];
         assert_eq!(checksum.kind, OfficialAssetKind::Checksum);
         assert!(!checksum.usable);
-        assert!(checksum.unusable_reason.as_deref().unwrap().contains("不是游戏载荷"));
+        assert!(
+            checksum
+                .unusable_reason
+                .as_deref()
+                .unwrap()
+                .contains("不是游戏载荷")
+        );
     }
 
     #[test]
@@ -1521,7 +1534,13 @@ mod tests {
             0,
         );
         assert!(!unmarked.usable);
-        assert!(unmarked.unusable_reason.as_deref().unwrap().contains("没有标注目标平台"));
+        assert!(
+            unmarked
+                .unusable_reason
+                .as_deref()
+                .unwrap()
+                .contains("没有标注目标平台")
+        );
         let source_archive = OfficialGameAssetClassifier::classify(
             "game-source.zip",
             Url::parse("https://example.com/game-source.zip").unwrap(),
@@ -1557,8 +1576,9 @@ mod tests {
         assert_eq!(info.license_spdx_id.as_deref(), Some("GPL-3.0"));
         assert_eq!(info.stars, 42);
         assert!(info.archived);
-        let no_license =
-            OfficialGameReleaseParser::parse_repository_info(&json!({"license": {"spdx_id": "NOASSERTION"}}));
+        let no_license = OfficialGameReleaseParser::parse_repository_info(
+            &json!({"license": {"spdx_id": "NOASSERTION"}}),
+        );
         assert_eq!(no_license.license_spdx_id, None);
     }
 
@@ -1630,9 +1650,17 @@ mod tests {
         assert_eq!(second.len(), 2);
         assert_eq!(transport.release_calls.load(Ordering::SeqCst), 2);
         assert_eq!(transport.repository_calls.load(Ordering::SeqCst), 2);
-        assert!(service.search("不存在的来源词", false, 32).unwrap().is_empty());
+        assert!(
+            service
+                .search("不存在的来源词", false, 32)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(service.detail("beta", false).unwrap().source.id, "beta");
-        assert_eq!(service.detail("nope", false).unwrap_err().code, "source_unknown");
+        assert_eq!(
+            service.detail("nope", false).unwrap_err().code,
+            "source_unknown"
+        );
     }
 
     #[test]
@@ -1646,10 +1674,16 @@ mod tests {
         let service =
             OfficialGameCatalogService::with_transport(transport.clone(), vec![source("alpha")]);
         let first = service.search("", false, 10).unwrap();
-        assert_eq!(first[0].release_error.as_deref(), Some("github_unavailable"));
+        assert_eq!(
+            first[0].release_error.as_deref(),
+            Some("github_unavailable")
+        );
         assert!(first[0].release.is_none());
         let second = service.search("", false, 10).unwrap();
-        assert_eq!(second[0].release_error.as_deref(), Some("github_unavailable"));
+        assert_eq!(
+            second[0].release_error.as_deref(),
+            Some("github_unavailable")
+        );
         assert_eq!(transport.release_calls.load(Ordering::SeqCst), 2);
     }
 
@@ -1673,17 +1707,24 @@ mod tests {
     #[ignore = "uses the live unauthenticated GitHub API"]
     fn live_github_catalog_returns_a_real_release_and_repository_info() {
         let service = OfficialGameCatalogService::new();
-        let entries = service.search("SuperTux", false, 1).expect("catalogue request");
+        let entries = service
+            .search("SuperTux", false, 1)
+            .expect("catalogue request");
         assert_eq!(entries.len(), 1);
         let entry = &entries[0];
         assert_eq!(entry.source.id, "supertux");
-        let release = entry.release.as_ref().expect("SuperTux has a published Release");
+        let release = entry
+            .release
+            .as_ref()
+            .expect("SuperTux has a published Release");
         assert!(!release.tag.is_empty());
         assert!(!release.assets.is_empty());
-        assert!(release
-            .assets
-            .iter()
-            .any(|asset| asset.download_url.scheme() == "https"));
+        assert!(
+            release
+                .assets
+                .iter()
+                .any(|asset| asset.download_url.scheme() == "https")
+        );
         let info = entry
             .repository_info
             .as_ref()

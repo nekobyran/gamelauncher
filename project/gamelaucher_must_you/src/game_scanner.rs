@@ -9,7 +9,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use gamelaucher_core::{WindowsEngineFamily, classify_windows_engine, select_windows_start_index, score_windows_start_candidate};
+use gamelaucher_core::{
+    WindowsEngineFamily, classify_windows_engine, score_windows_start_candidate,
+    select_windows_start_index,
+};
 
 const MAX_DEPTH: usize = 3;
 const MAX_INVENTORY_ENTRIES: usize = 8192;
@@ -115,10 +118,8 @@ pub fn inspect_start_file_candidates(path: &Path) -> Vec<ScannedStartFile> {
     let normalized: Vec<String> = inventory.iter().map(|path| normalize_entry(path)).collect();
     let start_index = select_windows_start_index(normalized.iter().map(String::as_str));
     let selected_engine = start_index.map(|index| {
-        let family = classify_windows_engine(
-            &normalized[index],
-            normalized.iter().map(String::as_str),
-        );
+        let family =
+            classify_windows_engine(&normalized[index], normalized.iter().map(String::as_str));
         engine_identity(family).0
     });
     let mut candidates = Vec::new();
@@ -128,9 +129,7 @@ pub fn inspect_start_file_candidates(path: &Path) -> Vec<ScannedStartFile> {
             continue;
         }
         let engine_id = selected_engine.clone();
-        let engine_label = engine_id
-            .as_deref()
-            .map(|id| engine_identity_from_id(id).1);
+        let engine_label = engine_id.as_deref().map(|id| engine_identity_from_id(id).1);
         candidates.push(ScannedStartFile {
             relative_path: original.clone(),
             kind: "executable".into(),
@@ -161,7 +160,11 @@ pub fn scan_common_game_directories_in(current: &Path) -> Vec<ScannedGame> {
     roots.push(current.to_path_buf());
     for name in COMMON_ROOT_NAMES {
         let candidate = current.join(name);
-        if candidate.is_dir() && !roots.iter().any(|existing: &PathBuf| existing == &candidate) {
+        if candidate.is_dir()
+            && !roots
+                .iter()
+                .any(|existing: &PathBuf| existing == &candidate)
+        {
             roots.push(candidate);
         }
     }
@@ -242,7 +245,12 @@ fn has_direct_launch_candidate(directory: &Path) -> bool {
     };
     let names: Vec<String> = entries
         .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+        .filter(|entry| {
+            entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
+        })
         .filter_map(|entry| entry.file_name().into_string().ok())
         .map(|name| name.to_ascii_lowercase())
         .collect();
@@ -383,7 +391,11 @@ mod tests {
         assert_eq!(scanned.title, "launcher");
         let candidates = inspect_start_file_candidates(&root);
         assert_eq!(candidates[0].relative_path, "launcher.exe");
-        assert!(candidates.iter().all(|candidate| candidate.score < i32::MAX / 8));
+        assert!(
+            candidates
+                .iter()
+                .all(|candidate| candidate.score < i32::MAX / 8)
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 

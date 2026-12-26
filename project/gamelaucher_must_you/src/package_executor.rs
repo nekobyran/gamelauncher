@@ -223,10 +223,10 @@ fn run_package_job(
     })?;
     let script_text = path_text(&plan.script);
     let mut child = spawn_packager_process(&plan.args).map_err(|error| {
-            let mut failure = PackageFailure::new(format!("无法启动 PowerShell 打包进程：{error}"));
-            failure.script = Some(script_text.clone());
-            failure
-        })?;
+        let mut failure = PackageFailure::new(format!("无法启动 PowerShell 打包进程：{error}"));
+        failure.script = Some(script_text.clone());
+        failure
+    })?;
 
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
@@ -357,19 +357,21 @@ fn spawn_packager_process(args: &[String]) -> std::io::Result<std::process::Chil
         .spawn()
     {
         Ok(child) => Ok(child),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Command::new("powershell.exe")
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Command::new("powershell.exe")
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        }
         Err(error) => Err(error),
     }
 }
 
 fn build_command_plan(spec: &PackageJobSpec) -> Result<PackageCommandPlan, PackageFailure> {
-    let artifact_kind = ArtifactKind::from_platform(spec.result.target_platform)
-        .map_err(PackageFailure::new)?;
+    let artifact_kind =
+        ArtifactKind::from_platform(spec.result.target_platform).map_err(PackageFailure::new)?;
     let script_relative = manifest_string(&spec.manifest, "builder")
         .ok_or_else(|| PackageFailure::new("请求清单缺少 builder 脚本"))?;
     let script = find_packaging_script(script_relative).ok_or_else(|| {
@@ -426,8 +428,8 @@ fn build_command_plan(spec: &PackageJobSpec) -> Result<PackageCommandPlan, Packa
         "-OutputDir".to_owned(),
         path_text(&output_dir),
     ];
-    if let Some(variant) = manifest_string(&spec.manifest, "runtimeVariant")
-        .filter(|value| !value.trim().is_empty())
+    if let Some(variant) =
+        manifest_string(&spec.manifest, "runtimeVariant").filter(|value| !value.trim().is_empty())
     {
         args.push("-RuntimeVariant".to_owned());
         args.push(variant.to_owned());
@@ -455,10 +457,7 @@ fn build_command_plan(spec: &PackageJobSpec) -> Result<PackageCommandPlan, Packa
                 "selectedGameStagingPath",
             ] {
                 if let Some(value) = manifest_string(&spec.manifest, key) {
-                    args.push(format!(
-                        "-{}",
-                        pascal_case(key)
-                    ));
+                    args.push(format!("-{}", pascal_case(key)));
                     args.push(value.to_owned());
                 }
             }
@@ -673,7 +672,11 @@ fn find_packaging_script(relative: &str) -> Option<PathBuf> {
         }
     };
     push_ancestors(env::current_dir().ok());
-    push_ancestors(env::current_exe().ok().and_then(|path| path.parent().map(Path::to_path_buf)));
+    push_ancestors(
+        env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf)),
+    );
     #[cfg(debug_assertions)]
     push_ancestors(Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))));
     for root in roots {
@@ -799,10 +802,7 @@ mod tests {
 
     #[test]
     fn sha256_matches_known_bytes() {
-        let path = env::temp_dir().join(format!(
-            "must-you-package-sha-{}.bin",
-            std::process::id()
-        ));
+        let path = env::temp_dir().join(format!("must-you-package-sha-{}.bin", std::process::id()));
         fs::write(&path, b"abc").unwrap();
         assert_eq!(
             file_sha256(&path).unwrap(),
@@ -813,8 +813,18 @@ mod tests {
 
     #[test]
     fn artifact_kind_labels_match_platform_contract() {
-        assert_eq!(ArtifactKind::from_platform(RuntimePlatform::Android).unwrap().label(), "APK");
-        assert_eq!(ArtifactKind::from_platform(RuntimePlatform::Windows).unwrap().label(), "EXE");
+        assert_eq!(
+            ArtifactKind::from_platform(RuntimePlatform::Android)
+                .unwrap()
+                .label(),
+            "APK"
+        );
+        assert_eq!(
+            ArtifactKind::from_platform(RuntimePlatform::Windows)
+                .unwrap()
+                .label(),
+            "EXE"
+        );
         assert!(ArtifactKind::from_platform(RuntimePlatform::Linux).is_err());
     }
 
@@ -822,7 +832,10 @@ mod tests {
     fn android_plan_matches_flutter_script_arguments_and_omits_non_parameters() {
         let plan = build_command_plan(&job_spec(RuntimePlatform::Android)).unwrap();
         assert!(plan.script.ends_with("Invoke-EngineApkPackager.ps1"));
-        assert!(plan.output_dir.ends_with(Path::new("release/gamelaucher_android/packed")));
+        assert!(
+            plan.output_dir
+                .ends_with(Path::new("release/gamelaucher_android/packed"))
+        );
         for required in [
             "-Action",
             "PackageGameLaucherApk",
@@ -837,20 +850,36 @@ mod tests {
             "-PackageVersionName",
             "1.2.3",
         ] {
-            assert!(plan.args.iter().any(|value| value == required), "{required}");
+            assert!(
+                plan.args.iter().any(|value| value == required),
+                "{required}"
+            );
         }
-        assert!(!plan.args.iter().any(|value| value == "-RuntimeMenuRequired"));
-        assert!(!plan
-            .args
-            .iter()
-            .any(|value| value == "-RuntimeGraphicsPackageSizeEvidenceSource"));
+        assert!(
+            !plan
+                .args
+                .iter()
+                .any(|value| value == "-RuntimeMenuRequired")
+        );
+        assert!(
+            !plan
+                .args
+                .iter()
+                .any(|value| value == "-RuntimeGraphicsPackageSizeEvidenceSource")
+        );
     }
 
     #[test]
     fn windows_plan_uses_platform_action_and_omits_android_customization() {
         let plan = build_command_plan(&job_spec(RuntimePlatform::Windows)).unwrap();
-        assert!(plan.script.ends_with("Invoke-CrossPlatformGamePackager.ps1"));
-        assert!(plan.output_dir.ends_with(Path::new("release/cross_platform_packages/windows")));
+        assert!(
+            plan.script
+                .ends_with("Invoke-CrossPlatformGamePackager.ps1")
+        );
+        assert!(
+            plan.output_dir
+                .ends_with(Path::new("release/cross_platform_packages/windows"))
+        );
         for required in [
             "-Platform",
             "windows",
@@ -861,9 +890,17 @@ mod tests {
             "-PackageApplicationId",
             "com.example.game",
         ] {
-            assert!(plan.args.iter().any(|value| value == required), "{required}");
+            assert!(
+                plan.args.iter().any(|value| value == required),
+                "{required}"
+            );
         }
         assert!(!plan.args.iter().any(|value| value == "-PackageVersionName"));
-        assert!(!plan.args.iter().any(|value| value == "-SelectedAndroidAbis"));
+        assert!(
+            !plan
+                .args
+                .iter()
+                .any(|value| value == "-SelectedAndroidAbis")
+        );
     }
 }

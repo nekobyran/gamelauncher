@@ -10,8 +10,7 @@ use std::{
 use rustui::{
     core::{
         AbsolutePosition, ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size,
-        Snapshot,
-        TextFormat, View, Widget,
+        Snapshot, TextFormat, View, Widget,
         model::{HitTargetStyle, PhysicalShadow, TextOverflow},
     },
     flutterdesign::{
@@ -24,7 +23,6 @@ use rustui::{
             AppMaterialDialogMotion, AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
             show_app_material_dialog_with_motion,
         },
-        feedback::AppEmptyState,
         settings::AppPageHeader,
         settings_tiles::AppSettingsTile,
     },
@@ -35,6 +33,7 @@ use rustui::{
     render::{CpuRenderer, Rect, Size as DrawSize},
 };
 
+use crate::game_launcher_layout::{GameLauncherStateView, MaterialButton, MaterialIconButton};
 use crate::pc_engine_file_service::{
     PcEngineFileEntry, PcEngineFileOperationResult, PcEngineFileService,
 };
@@ -215,9 +214,7 @@ impl PcEngineFileManagerUi {
             return self.update_dialog(command);
         }
         if self.menu.is_visible() {
-            let event = self
-                .menu
-                .handle_command(MENU_BASE, command, reduce_motion);
+            let event = self.menu.handle_command(MENU_BASE, command, reduce_motion);
             let changed = self.handle_menu_event(event, reduce_motion);
             if changed
                 || self.menu.is_open()
@@ -321,8 +318,8 @@ impl PcEngineFileManagerUi {
         &mut self,
         width: f32,
         height: f32,
-        _theme: &Theme,
-        _font: &mut CpuRenderer,
+        theme: &Theme,
+        font: &mut CpuRenderer,
         _reduce_motion: bool,
     ) -> View {
         let width = width.max(1.0);
@@ -332,7 +329,7 @@ impl PcEngineFileManagerUi {
         header.actions = vec![icon_action(
             "pc-files-refresh",
             "刷新",
-            MaterialIcon::RefreshRounded,
+            MaterialIcon::Refresh,
             busy,
         )];
         let header = header.view(HEADER_KEY, true, 0.0, true);
@@ -357,24 +354,18 @@ impl PcEngineFileManagerUi {
         let path_labels = View::group(
             "pc-files-path-labels",
             [
-                text(
-                    "pc-files-path",
-                    &prefix,
-                    14.0,
-                    ColorRole::OnSurface,
-                    false,
-                )
-                .with_text_format(TextFormat {
-                    weight: 500.0,
-                    line_height: Some(20.0 / 14.0),
-                    platform_even_leading: true,
-                    overflow: TextOverflow::Ellipsis,
-                    ..TextFormat::default()
-                })
-                .with_layout(Layout {
-                    grow: 1.0,
-                    ..Layout::default()
-                }),
+                text("pc-files-path", &prefix, 14.0, ColorRole::OnSurface, false)
+                    .with_text_format(TextFormat {
+                        weight: 500.0,
+                        line_height: Some(20.0 / 14.0),
+                        platform_even_leading: true,
+                        overflow: TextOverflow::Ellipsis,
+                        ..TextFormat::default()
+                    })
+                    .with_layout(Layout {
+                        grow: 1.0,
+                        ..Layout::default()
+                    }),
                 text(
                     "pc-files-safety",
                     "所有操作限制在当前 Wine 容器根目录内，不覆盖同名文件",
@@ -401,12 +392,13 @@ impl PcEngineFileManagerUi {
                 icon_action(
                     "pc-files-up",
                     "上一级",
-                    MaterialIcon::ArrowUpwardRounded,
+                    MaterialIcon::ArrowUpward,
                     self.relative_path.is_empty() || busy,
                 ),
                 path_labels,
             ],
         )
+        .with_surface_border(ColorRole::OutlineVariant, 1.0, 1.0)
         .with_layout(Layout {
             direction: Direction::Row,
             gap: 12.0,
@@ -450,47 +442,33 @@ impl PcEngineFileManagerUi {
             );
         }
         column_children.push(spacer("pc-files-body-gap", 0.0, 12.0));
+        let state_height = (height - 70.0 - vertical_padding * 2.0 - 116.0).max(160.0);
         column_children.push(if let Some(error) = &self.error {
-            View::group(
-                "pc-files-state",
-                [AppEmptyState::new("无法读取 Wine 容器", error.clone())
-                    .icon(MaterialIcon::FolderOutlined)
-                    .action(
-                        AppExpressiveButton::new("重试", ButtonStyle::Filled)
-                            .icon(MaterialIcon::RefreshRounded)
-                            .disabled(busy)
-                            .view("pc-files-retry"),
-                    )
-                    .view("pc-files-error")],
+            GameLauncherStateView::new(
+                "pc-files-error",
+                MaterialIcon::FolderOffOutlined,
+                "无法读取 Wine 容器",
+                error.clone(),
             )
-            .with_layout(Layout {
-                width: Some(content_width),
-                grow: 1.0,
-                ..Layout::default()
-            })
+            .action(
+                MaterialButton::new("pc-files-retry", "重试", ButtonStyle::Filled)
+                    .icon(MaterialIcon::Refresh)
+                    .disabled(busy)
+                    .view(),
+            )
+            .view(content_width, state_height, theme, font)
         } else if self.entries.is_empty() {
-            View::group(
-                "pc-files-state",
-                [AppEmptyState::new(
-                    "此目录为空",
-                    "可使用“新建目录”整理容器文件，所有操作都限制在当前 Wine prefix 内。",
-                )
-                .icon(MaterialIcon::FolderOpenRounded)
-                .view("pc-files-empty")],
+            GameLauncherStateView::new(
+                "pc-files-empty",
+                MaterialIcon::FolderOpenOutlined,
+                "此目录为空",
+                "可使用“新建目录”整理容器文件，所有操作都限制在当前 Wine prefix 内。",
             )
-            .with_layout(Layout {
-                width: Some(content_width),
-                grow: 1.0,
-                ..Layout::default()
-            })
+            .view(content_width, state_height, theme, font)
         } else {
             self.entries_view(content_width, busy)
         });
-        column_children.push(spacer(
-            "pc-files-bottom-padding",
-            0.0,
-            vertical_padding,
-        ));
+        column_children.push(spacer("pc-files-bottom-padding", 0.0, vertical_padding));
         let column = View::group("pc-files-column", column_children).with_layout(Layout {
             width: Some(content_width),
             grow: 1.0,
@@ -528,12 +506,10 @@ impl PcEngineFileManagerUi {
 
         let fab_width = 148.0_f32;
         let fab_height = 56.0_f32;
-        let mut fab_spec = AppFloatingActionButton::new(
-            "新建目录",
-            MaterialIcon::CreateNewFolderOutlined,
-        )
-        .variant(AppFabVariant::Primary)
-        .size(AppFabSize::Extended);
+        let mut fab_spec =
+            AppFloatingActionButton::new("新建目录", MaterialIcon::CreateNewFolderOutlined)
+                .variant(AppFabVariant::Primary)
+                .size(AppFabSize::Extended);
         fab_spec.disabled = busy;
         let mut fab = fab_spec.view("pc-files-create-dir");
         fab.layout.width = Some(fab_width);
@@ -558,15 +534,12 @@ impl PcEngineFileManagerUi {
                         format!("pc-files-divider-{index}"),
                         [
                             spacer(&format!("pc-files-divider-{index}.indent"), 56.0, 0.0),
-                            View::new(
-                                format!("pc-files-divider-{index}.line"),
-                                Widget::Divider,
-                            )
-                            .with_layout(Layout {
-                                grow: 1.0,
-                                height: Some(1.0),
-                                ..Layout::default()
-                            }),
+                            View::new(format!("pc-files-divider-{index}.line"), Widget::Divider)
+                                .with_layout(Layout {
+                                    grow: 1.0,
+                                    height: Some(1.0),
+                                    ..Layout::default()
+                                }),
                         ],
                     )
                     .with_layout(Layout {
@@ -596,13 +569,7 @@ impl PcEngineFileManagerUi {
             .with_children([list])
     }
 
-    fn entry_row(
-        &self,
-        index: usize,
-        entry: &PcEngineFileEntry,
-        width: f32,
-        busy: bool,
-    ) -> View {
+    fn entry_row(&self, index: usize, entry: &PcEngineFileEntry, width: f32, busy: bool) -> View {
         let subtitle = if entry.is_directory {
             format!("目录 · {}", format_time(&entry.modified_at))
         } else {
@@ -733,7 +700,11 @@ impl PcEngineFileManagerUi {
                 ..TextFormat::default()
             };
             let label = measure_styled(font, theme, caption, 14.0, None, Some(format)).width;
-            let horizontal = if style == ButtonStyle::Text { 24.0 } else { 48.0 };
+            let horizontal = if style == ButtonStyle::Text {
+                24.0
+            } else {
+                48.0
+            };
             (label + horizontal).max(64.0)
         };
         let cancel_width = action_width("取消", ButtonStyle::Text, font);
@@ -825,10 +796,7 @@ impl PcEngineFileManagerUi {
         });
         let child = dialog.view(
             DIALOG_BASE,
-            Size::new(
-                snapshot.body.width() as f32,
-                snapshot.body.height() as f32,
-            ),
+            Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32),
             metrics,
             None,
             title_view,
@@ -860,15 +828,18 @@ impl PcEngineFileManagerUi {
         }
     }
 
-    fn open_entry_menu(
-        &mut self,
-        index: usize,
-        entry: &PcEngineFileEntry,
-        reduce_motion: bool,
-    ) {
+    fn open_entry_menu(&mut self, index: usize, entry: &PcEngineFileEntry, reduce_motion: bool) {
         let ids = [
-            ("pc-files-action-copy", "复制到", MaterialIcon::ContentCopyRounded),
-            ("pc-files-action-move", "移动到", MaterialIcon::SwapHorizRounded),
+            (
+                "pc-files-action-copy",
+                "复制到",
+                MaterialIcon::CopyOutlined,
+            ),
+            (
+                "pc-files-action-move",
+                "移动到",
+                MaterialIcon::DriveFileMoveOutline,
+            ),
             (
                 "pc-files-action-rename",
                 "重命名",
@@ -877,7 +848,7 @@ impl PcEngineFileManagerUi {
             (
                 "pc-files-action-delete",
                 "删除",
-                MaterialIcon::DeleteSweepOutlined,
+                MaterialIcon::DeleteOutline,
             ),
         ];
         self.menu = AppAdaptiveActionMenu::new(
@@ -900,12 +871,11 @@ impl PcEngineFileManagerUi {
             self.menu.set_view_icon(id, icon);
         }
         self.menu_target = Some(entry.clone());
-        self.menu_trigger = self.row_triggers.get(&index).copied().unwrap_or(Rect::new(
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-        ));
+        self.menu_trigger = self
+            .row_triggers
+            .get(&index)
+            .copied()
+            .unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
         self.menu.trigger(AppMenuTrigger::Keyboard, reduce_motion);
     }
 
@@ -1157,9 +1127,7 @@ impl PcEngineFileManagerUi {
             DialogKind::ConfirmDelete { entry } => {
                 let source = entry.relative_path.clone();
                 self.dismiss_dialog(false);
-                self.start_operation("删除完成", move |service| {
-                    service.delete(&source, true)
-                });
+                self.start_operation("删除完成", move |service| service.delete(&source, true));
             }
             DialogKind::PickDirectory {
                 action,
@@ -1211,12 +1179,7 @@ impl PcEngineFileManagerUi {
     }
 }
 
-fn name_dialog_content(
-    label: &str,
-    draft: &str,
-    error: Option<&str>,
-    width: f32,
-) -> View {
+fn name_dialog_content(label: &str, draft: &str, error: Option<&str>, width: f32) -> View {
     let mut children = vec![
         View::new(
             DIALOG_INPUT,
@@ -1284,7 +1247,7 @@ fn picker_content(
             icon_action(
                 "pc-files-picker-up",
                 "上一级",
-                MaterialIcon::ArrowUpwardRounded,
+        MaterialIcon::ArrowUpward,
                 current.is_empty(),
             ),
             text(
@@ -1338,13 +1301,13 @@ fn picker_content(
             height: Some(316.0),
             ..Layout::default()
         })
-        .with_children([View::group("pc-files-picker-list", list_children).with_layout(
-            Layout {
+        .with_children([
+            View::group("pc-files-picker-list", list_children).with_layout(Layout {
                 width: Some(width),
                 gap: 2.0,
                 ..Layout::default()
-            },
-        )]);
+            }),
+        ]);
     View::group("pc-files-picker-content", [navigation, list]).with_layout(Layout {
         width: Some(width),
         gap: 8.0,
@@ -1406,110 +1369,15 @@ fn message_banner(key: &str, message: &str, width: f32) -> View {
 }
 
 fn icon_action(key: &str, tooltip: &str, icon: MaterialIcon, disabled: bool) -> View {
-    let color = if disabled {
-        ColorRole::Disabled
-    } else {
-        ColorRole::OnSurfaceVariant
-    };
-    View::new(
-        key,
-        Widget::HitTarget {
-            label: tooltip.to_owned(),
-        },
-    )
-    .with_layout(Layout {
-        width: Some(48.0),
-        height: Some(48.0),
-        padding: 12.0,
-        ..Layout::default()
-    })
-    .with_hit_target_style(HitTargetStyle::new(
-        ColorRole::OnSurface,
-        24.0,
-        0.08,
-        0.10,
-        0.10,
-    ))
-    .disabled(disabled)
-    .with_children([View::new(
-        format!("{key}.icon"),
-        Widget::Icon {
-            icon,
-            size: 24.0,
-            color,
-        },
-    )
-    .with_semantics_excluded()])
+    MaterialIconButton::new(key, tooltip, icon)
+        .disabled(disabled)
+        .view()
 }
 
 fn more_action(key: &str, tooltip: &str, disabled: bool) -> View {
-    let color = if disabled {
-        ColorRole::Disabled
-    } else {
-        ColorRole::OnSurfaceVariant
-    };
-    let dot = |index: usize| {
-        View::new(
-            format!("{key}.dot.{index}"),
-            Widget::Surface {
-                color,
-                radius: 2.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(4.0),
-            height: Some(4.0),
-            ..Layout::default()
-        })
-        .with_semantics_excluded()
-    };
-    let dots = View::group(
-        format!("{key}.dots"),
-        [dot(0), dot(1), dot(2)],
-    )
-    .with_layout(Layout {
-        width: Some(4.0),
-        height: Some(20.0),
-        gap: 4.0,
-        ..Layout::default()
-    })
-    .with_semantics_excluded();
-    let glyph = View::group(
-        format!("{key}.glyph"),
-        [
-            spacer(&format!("{key}.glyph.start"), 10.0, 0.0),
-            dots,
-            spacer(&format!("{key}.glyph.end"), 10.0, 0.0),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(24.0),
-        height: Some(24.0),
-        direction: Direction::Row,
-        ..Layout::default()
-    })
-    .with_semantics_excluded();
-    View::new(
-        key,
-        Widget::HitTarget {
-            label: tooltip.to_owned(),
-        },
-    )
-    .with_layout(Layout {
-        width: Some(48.0),
-        height: Some(48.0),
-        padding: 12.0,
-        ..Layout::default()
-    })
-    .with_hit_target_style(HitTargetStyle::new(
-        ColorRole::OnSurface,
-        24.0,
-        0.08,
-        0.10,
-        0.10,
-    ))
-    .disabled(disabled)
-    .with_children([glyph])
+    MaterialIconButton::new(key, tooltip, MaterialIcon::MoreVert)
+        .disabled(disabled)
+        .view()
 }
 
 fn picker_row(key: &str, name: &str) -> View {
@@ -1551,11 +1419,13 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 fn format_time(value: &str) -> String {
-    let Ok(parsed) = time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
+    let Ok(parsed) =
+        time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
     else {
         return "时间未知".into();
     };
-    let local = parsed.to_offset(time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC));
+    let local =
+        parsed.to_offset(time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC));
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         local.year(),
@@ -1699,10 +1569,7 @@ mod tests {
         assert!(ui.dialog.is_some());
         assert!(matches!(
             ui.dialog_kind,
-            Some(DialogKind::CreateDirectory {
-                error: Some(_),
-                ..
-            })
+            Some(DialogKind::CreateDirectory { error: Some(_), .. })
         ));
         fs::remove_dir_all(root).unwrap();
     }

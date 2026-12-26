@@ -53,6 +53,7 @@ mod win32 {
         static TRANSLATION_ACTIVE: RefCell<Option<TranslationOverlayState>> =
             const { RefCell::new(None) };
     }
+    use rustui::core::Bounds;
     use std::{
         collections::HashMap,
         mem::size_of,
@@ -64,7 +65,6 @@ mod win32 {
         },
         thread::{self, JoinHandle},
     };
-    use rustui::core::Bounds;
     use windows_sys::Win32::{
         Foundation::{
             CloseHandle, ERROR_SUCCESS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, SIZE,
@@ -73,12 +73,12 @@ mod win32 {
         Graphics::Dwm::DwmFlush,
         Graphics::Gdi::{
             AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-            BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, CreateFontW,
+            BeginPaint, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, CreateFontW,
             CreateSolidBrush, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_VCENTER,
-            DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, FrameRect,
-            GetDC, GetMonitorInfoW, InvalidateRect, MapWindowPoints, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-            MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromWindow, PAINTSTRUCT, ReleaseDC,
-            SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, BeginPaint,
+            DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, FrameRect, GetDC,
+            GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
+            MONITORINFO, MapWindowPoints, MonitorFromPoint, MonitorFromWindow, PAINTSTRUCT,
+            ReleaseDC, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
         },
         System::{
             Com::CoTaskMemFree,
@@ -98,27 +98,25 @@ mod win32 {
                 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
                 ReleaseCapture, SendInput, SetCapture,
             },
+            Shell::{FOLDERID_Pictures, SHGetKnownFolderPath},
             WindowsAndMessaging::{
                 CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow,
-                DispatchMessageW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
+                DispatchMessageW, GWL_EXSTYLE, GWL_STYLE, GWLP_HWNDPARENT, GetClientRect,
                 GetCursorPos, GetMessageW, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
-                HTTRANSPARENT,
-                HWND_TOP, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, KillTimer,
-                LWA_COLORKEY, MA_NOACTIVATE, MSG, PostQuitMessage,
-                RegisterClassExW, SW_MAXIMIZE, SW_RESTORE, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE,
-                SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
-                SWP_SHOWWINDOW, SetCursorPos, SetForegroundWindow, SetLayeredWindowAttributes,
-                SetProcessDPIAware, SetTimer, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos,
-                ShowWindow, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WINDOWPLACEMENT,
-                WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND,
-                WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-                WM_NCCREATE, WM_NCHITTEST, WM_MOUSEACTIVATE, WM_PAINT, WM_TIMER, WNDCLASSEXW,
-                WS_CAPTION,
+                HTTRANSPARENT, HWND_TOP, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible,
+                KillTimer, LWA_COLORKEY, MA_NOACTIVATE, MSG, PostQuitMessage, RegisterClassExW,
+                SW_HIDE, SW_MAXIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_SHOWWINDOW,
+                SetCursorPos, SetForegroundWindow, SetLayeredWindowAttributes, SetProcessDPIAware,
+                SetTimer, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow,
+                TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WINDOWPLACEMENT, WM_ACTIVATE,
+                WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_LBUTTONDBLCLK,
+                WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+                WM_NCCREATE, WM_NCHITTEST, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_CAPTION,
                 WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
                 WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
                 WS_THICKFRAME,
             },
-            Shell::{FOLDERID_Pictures, SHGetKnownFolderPath},
         },
     };
 
@@ -129,18 +127,66 @@ mod win32 {
     const OVERLAY_MARGIN: i32 = 8;
     const WM_MOUSELEAVE: u32 = 0x0000_02A3;
     const CLASS_NAME: &[u16] = &[
-        b'M' as u16, b'u' as u16, b's' as u16, b't' as u16, b'Y' as u16, b'o' as u16,
-        b'u' as u16, b'R' as u16, b'u' as u16, b'n' as u16, b't' as u16, b'i' as u16,
-        b'm' as u16, b'e' as u16, b'O' as u16, b'v' as u16, b'e' as u16, b'r' as u16,
-        b'l' as u16, b'a' as u16, b'y' as u16, 0,
+        b'M' as u16,
+        b'u' as u16,
+        b's' as u16,
+        b't' as u16,
+        b'Y' as u16,
+        b'o' as u16,
+        b'u' as u16,
+        b'R' as u16,
+        b'u' as u16,
+        b'n' as u16,
+        b't' as u16,
+        b'i' as u16,
+        b'm' as u16,
+        b'e' as u16,
+        b'O' as u16,
+        b'v' as u16,
+        b'e' as u16,
+        b'r' as u16,
+        b'l' as u16,
+        b'a' as u16,
+        b'y' as u16,
+        0,
     ];
     const TRANSLATION_CLASS_NAME: &[u16] = &[
-        b'G' as u16, b'a' as u16, b'm' as u16, b'e' as u16, b'L' as u16, b'a' as u16,
-        b'u' as u16, b'c' as u16, b'h' as u16, b'e' as u16, b'r' as u16, b'S' as u16,
-        b'c' as u16, b'r' as u16, b'e' as u16, b'e' as u16, b'n' as u16, b'T' as u16,
-        b'r' as u16, b'a' as u16, b'n' as u16, b's' as u16, b'l' as u16, b'a' as u16,
-        b't' as u16, b'i' as u16, b'o' as u16, b'n' as u16, b'O' as u16, b'v' as u16,
-        b'e' as u16, b'r' as u16, b'l' as u16, b'a' as u16, b'y' as u16, 0,
+        b'G' as u16,
+        b'a' as u16,
+        b'm' as u16,
+        b'e' as u16,
+        b'L' as u16,
+        b'a' as u16,
+        b'u' as u16,
+        b'c' as u16,
+        b'h' as u16,
+        b'e' as u16,
+        b'r' as u16,
+        b'S' as u16,
+        b'c' as u16,
+        b'r' as u16,
+        b'e' as u16,
+        b'e' as u16,
+        b'n' as u16,
+        b'T' as u16,
+        b'r' as u16,
+        b'a' as u16,
+        b'n' as u16,
+        b's' as u16,
+        b'l' as u16,
+        b'a' as u16,
+        b't' as u16,
+        b'i' as u16,
+        b'o' as u16,
+        b'n' as u16,
+        b'O' as u16,
+        b'v' as u16,
+        b'e' as u16,
+        b'r' as u16,
+        b'l' as u16,
+        b'a' as u16,
+        b'y' as u16,
+        0,
     ];
     const TRANSPARENT_KEY: u32 = 0x00FF_00FF;
 
@@ -148,8 +194,7 @@ mod win32 {
     static CLASS_REGISTRATION_ERROR: AtomicU32 = AtomicU32::new(0);
     static TRANSLATION_CLASS_REGISTERED: Once = Once::new();
     static TRANSLATION_CLASS_ERROR: AtomicU32 = AtomicU32::new(0);
-    type TranslationReceiver =
-        mpsc::Receiver<Result<(String, TranslationOutcome), String>>;
+    type TranslationReceiver = mpsc::Receiver<Result<(String, TranslationOutcome), String>>;
 
     struct DragState {
         start_screen: POINT,
@@ -249,15 +294,16 @@ mod win32 {
         let width = (logical_width as f64 * scale).round().max(1.0) as i32;
         let height = (logical_height as f64 * scale).round().max(1.0) as i32;
         let (x, y) = initial_position(&state, width, height, dpi, scale);
-        let hwnd = unsafe { create_overlay_window(&info.title, x, y, width, height) }
-            .ok_or_else(|| {
+        let hwnd = unsafe { create_overlay_window(&info.title, x, y, width, height) }.ok_or_else(
+            || {
                 let registration = CLASS_REGISTRATION_ERROR.load(Ordering::SeqCst);
                 if registration != 0 {
                     format!("RegisterClassExW failed: {registration}")
                 } else {
                     format!("CreateWindowExW failed: {}", unsafe { GetLastError() })
                 }
-            })?;
+            },
+        )?;
         let (macro_sender, macro_receiver) = mpsc::channel();
         let auto_fullscreen_enabled = info.auto_fullscreen_enabled;
         let active_process_id = Arc::new(AtomicU32::new(runtime_process_id(&info)));
@@ -308,10 +354,7 @@ mod win32 {
             let hwnd = ACTIVE.with(|active| active.borrow().as_ref().map(|window| window.hwnd));
             if let Some(hwnd) = hwnd {
                 let _ = windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(
-                    hwnd,
-                    TIMER_ID,
-                    250,
-                    None,
+                    hwnd, TIMER_ID, 250, None,
                 );
             }
             let mut message = MSG::default();
@@ -497,9 +540,7 @@ mod win32 {
         });
         let registration = TRANSLATION_CLASS_ERROR.load(Ordering::SeqCst);
         if registration != 0 {
-            return Err(format!(
-                "无法注册屏幕翻译覆盖层窗口类：{registration}"
-            ));
+            return Err(format!("无法注册屏幕翻译覆盖层窗口类：{registration}"));
         }
         let window = unsafe {
             CreateWindowExW(
@@ -518,10 +559,9 @@ mod win32 {
             )
         };
         if window.is_null() {
-            return Err(format!(
-                "无法创建屏幕翻译覆盖层窗口：{}",
-                unsafe { GetLastError() }
-            ));
+            return Err(format!("无法创建屏幕翻译覆盖层窗口：{}", unsafe {
+                GetLastError()
+            }));
         }
         unsafe {
             SetLayeredWindowAttributes(window, TRANSPARENT_KEY, 0, LWA_COLORKEY);
@@ -559,11 +599,7 @@ mod win32 {
             return;
         }
         unsafe {
-            SetWindowLongPtrW(
-                state.window,
-                GWLP_HWNDPARENT,
-                state.game_window as isize,
-            );
+            SetWindowLongPtrW(state.window, GWLP_HWNDPARENT, state.game_window as isize);
             SetWindowPos(
                 state.window,
                 HWND_TOPMOST,
@@ -734,10 +770,8 @@ mod win32 {
             let width = region.width.max(0.000_001).min(1.0 - x);
             let height = region.height.max(0.000_001).min(1.0 - y);
             let box_rect = RECT {
-                left: ((x * f64::from(client_width)).round() as i32)
-                    .clamp(0, client_width - 1),
-                top: ((y * f64::from(client_height)).round() as i32)
-                    .clamp(0, client_height - 1),
+                left: ((x * f64::from(client_width)).round() as i32).clamp(0, client_width - 1),
+                top: ((y * f64::from(client_height)).round() as i32).clamp(0, client_height - 1),
                 right: (((x + width) * f64::from(client_width)).round() as i32)
                     .clamp(1, client_width),
                 bottom: (((y + height) * f64::from(client_height)).round() as i32)
@@ -828,10 +862,7 @@ mod win32 {
                 }
                 TRANSLATION_ACTIVE.with(|active| {
                     let mut active = active.borrow_mut();
-                    if active
-                        .as_ref()
-                        .is_some_and(|state| state.window == hwnd)
-                    {
+                    if active.as_ref().is_some_and(|state| state.window == hwnd) {
                         *active = None;
                     }
                 });
@@ -916,7 +947,9 @@ mod win32 {
             let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
             let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             if style & style_mask != 0 || ex_style & ex_style_mask != 0 {
-                return Err("Game window restored a framed style after fullscreen was applied".into());
+                return Err(
+                    "Game window restored a framed style after fullscreen was applied".into(),
+                );
             }
             let mut window_bounds = RECT::default();
             let mut client_bounds = RECT::default();
@@ -1015,18 +1048,24 @@ mod win32 {
             self.scale = scale;
             self.width = pixel_width;
             self.height = pixel_height;
-            let host = self
-                .state
-                .view(logical_width, logical_height, &self.theme, &mut self.renderer);
+            let host = self.state.view(
+                logical_width,
+                logical_height,
+                &self.theme,
+                &mut self.renderer,
+            );
             self.tree
                 .reconcile(host)
                 .map_err(|error| format!("overlay tree reconcile failed: {error}"))?;
             let theme = self.theme.clone();
             let renderer = &mut self.renderer;
             self.tree
-                .layout_styled(Size::new(logical_width, logical_height), |text, size, width, format| {
-                    measure_styled(renderer, &theme, text, size, width, format)
-                })
+                .layout_styled(
+                    Size::new(logical_width, logical_height),
+                    |text, size, width, format| {
+                        measure_styled(renderer, &theme, text, size, width, format)
+                    },
+                )
                 .map_err(|error| format!("overlay tree layout failed: {error}"))?;
             let snapshot = self.tree.snapshot(self.frame);
             self.state.sync_priority_trigger(&snapshot);
@@ -1134,9 +1173,10 @@ mod win32 {
                     ReleaseDC(ptr::null_mut(), screen_dc);
                     return Err("CreateDIBSection failed".into());
                 }
-                let byte_count = self.pixels.len().min(
-                    self.width as usize * self.height as usize * 4,
-                );
+                let byte_count = self
+                    .pixels
+                    .len()
+                    .min(self.width as usize * self.height as usize * 4);
                 ptr::copy_nonoverlapping(self.pixels.as_ptr(), bits.cast::<u8>(), byte_count);
                 let previous = SelectObject(memory_dc, bitmap);
                 let blend = BLENDFUNCTION {
@@ -1201,8 +1241,14 @@ mod win32 {
                 let handle = MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST);
                 let _ = GetMonitorInfoW(handle, &mut monitor);
             }
-            x = x.clamp(monitor.rcWork.left, (monitor.rcWork.right - width).max(monitor.rcWork.left));
-            y = y.clamp(monitor.rcWork.top, (monitor.rcWork.bottom - height).max(monitor.rcWork.top));
+            x = x.clamp(
+                monitor.rcWork.left,
+                (monitor.rcWork.right - width).max(monitor.rcWork.left),
+            );
+            y = y.clamp(
+                monitor.rcWork.top,
+                (monitor.rcWork.bottom - height).max(monitor.rcWork.top),
+            );
             unsafe {
                 SetWindowPos(
                     self.hwnd,
@@ -1237,8 +1283,10 @@ mod win32 {
         }
 
         fn handle_input(&mut self, input: Input) -> Result<(), String> {
-            let suppress_virtual_click =
-                matches!(self.pointer_gesture, Some(PointerGesture::VirtualButton { .. }));
+            let suppress_virtual_click = matches!(
+                self.pointer_gesture,
+                Some(PointerGesture::VirtualButton { .. })
+            );
             let command = self.tree.input(input);
             let command = if suppress_virtual_click {
                 command.filter(|command| {
@@ -1339,7 +1387,10 @@ mod win32 {
             }
             let full_key = node.key.clone();
             let bounds = node.bounds;
-            let slot = full_key.rsplit_once('/').map(|(_, slot)| slot).unwrap_or("");
+            let slot = full_key
+                .rsplit_once('/')
+                .map(|(_, slot)| slot)
+                .unwrap_or("");
             let mut keys = virtual_keys_from_command(&full_key);
             let mut macro_action = None;
             if let Some(index) = slot
@@ -1395,16 +1446,12 @@ mod win32 {
                         .spawn(move || {
                             thread::sleep(Duration::from_millis(140));
                             let current = active_process_id.load(Ordering::SeqCst);
-                            let _ = send_pointer_click(if current == 0 {
-                                process_id
-                            } else {
-                                current
-                            });
+                            let _ =
+                                send_pointer_click(if current == 0 { process_id } else { current });
                         }) {
                         Ok(_) => false,
                         Err(error) => {
-                            self.state
-                                .set_error(format!("无法发送触控板点击：{error}"));
+                            self.state.set_error(format!("无法发送触控板点击：{error}"));
                             true
                         }
                     }
@@ -1472,9 +1519,7 @@ mod win32 {
                     self.state.touchpad_active = false;
                 }
                 PointerGesture::VirtualButton {
-                    keys,
-                    macro_action,
-                    ..
+                    keys, macro_action, ..
                 } => {
                     if macro_action.is_none() {
                         let process_id = self.current_process_id();
@@ -1542,9 +1587,7 @@ mod win32 {
                         },
                     );
                 }
-                Err(error) => self
-                    .state
-                    .set_error(format!("无法启动虚拟控制宏：{error}")),
+                Err(error) => self.state.set_error(format!("无法启动虚拟控制宏：{error}")),
             }
         }
 
@@ -1635,18 +1678,18 @@ mod win32 {
                     }
                 }
                 RuntimeOverlayAction::SaveScreenshot => match self.save_screenshot() {
-                    Ok(path) => self.state.set_feedback(format!("截图已保存：{}", path.display())),
+                    Ok(path) => self
+                        .state
+                        .set_feedback(format!("截图已保存：{}", path.display())),
                     Err(error) => self.state.set_error(error),
                 },
                 RuntimeOverlayAction::TranslateScreen { force } => {
                     self.start_translation(force);
                 }
-                RuntimeOverlayAction::CopyText(text) => {
-                    match crate::clipboard::set_text(&text) {
-                        Ok(()) => self.state.set_feedback("译文已复制"),
-                        Err(error) => self.state.set_error(error),
-                    }
-                }
+                RuntimeOverlayAction::CopyText(text) => match crate::clipboard::set_text(&text) {
+                    Ok(()) => self.state.set_feedback("译文已复制"),
+                    Err(error) => self.state.set_error(error),
+                },
                 RuntimeOverlayAction::SetPriority(priority) => {
                     match set_priority(self.current_process_id(), &priority) {
                         Ok(()) => self.state.set_feedback(format!(
@@ -1666,11 +1709,7 @@ mod win32 {
                     }
                 }
                 RuntimeOverlayAction::RefreshMedia => {
-                    refresh_media_state(
-                        &mut self.state,
-                        &self.media_control,
-                        &self.info,
-                    );
+                    refresh_media_state(&mut self.state, &self.media_control, &self.info);
                 }
                 RuntimeOverlayAction::CommitAudioVolume(volume) => {
                     let process_id = self.current_process_id();
@@ -1678,7 +1717,8 @@ mod win32 {
                         Ok(applied) if applied.available => {
                             let percent = (applied.volume * 100.0).round() as i32;
                             self.state.audio_state = applied;
-                            self.state.set_feedback(format!("游戏音量已设为 {percent}%"));
+                            self.state
+                                .set_feedback(format!("游戏音量已设为 {percent}%"));
                         }
                         Ok(applied) => {
                             let reason = if applied.reason.is_empty() {
@@ -1696,10 +1736,7 @@ mod win32 {
                     let game_window = current_game_window(&self.info)
                         .map(|window| window as isize)
                         .unwrap_or(0);
-                    match self
-                        .media_control
-                        .set_brightness(game_window, brightness)
-                    {
+                    match self.media_control.set_brightness(game_window, brightness) {
                         Ok(applied) if applied.available => {
                             let percent = (applied.brightness * 100.0).round() as i32;
                             self.state.brightness_state = applied;
@@ -1718,20 +1755,13 @@ mod win32 {
                         Err(error) => self.state.set_error(error),
                     }
                 }
-                RuntimeOverlayAction::RestoreMedia => {
-                    match self.media_control.restore_all() {
-                        Ok(()) => {
-                            self.state
-                                .set_feedback("会话音量与显示器亮度已恢复");
-                            refresh_media_state(
-                                &mut self.state,
-                                &self.media_control,
-                                &self.info,
-                            );
-                        }
-                        Err(error) => self.state.set_error(error),
+                RuntimeOverlayAction::RestoreMedia => match self.media_control.restore_all() {
+                    Ok(()) => {
+                        self.state.set_feedback("会话音量与显示器亮度已恢复");
+                        refresh_media_state(&mut self.state, &self.media_control, &self.info);
                     }
-                }
+                    Err(error) => self.state.set_error(error),
+                },
                 RuntimeOverlayAction::FocusLauncher => {
                     if let Some(launcher) = find_window_for_process(self.info.launcher_process_id) {
                         unsafe {
@@ -1745,7 +1775,8 @@ mod win32 {
                         self.state.set_feedback("已返回启动器");
                     } else {
                         self.state.set_launcher_available(false);
-                        self.state.set_error("The launcher process has no visible window");
+                        self.state
+                            .set_error("The launcher process has no visible window");
                     }
                 }
                 RuntimeOverlayAction::CloseSession => {
@@ -1825,8 +1856,7 @@ mod win32 {
                     return Err("无法读取游戏窗口状态".into());
                 }
                 let monitor_handle = MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST);
-                if GetMonitorInfoW(monitor_handle, &mut monitor) == 0
-                {
+                if GetMonitorInfoW(monitor_handle, &mut monitor) == 0 {
                     return Err("无法读取游戏显示器边界".into());
                 }
                 let style = GetWindowLongPtrW(target, GWL_STYLE);
@@ -1840,20 +1870,18 @@ mod win32 {
                 };
                 self.original_fullscreen_client_areas.insert(
                     target as isize,
-                    i64::from(client.right - client.left)
-                        * i64::from(client.bottom - client.top),
+                    i64::from(client.right - client.left) * i64::from(client.bottom - client.top),
                 );
-                let mask = (WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU)
-                    as isize;
+                let mask =
+                    (WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU)
+                        as isize;
                 let ex_mask = (windows_sys::Win32::UI::WindowsAndMessaging::WS_EX_DLGMODALFRAME
                     | windows_sys::Win32::UI::WindowsAndMessaging::WS_EX_WINDOWEDGE
                     | windows_sys::Win32::UI::WindowsAndMessaging::WS_EX_CLIENTEDGE
                     | windows_sys::Win32::UI::WindowsAndMessaging::WS_EX_STATICEDGE)
                     as isize;
                 if let Err(error) = set_window_long_checked(target, GWL_STYLE, style & !mask)
-                    .and_then(|_| {
-                        set_window_long_checked(target, GWL_EXSTYLE, ex_style & !ex_mask)
-                    })
+                    .and_then(|_| set_window_long_checked(target, GWL_EXSTYLE, ex_style & !ex_mask))
                 {
                     return Err(self.rollback_fullscreen(target, &restore, error));
                 }
@@ -1875,14 +1903,7 @@ mod win32 {
                     return Err(self.rollback_fullscreen(target, &restore, error));
                 }
                 SetForegroundWindow(target);
-                if wait_for_fullscreen_verification(
-                    target,
-                    &monitor,
-                    mask,
-                    ex_mask,
-                )
-                .is_err()
-                {
+                if wait_for_fullscreen_verification(target, &monitor, mask, ex_mask).is_err() {
                     ShowWindow(target, SW_RESTORE);
                     if SetWindowPos(
                         target,
@@ -1901,17 +1922,10 @@ mod win32 {
                         return Err(self.rollback_fullscreen(target, &restore, error));
                     }
                     SetForegroundWindow(target);
-                    if let Err(fallback_error) = wait_for_fullscreen_verification(
-                        target,
-                        &monitor,
-                        mask,
-                        ex_mask,
-                    ) {
-                        return Err(self.rollback_fullscreen(
-                            target,
-                            &restore,
-                            fallback_error,
-                        ));
+                    if let Err(fallback_error) =
+                        wait_for_fullscreen_verification(target, &monitor, mask, ex_mask)
+                    {
+                        return Err(self.rollback_fullscreen(target, &restore, fallback_error));
                     }
                 }
                 self.fullscreen = Some(restore);
@@ -1988,7 +2002,12 @@ mod win32 {
             if self.translation_receiver.is_some() {
                 return;
             }
-            let Some(profile) = self.state.settings.screen_translation.active_profile().cloned()
+            let Some(profile) = self
+                .state
+                .settings
+                .screen_translation
+                .active_profile()
+                .cloned()
             else {
                 self.state
                     .set_translation_error("请先在启动器设置中添加并启用屏幕翻译 API。");
@@ -2057,7 +2076,11 @@ mod win32 {
             }
         }
 
-        fn apply_translation_result(&mut self, profile_name: &str, result: RuntimeTranslationResult) {
+        fn apply_translation_result(
+            &mut self,
+            profile_name: &str,
+            result: RuntimeTranslationResult,
+        ) {
             self.state.set_translation_result(result.clone());
             let replace = self
                 .state
@@ -2066,12 +2089,8 @@ mod win32 {
                 .replace_text_regions_enabled;
             let max_regions = self.state.settings.screen_translation.max_overlay_regions;
             if let Some(game_window) = current_game_window(&self.info)
-                && let Err(error) = show_translation_regions(
-                    game_window,
-                    &result,
-                    replace,
-                    max_regions,
-                )
+                && let Err(error) =
+                    show_translation_regions(game_window, &result, replace, max_regions)
             {
                 self.state.set_translation_error(error);
                 return;
@@ -2214,14 +2233,8 @@ mod win32 {
                 now.millisecond(),
                 self.current_process_id(),
             ));
-            image::save_buffer(
-                &path,
-                &rgba,
-                width,
-                height,
-                image::ColorType::Rgba8,
-            )
-            .map_err(|error| format!("截图编码失败：{error}"))?;
+            image::save_buffer(&path, &rgba, width, height, image::ColorType::Rgba8)
+                .map_err(|error| format!("截图编码失败：{error}"))?;
             Ok(path)
         }
     }
@@ -2232,9 +2245,7 @@ mod win32 {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        if message != WM_NCCREATE
-            && ACTIVE.with(|active| active.try_borrow().is_err())
-        {
+        if message != WM_NCCREATE && ACTIVE.with(|active| active.try_borrow().is_err()) {
             return 0;
         }
         match message {
@@ -2333,19 +2344,18 @@ mod win32 {
                             }
                         } else {
                             let (x, y) = window.local_logical(lparam);
-                            let touchpad_move = if let Some(PointerGesture::Touchpad {
-                                last_x,
-                                last_y,
-                            }) = window.pointer_gesture.as_mut()
-                            {
-                                let dx = x - *last_x;
-                                let dy = y - *last_y;
-                                *last_x = x;
-                                *last_y = y;
-                                Some((dx.round() as i32, dy.round() as i32))
-                            } else {
-                                None
-                            };
+                            let touchpad_move =
+                                if let Some(PointerGesture::Touchpad { last_x, last_y }) =
+                                    window.pointer_gesture.as_mut()
+                                {
+                                    let dx = x - *last_x;
+                                    let dy = y - *last_y;
+                                    *last_x = x;
+                                    *last_y = y;
+                                    Some((dx.round() as i32, dy.round() as i32))
+                                } else {
+                                    None
+                                };
                             if let Some((dx, dy)) = touchpad_move {
                                 let process_id = window.current_process_id();
                                 if !send_pointer_input(process_id, 0, dx, dy) {
@@ -2485,25 +2495,22 @@ mod win32 {
                                     .store(current_process_id, Ordering::SeqCst);
                             }
                         }
-                        let current_process_id =
-                            window.active_process_id.load(Ordering::SeqCst);
+                        let current_process_id = window.active_process_id.load(Ordering::SeqCst);
                         let auto_fullscreen_changed = window.advance_auto_fullscreen();
                         let launcher_available =
                             find_window_for_process(window.info.launcher_process_id).is_some();
                         let launcher_changed =
                             window.state.set_launcher_available(launcher_available);
-                        let metrics = read_process_metrics(
-                            current_process_id,
-                            &mut window.previous_cpu,
-                        );
+                        let metrics =
+                            read_process_metrics(current_process_id, &mut window.previous_cpu);
                         let metrics_changed = window.state.update_metrics(metrics);
                         let mut translation_changed = false;
                         if let Some(receiver) = window.translation_receiver.take() {
                             match receiver.try_recv() {
-                                Ok(Ok((profile_name, TranslationOutcome::Fresh {
-                                    image_hash,
-                                    result,
-                                }))) => {
+                                Ok(Ok((
+                                    profile_name,
+                                    TranslationOutcome::Fresh { image_hash, result },
+                                ))) => {
                                     window.last_translation_hash = Some(image_hash);
                                     window.last_translation_result = Some(result.clone());
                                     window.apply_translation_result(&profile_name, result);
@@ -2523,9 +2530,7 @@ mod win32 {
                                     window.translation_receiver = Some(receiver);
                                 }
                                 Err(TryRecvError::Disconnected) => {
-                                    window
-                                        .state
-                                        .set_translation_error("屏幕翻译线程提前退出。");
+                                    window.state.set_translation_error("屏幕翻译线程提前退出。");
                                     translation_changed = true;
                                 }
                             }
@@ -2597,12 +2602,7 @@ mod win32 {
     fn screenshot_directory() -> Result<PathBuf, String> {
         let mut raw = ptr::null_mut();
         let result = unsafe {
-            SHGetKnownFolderPath(
-                &FOLDERID_Pictures,
-                0x0000_8000,
-                ptr::null_mut(),
-                &mut raw,
-            )
+            SHGetKnownFolderPath(&FOLDERID_Pictures, 0x0000_8000, ptr::null_mut(), &mut raw)
         };
         if result < 0 || raw.is_null() {
             return Err("Windows Pictures folder is unavailable".into());
@@ -2700,11 +2700,7 @@ mod win32 {
             return RuntimeOverlayMetrics::default();
         }
         unsafe {
-            let process = OpenProcess(
-                PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
-                0,
-                process_id,
-            );
+            let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, process_id);
             if process.is_null() {
                 return RuntimeOverlayMetrics::default();
             }
@@ -2719,8 +2715,9 @@ mod win32 {
                 if let Some((last_time, last_cpu)) = previous_cpu.as_ref() {
                     let wall = now.duration_since(*last_time).as_secs_f64();
                     if wall > 0.0 && cpu >= *last_cpu {
-                        cpu_percent =
-                            Some((cpu.saturating_sub(*last_cpu) as f64 / 1.0e7 / wall * 100.0) as f32);
+                        cpu_percent = Some(
+                            (cpu.saturating_sub(*last_cpu) as f64 / 1.0e7 / wall * 100.0) as f32,
+                        );
                     }
                 }
                 *previous_cpu = Some((now, cpu));
@@ -2729,8 +2726,7 @@ mod win32 {
                 cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
                 ..PROCESS_MEMORY_COUNTERS::default()
             };
-            let ok_memory =
-                GetProcessMemoryInfo(process, &mut memory, memory.cb) != 0;
+            let ok_memory = GetProcessMemoryInfo(process, &mut memory, memory.cb) != 0;
             let mut min_set = 0usize;
             let mut max_set = 0usize;
             let _ = GetProcessWorkingSetSize(process, &mut min_set, &mut max_set);
@@ -2772,9 +2768,9 @@ mod win32 {
             return false;
         };
         rest == "default"
-            || rest
-                .strip_prefix("custom-")
-                .is_some_and(|index| !index.is_empty() && index.chars().all(|ch| ch.is_ascii_digit()))
+            || rest.strip_prefix("custom-").is_some_and(|index| {
+                !index.is_empty() && index.chars().all(|ch| ch.is_ascii_digit())
+            })
     }
 
     fn focus_process_window(process_id: u32) -> Option<HWND> {
@@ -2927,8 +2923,7 @@ mod win32 {
 
     fn runtime_process_id(info: &RuntimeOverlayInfo) -> u32 {
         if let Some(window) = current_game_window(info) {
-            let process_id =
-                crate::windows_runtime_targets::window_process_id(window as isize);
+            let process_id = crate::windows_runtime_targets::window_process_id(window as isize);
             if process_id != 0 {
                 return process_id;
             }

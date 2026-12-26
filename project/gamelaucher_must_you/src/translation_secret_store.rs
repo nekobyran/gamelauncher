@@ -183,9 +183,8 @@ fn dpapi(input: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
     if ok == 0 || output.pb_data.is_null() {
         return Err("Windows 系统安全存储未能处理 API 凭据。".into());
     }
-    let result = unsafe {
-        std::slice::from_raw_parts(output.pb_data, output.cb_data as usize).to_vec()
-    };
+    let result =
+        unsafe { std::slice::from_raw_parts(output.pb_data, output.cb_data as usize).to_vec() };
     unsafe {
         LocalFree(output.pb_data.cast());
     }
@@ -211,10 +210,13 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("must-you-secret-{}-{nonce}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("must-you-secret-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let store = TranslationSecretStore::at(root.join("secrets.json"));
-        store.write_api_key("profile-one", "sk-test-not-a-real-key").unwrap();
+        store
+            .write_api_key("profile-one", "sk-test-not-a-real-key")
+            .unwrap();
         let raw = std::fs::read_to_string(root.join("secrets.json")).unwrap();
         assert!(!raw.contains("sk-test-not-a-real-key"));
         assert_eq!(

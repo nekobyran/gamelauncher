@@ -70,8 +70,7 @@ where
     info.engine_label = string_value("--overlay-engine-label", &info.engine_label);
     info.game_path = string_value("--overlay-game-path", &info.game_path);
     info.executable = string_value("--overlay-executable", &info.executable);
-    info.working_directory =
-        string_value("--overlay-working-directory", &info.working_directory);
+    info.working_directory = string_value("--overlay-working-directory", &info.working_directory);
     info.process_id = any_value(&["--overlay-process-id", "--overlay-game-pid"])
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or_default();
@@ -92,8 +91,7 @@ where
         &info.hud_style,
     );
     info.hud_opacity = double_value("--overlay-hud-opacity", info.hud_opacity, 0.45, 1.0);
-    info.performance_label =
-        string_value("--overlay-performance-label", &info.performance_label);
+    info.performance_label = string_value("--overlay-performance-label", &info.performance_label);
     info.display_label = string_value("--overlay-display-label", &info.display_label);
     info.screen_adaptive_enabled = bool_value(
         "--overlay-screen-adaptive-enabled",
@@ -147,8 +145,10 @@ where
         &["app-icon", "gamepad"],
         &info.floating_ball_icon_mode,
     );
-    info.virtual_controls_label =
-        string_value("--overlay-virtual-controls-label", &info.virtual_controls_label);
+    info.virtual_controls_label = string_value(
+        "--overlay-virtual-controls-label",
+        &info.virtual_controls_label,
+    );
     info.virtual_controls_enabled = bool_value(
         "--overlay-virtual-controls-enabled",
         info.virtual_controls_enabled,
@@ -232,8 +232,12 @@ where
     info.touch_mode = string_value("--overlay-touch-mode", &info.touch_mode);
     info.touch_pointer_model =
         string_value("--overlay-touch-pointer-model", &info.touch_pointer_model);
-    info.touch_sensitivity =
-        double_value("--overlay-touch-sensitivity", info.touch_sensitivity, 0.5, 2.0);
+    info.touch_sensitivity = double_value(
+        "--overlay-touch-sensitivity",
+        info.touch_sensitivity,
+        0.5,
+        2.0,
+    );
     info.touch_dead_zone =
         double_value("--overlay-touch-dead-zone", info.touch_dead_zone, 0.0, 24.0);
     info.touch_gesture_menu_enabled = bool_value(
@@ -246,11 +250,22 @@ where
     );
     info.upscale_mode = normalized_choice(
         "--overlay-upscale-mode",
-        &["off", "nearest", "bilinear", "sharp3x3", "edge-adaptive", "lanczos2"],
+        &[
+            "off",
+            "nearest",
+            "bilinear",
+            "sharp3x3",
+            "edge-adaptive",
+            "lanczos2",
+        ],
         &info.upscale_mode,
     );
-    info.upscale_sharpness =
-        double_value("--overlay-upscale-sharpness", info.upscale_sharpness, 0.0, 1.0);
+    info.upscale_sharpness = double_value(
+        "--overlay-upscale-sharpness",
+        info.upscale_sharpness,
+        0.0,
+        1.0,
+    );
     info.frame_interpolation_mode = normalized_choice(
         "--overlay-frame-interpolation-mode",
         &["off", "frame-blend", "motion-adaptive", "block-motion"],
@@ -260,8 +275,7 @@ where
         "--overlay-graphics-evidence-sampling",
         info.graphics_evidence_sampling,
     );
-    info.enhancement_label =
-        string_value("--overlay-enhancement-label", &info.enhancement_label);
+    info.enhancement_label = string_value("--overlay-enhancement-label", &info.enhancement_label);
     info.frame_interpolation_label = string_value(
         "--overlay-frame-interpolation-label",
         &info.frame_interpolation_label,
@@ -272,8 +286,7 @@ where
     );
     info.wine_profile_label =
         string_value("--overlay-wine-profile-label", &info.wine_profile_label);
-    info.wine_detail_label =
-        string_value("--overlay-wine-detail-label", &info.wine_detail_label);
+    info.wine_detail_label = string_value("--overlay-wine-detail-label", &info.wine_detail_label);
     Some(info)
 }
 

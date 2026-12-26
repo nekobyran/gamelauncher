@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
-    [string]$Version = '1.3.0',
+    [string]$Version = '1.3.1',
     [string]$ProjectName = 'gamelaucher_must_you',
     [string]$Platform = 'windows',
     [string]$BuildType = 'release',

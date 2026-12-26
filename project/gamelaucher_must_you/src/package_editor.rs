@@ -154,9 +154,7 @@ impl AndroidAbi {
 
     pub fn parse_user_value(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
-            "arm64-v8a" | "arm64" | "armv8" | "aarch64" | "android-arm64" => {
-                Some(Self::Arm64V8a)
-            }
+            "arm64-v8a" | "arm64" | "armv8" | "aarch64" | "android-arm64" => Some(Self::Arm64V8a),
             "armeabi-v7a" | "arm" | "armv7" | "android-arm" => Some(Self::ArmeabiV7a),
             "x86_64" | "x64" | "amd64" | "android-x64" => Some(Self::X86_64),
             _ => None,
@@ -274,7 +272,9 @@ impl GameEngineType {
     }
 
     pub fn from_id(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|engine| engine.id() == value.trim())
+        Self::ALL
+            .into_iter()
+            .find(|engine| engine.id() == value.trim())
     }
 
     pub fn uses_wine_compatibility_runtime(self) -> bool {
@@ -323,9 +323,7 @@ impl GameRuntimeVariant {
     pub fn engine(self) -> GameEngineType {
         match self {
             Self::Renpy7 | Self::Renpy8 => GameEngineType::Renpy,
-            Self::RgssXp | Self::RgssVx | Self::RgssVxAce | Self::MkxpZ => {
-                GameEngineType::RpgRgss
-            }
+            Self::RgssXp | Self::RgssVx | Self::RgssVxAce | Self::MkxpZ => GameEngineType::RpgRgss,
         }
     }
 
@@ -418,7 +416,11 @@ impl DirectPackageTargetPlan {
     }
 
     pub fn ui_line(&self) -> String {
-        let status = if self.allowed { "可生成" } else { "fail-fast" };
+        let status = if self.allowed {
+            "可生成"
+        } else {
+            "fail-fast"
+        };
         format!(
             "{} {}: {} · {} · {}",
             self.target_platform(),
@@ -446,7 +448,9 @@ pub struct PackageBuilderSelection {
     pub action: &'static str,
 }
 
-pub fn builder_selection_for(platform: RuntimePlatform) -> PackageEditorResult<PackageBuilderSelection> {
+pub fn builder_selection_for(
+    platform: RuntimePlatform,
+) -> PackageEditorResult<PackageBuilderSelection> {
     match platform {
         RuntimePlatform::Windows => Ok(PackageBuilderSelection {
             script: PACKAGE_WINDOWS_EXE_SCRIPT,
@@ -551,7 +555,10 @@ pub fn resolve_target_plan(
             )
         })?;
     if !plan.allowed {
-        return Err(PackageEditorError::invalid("wrong_host", plan.reason.clone()));
+        return Err(PackageEditorError::invalid(
+            "wrong_host",
+            plan.reason.clone(),
+        ));
     }
     builder_selection_for(platform)?;
     Ok(plan)
@@ -681,10 +688,7 @@ impl ResolvedAndroidPackageCustomization {
 }
 
 pub fn validate_android_version_name(value: &str) -> PackageEditorResult<()> {
-    if value.trim().is_empty()
-        || value.chars().count() > 64
-        || value.contains(['\r', '\n', '\0'])
-    {
+    if value.trim().is_empty() || value.chars().count() > 64 || value.contains(['\r', '\n', '\0']) {
         return Err(PackageEditorError::invalid(
             "invalid_android_version_name",
             "版本名称需为 1–64 个字符且不能换行",
@@ -1134,10 +1138,7 @@ pub fn title_from_game_path(game_path: &Path) -> String {
 }
 
 pub fn validate_game_title(value: &str) -> PackageEditorResult<()> {
-    if value.trim().is_empty()
-        || value.chars().count() > 80
-        || value.contains(['\r', '\n', '\0'])
-    {
+    if value.trim().is_empty() || value.chars().count() > 80 || value.contains(['\r', '\n', '\0']) {
         return Err(PackageEditorError::invalid(
             "invalid_game_title",
             "游戏名称需为 1–80 个字符且不能换行",
@@ -1160,7 +1161,9 @@ pub fn validate_application_id(
         && value.split('.').count() >= 2
         && value.split('.').all(|segment| {
             let mut chars = segment.chars();
-            chars.next().is_some_and(|first| first.is_ascii_alphabetic())
+            chars
+                .next()
+                .is_some_and(|first| first.is_ascii_alphabetic())
                 && chars.all(|character| character.is_ascii_alphanumeric() || character == '_')
         });
     if !valid_shape {
@@ -1212,7 +1215,11 @@ pub fn default_application_id(game_title: &str, engine: GameEngineType) -> Strin
             .join(".")
     };
     if !engine.uses_wine_compatibility_runtime() {
-        return format!("org.github.gamelauncher.packed.{}.{}", engine.id(), readable);
+        return format!(
+            "org.github.gamelauncher.packed.{}.{}",
+            engine.id(),
+            readable
+        );
     }
 
     let mut hasher = Sha256::new();
@@ -1239,7 +1246,11 @@ pub fn default_application_id(game_title: &str, engine: GameEngineType) -> Strin
         truncated = &readable[..boundary];
     }
     let truncated = truncated.trim_end_matches('.');
-    let readable = if truncated.is_empty() { "game" } else { truncated };
+    let readable = if truncated.is_empty() {
+        "game"
+    } else {
+        truncated
+    };
     format!("{prefix}.{readable}.{hash_segment}")
 }
 
@@ -1262,7 +1273,10 @@ pub fn validate_icon_path(value: &str) -> PackageEditorResult<String> {
         .and_then(|value| value.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    if !matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "ico" | "exe") {
+    if !matches!(
+        extension.as_str(),
+        "png" | "jpg" | "jpeg" | "bmp" | "ico" | "exe"
+    ) {
         return Err(PackageEditorError::invalid(
             "unsupported_icon_format",
             "图标仅支持 PNG、JPG、BMP、ICO 或 EXE",
@@ -1278,7 +1292,11 @@ pub fn validate_virtual_control_profile(profile: &Value) -> PackageEditorResult<
             "虚拟按键方案必须是 JSON 对象",
         )
     })?;
-    let id = object.get("id").and_then(Value::as_str).unwrap_or("").trim();
+    let id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if id.is_empty() {
         return Err(PackageEditorError::invalid(
             "invalid_virtual_control_profile",
@@ -1530,7 +1548,15 @@ macro_rules! int_assign {
 macro_rules! double_assign {
     ($object:expr, $style:expr, $data:expr, $field:ident, $snapshot:expr, $camel:expr, $snake:expr, $min:expr, $max:expr) => {
         $data.$field = bounded_double_field(
-            $object, $style, $snapshot, $camel, $snake, $data.$field, $min, $max, $camel,
+            $object,
+            $style,
+            $snapshot,
+            $camel,
+            $snake,
+            $data.$field,
+            $min,
+            $max,
+            $camel,
         )?;
     };
 }
@@ -1542,13 +1568,23 @@ macro_rules! anchor_assign {
 macro_rules! enum_assign {
     ($object:expr, $style:expr, $data:expr, $field:ident, $snapshot:expr, $camel:expr, $snake:expr, $allowed:expr) => {{
         let fallback = $data.$field.clone();
-        $data.$field = enum_field($object, $style, $snapshot, $camel, $snake, $allowed, &fallback)?;
+        $data.$field = enum_field(
+            $object, $style, $snapshot, $camel, $snake, $allowed, &fallback,
+        )?;
     }};
 }
 macro_rules! string_assign {
     ($object:expr, $style:expr, $data:expr, $field:ident, $snapshot:expr, $camel:expr, $snake:expr, $allow_empty:expr) => {{
         let fallback = $data.$field.clone();
-        $data.$field = string_field($object, $style, $snapshot, $camel, $snake, &fallback, $allow_empty)?;
+        $data.$field = string_field(
+            $object,
+            $style,
+            $snapshot,
+            $camel,
+            $snake,
+            &fallback,
+            $allow_empty,
+        )?;
     }};
 }
 
@@ -1571,81 +1607,733 @@ fn parse_runtime_settings<S: Serialize + ?Sized>(
     let style = detect_runtime_input_style(object);
     let mut data = RuntimeSettingsData::default();
 
-    bool_assign!(object, style, data, screen_adaptive_enabled, "runtimeScreenAdaptiveEnabled", "screenAdaptiveEnabled", "screen_adaptive_enabled");
-    bool_assign!(object, style, data, auto_landscape_enabled, "runtimeAutoLandscapeEnabled", "autoLandscapeEnabled", "auto_landscape_enabled");
-    enum_assign!(object, style, data, graphics_vsync_mode, "runtimeGraphicsVsyncMode", "graphicsVsyncMode", "graphics_vsync_mode", &["auto", "on", "off"]);
-    bool_assign!(object, style, data, graphics_evidence_export_enabled, "runtimeGraphicsEvidenceExportEnabled", "graphicsEvidenceExportEnabled", "graphics_evidence_export_enabled");
-    enum_assign!(object, style, data, client_renderer, "runtimeClientRenderer", "clientRenderer", "client_renderer", &["opengl", "vulkan", "angle", "skia", "impeller", "software"]);
-    enum_assign!(object, style, data, client_angle_backend, "runtimeClientAngleBackend", "clientAngleBackend", "client_angle_backend", &["gles", "vulkan", "metal", "d3d"]);
-    bool_assign!(object, style, data, fps_limit_enabled, "runtimeFpsLimitEnabled", "fpsLimitEnabled", "fps_limit_enabled");
-    int_assign!(object, style, data, target_fps, "runtimeTargetFps", "targetFps", "target_fps");
-    enum_assign!(object, style, data, upscale_mode, "runtimeUpscaleMode", "upscaleMode", "upscale_mode", &[
-        "off", "bilinear", "edge-adaptive", "lanczos2", "sharp3x3", "nearest", "fsr", "fsr1",
-        "nis", "cas", "fsrcnn", "fsrcnnx", "real-esrgan-lite", "anime4k", "integer", "xbrz", "scalehq",
-    ]);
-    int_assign!(object, style, data, upscale_sharpness_percent, "runtimeUpscaleSharpnessLevel", "upscaleSharpnessPercent", "upscale_sharpness_percent");
-    enum_assign!(object, style, data, frame_interpolation_mode, "runtimeFrameInterpolationMode", "frameInterpolationMode", "frame_interpolation_mode", &[
-        "off", "frame-blend", "motion-adaptive", "block-motion", "motion", "rife", "gmfss", "afmf", "motion-2x",
-    ]);
-    int_assign!(object, style, data, frame_interpolation_target_fps, "runtimeFrameInterpolationTargetFps", "frameInterpolationTargetFps", "frame_interpolation_target_fps");
-    int_assign!(object, style, data, frame_interpolation_synthetic_budget, "runtimeFrameInterpolationSyntheticBudget", "frameInterpolationSyntheticBudget", "frame_interpolation_synthetic_budget");
-    int_assign!(object, style, data, frame_interpolation_max_source_gap, "runtimeFrameInterpolationMaxSourceGap", "frameInterpolationMaxSourceGap", "frame_interpolation_max_source_gap");
-    enum_assign!(object, style, data, frame_interpolation_drop_late_mode, "runtimeFrameInterpolationDropLateMode", "frameInterpolationDropLateMode", "frame_interpolation_drop_late_mode", &["auto", "keep", "drop"]);
-    double_assign!(object, style, data, floating_ball_opacity, "runtimeFloatingBallOpacity", "floatingBallOpacity", "floating_ball_opacity", 0.45, 1.0);
-    double_assign!(object, style, data, floating_ball_scale, "runtimeFloatingBallScale", "floatingBallScale", "floating_ball_scale", 0.75, 1.35);
-    enum_assign!(object, style, data, runtime_menu_dock_side, "runtimeMenuDockSide", "runtimeMenuDockSide", "runtime_menu_dock_side", &["right", "left"]);
-    bool_assign!(object, style, data, runtime_side_bar_enabled, "runtimeSideBarEnabled", "runtimeSideBarEnabled", "runtime_side_bar_enabled");
-    double_assign!(object, style, data, runtime_side_bar_width, "runtimeSideBarWidth", "runtimeSideBarWidth", "runtime_side_bar_width", 260.0, 420.0);
-    double_assign!(object, style, data, runtime_side_bar_opacity, "runtimeSideBarOpacity", "runtimeSideBarOpacity", "runtime_side_bar_opacity", 0.72, 1.0);
-    enum_assign!(object, style, data, floating_ball_icon_mode, "runtimeFloatingBallIconMode", "floatingBallIconMode", "floating_ball_icon_mode", &["app-icon", "gamepad"]);
-    bool_assign!(object, style, data, virtual_controls_enabled, "runtimeVirtualControlsEnabled", "virtualControlsEnabled", "virtual_controls_enabled");
-    enum_assign!(object, style, data, virtual_controls_layout, "runtimeVirtualControlsLayout", "virtualControlsLayout", "virtual_controls_layout", &["moonlight", "galgame", "compact"]);
-    double_assign!(object, style, data, virtual_controls_opacity, "runtimeVirtualControlsOpacity", "virtualControlsOpacity", "virtual_controls_opacity", 0.35, 1.0);
-    double_assign!(object, style, data, virtual_controls_scale, "runtimeVirtualControlsScale", "virtualControlsScale", "virtual_controls_scale", 0.75, 1.35);
-    double_assign!(object, style, data, virtual_controls_safe_margin, "runtimeVirtualControlsSafeMargin", "virtualControlsSafeMargin", "virtual_controls_safe_margin", 8.0, 48.0);
-    enum_assign!(object, style, data, virtual_controls_handedness, "runtimeVirtualControlsHandedness", "virtualControlsHandedness", "virtual_controls_handedness", &["right", "left"]);
-    bool_assign!(object, style, data, virtual_controls_haptic_feedback_enabled, "runtimeVirtualControlsHapticFeedbackEnabled", "virtualControlsHapticFeedbackEnabled", "virtual_controls_haptic_feedback_enabled");
-    bool_assign!(object, style, data, virtual_controls_edit_mode_enabled, "runtimeVirtualControlsEditModeEnabled", "virtualControlsEditModeEnabled", "virtual_controls_edit_mode_enabled");
-    bool_assign!(object, style, data, virtual_controls_combo_keys_enabled, "runtimeVirtualControlsComboKeysEnabled", "virtualControlsComboKeysEnabled", "virtual_controls_combo_keys_enabled");
-    bool_assign!(object, style, data, virtual_controls_long_press_enabled, "runtimeVirtualControlsLongPressEnabled", "virtualControlsLongPressEnabled", "virtual_controls_long_press_enabled");
-    bool_assign!(object, style, data, virtual_controls_rapid_fire_enabled, "runtimeVirtualControlsRapidFireEnabled", "virtualControlsRapidFireEnabled", "virtual_controls_rapid_fire_enabled");
-    anchor_assign!(object, style, data, virtual_controls_dpad_anchor_x, "runtimeVirtualControlsDpadAnchorX", "virtualControlsDpadAnchorX", "virtual_controls_dpad_anchor_x");
-    anchor_assign!(object, style, data, virtual_controls_dpad_anchor_y, "runtimeVirtualControlsDpadAnchorY", "virtualControlsDpadAnchorY", "virtual_controls_dpad_anchor_y");
-    anchor_assign!(object, style, data, virtual_controls_face_anchor_x, "runtimeVirtualControlsFaceAnchorX", "virtualControlsFaceAnchorX", "virtual_controls_face_anchor_x");
-    anchor_assign!(object, style, data, virtual_controls_face_anchor_y, "runtimeVirtualControlsFaceAnchorY", "virtualControlsFaceAnchorY", "virtual_controls_face_anchor_y");
-    anchor_assign!(object, style, data, virtual_controls_system_anchor_x, "runtimeVirtualControlsSystemAnchorX", "virtualControlsSystemAnchorX", "virtual_controls_system_anchor_x");
-    anchor_assign!(object, style, data, virtual_controls_system_anchor_y, "runtimeVirtualControlsSystemAnchorY", "virtualControlsSystemAnchorY", "virtual_controls_system_anchor_y");
-    enum_assign!(object, style, data, virtual_controls_joystick_mode, "runtimeVirtualControlsJoystickMode", "virtualControlsJoystickMode", "virtual_controls_joystick_mode", &["dpad", "left-stick", "hidden"]);
-    enum_assign!(object, style, data, virtual_controls_key_mouse_mapping, "runtimeVirtualControlsKeyMouseMapping", "virtualControlsKeyMouseMapping", "virtual_controls_key_mouse_mapping", &["keyboard-mouse", "gamepad", "hybrid"]);
-    enum_assign!(object, style, data, touch_mode, "runtimeTouchMode", "touchMode", "touch_mode", &["direct", "trackpad", "trackpad-no-click", "relative", "gesture"]);
-    bool_assign!(object, style, data, touch_gesture_menu_enabled, "runtimeTouchGestureMenuEnabled", "touchGestureMenuEnabled", "touch_gesture_menu_enabled");
-    bool_assign!(object, style, data, touch_haptic_feedback_enabled, "runtimeTouchHapticFeedbackEnabled", "touchHapticFeedbackEnabled", "touch_haptic_feedback_enabled");
-    double_assign!(object, style, data, touch_sensitivity, "runtimeTouchSensitivity", "touchSensitivity", "touch_sensitivity", 0.5, 2.0);
-    double_assign!(object, style, data, touch_dead_zone, "runtimeTouchDeadZone", "touchDeadZone", "touch_dead_zone", 0.0, 24.0);
-    bool_assign!(object, style, data, low_latency_mode, "runtimeLowLatencyMode", "lowLatencyMode", "low_latency_mode");
-    bool_assign!(object, style, data, battery_saver_mode, "runtimeBatterySaverMode", "batterySaverMode", "battery_saver_mode");
-    enum_assign!(object, style, data, render_queue_mode, "runtimeRenderQueueMode", "renderQueueMode", "render_queue_mode", &["auto", "low-latency", "throughput"]);
-    enum_assign!(object, style, data, thread_policy, "runtimeThreadPolicy", "threadPolicy", "thread_policy", &["auto", "performance", "balanced", "efficiency"]);
-    enum_assign!(object, style, data, cpu_affinity_mode, "runtimeCpuAffinityMode", "cpuAffinityMode", "cpu_affinity_mode", &["auto", "big-cores", "all-cores", "little-cores"]);
-    enum_assign!(object, style, data, texture_cache_mode, "runtimeTextureCacheMode", "textureCacheMode", "texture_cache_mode", &["balanced", "aggressive", "conservative"]);
-    bool_assign!(object, style, data, low_memory_mode, "runtimeLowMemoryMode", "lowMemoryMode", "low_memory_mode");
-    bool_assign!(object, style, data, package_size_optimization_enabled, "runtimePackageSizeOptimizationEnabled", "packageSizeOptimizationEnabled", "package_size_optimization_enabled");
-    string_assign!(object, style, data, wine_compatibility_layer, "runtimeWineCompatibilityLayer", "wineCompatibilityLayer", "wine_compatibility_layer", false);
-    string_assign!(object, style, data, wine_screen_size, "runtimeWineScreenSize", "wineScreenSize", "wine_screen_size", false);
-    enum_assign!(object, style, data, wine_display_renderer, "runtimeWineDisplayRenderer", "wineDisplayRenderer", "wine_display_renderer", &["vulkan", "surfaceflinger", "gl"]);
-    enum_assign!(object, style, data, wine_present_mode, "runtimeWinePresentMode", "winePresentMode", "wine_present_mode", &["fifo", "mailbox", "immediate", "relaxed"]);
-    enum_assign!(object, style, data, wine_graphics_driver, "runtimeWineGraphicsDriver", "wineGraphicsDriver", "wine_graphics_driver", &["system", "virgl", "system-vulkan", "wrapper-v2", "wrapper-leegao"]);
-    enum_assign!(object, style, data, wine_direct_x_mode, "runtimeWineDirectXMode", "wineDirectXMode", "wine_direct_x_mode", &["dxvk", "vkd3d", "wined3d"]);
-    enum_assign!(object, style, data, wine_cpu_translator, "runtimeWineCpuTranslator", "wineCpuTranslator", "wine_cpu_translator", &["box64-box86", "box64", "box86", "fex", "native-wow64", "native"]);
-    enum_assign!(object, style, data, wine_audio_driver, "runtimeWineAudioDriver", "wineAudioDriver", "wine_audio_driver", &["pulse", "alsa", "disabled", "aaudio", "wineandroid-managed"]);
-    enum_assign!(object, style, data, wine_input_mode, "runtimeWineInputMode", "wineInputMode", "wine_input_mode", &["auto", "xinput"]);
-    string_assign!(object, style, data, wine_cpu_core_limit, "runtimeWineCpuCoreLimit", "wineCpuCoreLimit", "wine_cpu_core_limit", false);
-    bool_assign!(object, style, data, wine_skip_intro_video_decode, "runtimeWineSkipIntroVideoDecode", "wineSkipIntroVideoDecode", "wine_skip_intro_video_decode");
-    string_assign!(object, style, data, wine_extra_env, "runtimeWineExtraEnv", "wineExtraEnv", "wine_extra_env", true);
-    string_assign!(object, style, data, wine_launch_args, "runtimeWineLaunchArgs", "wineLaunchArgs", "wine_launch_args", true);
-    enum_assign!(object, style, data, wine_dinput_dll_mode, "runtimeWineDinputDllMode", "wineDinputDllMode", "wine_dinput_dll_mode", &["native", "builtin", "disabled", "wine-default"]);
-    string_assign!(object, style, data, wine_dxvk_version, "runtimeWineDxvkVersion", "wineDxvkVersion", "wine_dxvk_version", false);
-    string_assign!(object, style, data, wine_vkd3d_version, "runtimeWineVkd3dVersion", "wineVkd3dVersion", "wine_vkd3d_version", false);
+    bool_assign!(
+        object,
+        style,
+        data,
+        screen_adaptive_enabled,
+        "runtimeScreenAdaptiveEnabled",
+        "screenAdaptiveEnabled",
+        "screen_adaptive_enabled"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        auto_landscape_enabled,
+        "runtimeAutoLandscapeEnabled",
+        "autoLandscapeEnabled",
+        "auto_landscape_enabled"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        graphics_vsync_mode,
+        "runtimeGraphicsVsyncMode",
+        "graphicsVsyncMode",
+        "graphics_vsync_mode",
+        &["auto", "on", "off"]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        graphics_evidence_export_enabled,
+        "runtimeGraphicsEvidenceExportEnabled",
+        "graphicsEvidenceExportEnabled",
+        "graphics_evidence_export_enabled"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        client_renderer,
+        "runtimeClientRenderer",
+        "clientRenderer",
+        "client_renderer",
+        &["opengl", "vulkan", "angle", "skia", "impeller", "software"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        client_angle_backend,
+        "runtimeClientAngleBackend",
+        "clientAngleBackend",
+        "client_angle_backend",
+        &["gles", "vulkan", "metal", "d3d"]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        fps_limit_enabled,
+        "runtimeFpsLimitEnabled",
+        "fpsLimitEnabled",
+        "fps_limit_enabled"
+    );
+    int_assign!(
+        object,
+        style,
+        data,
+        target_fps,
+        "runtimeTargetFps",
+        "targetFps",
+        "target_fps"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        upscale_mode,
+        "runtimeUpscaleMode",
+        "upscaleMode",
+        "upscale_mode",
+        &[
+            "off",
+            "bilinear",
+            "edge-adaptive",
+            "lanczos2",
+            "sharp3x3",
+            "nearest",
+            "fsr",
+            "fsr1",
+            "nis",
+            "cas",
+            "fsrcnn",
+            "fsrcnnx",
+            "real-esrgan-lite",
+            "anime4k",
+            "integer",
+            "xbrz",
+            "scalehq",
+        ]
+    );
+    int_assign!(
+        object,
+        style,
+        data,
+        upscale_sharpness_percent,
+        "runtimeUpscaleSharpnessLevel",
+        "upscaleSharpnessPercent",
+        "upscale_sharpness_percent"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        frame_interpolation_mode,
+        "runtimeFrameInterpolationMode",
+        "frameInterpolationMode",
+        "frame_interpolation_mode",
+        &[
+            "off",
+            "frame-blend",
+            "motion-adaptive",
+            "block-motion",
+            "motion",
+            "rife",
+            "gmfss",
+            "afmf",
+            "motion-2x",
+        ]
+    );
+    int_assign!(
+        object,
+        style,
+        data,
+        frame_interpolation_target_fps,
+        "runtimeFrameInterpolationTargetFps",
+        "frameInterpolationTargetFps",
+        "frame_interpolation_target_fps"
+    );
+    int_assign!(
+        object,
+        style,
+        data,
+        frame_interpolation_synthetic_budget,
+        "runtimeFrameInterpolationSyntheticBudget",
+        "frameInterpolationSyntheticBudget",
+        "frame_interpolation_synthetic_budget"
+    );
+    int_assign!(
+        object,
+        style,
+        data,
+        frame_interpolation_max_source_gap,
+        "runtimeFrameInterpolationMaxSourceGap",
+        "frameInterpolationMaxSourceGap",
+        "frame_interpolation_max_source_gap"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        frame_interpolation_drop_late_mode,
+        "runtimeFrameInterpolationDropLateMode",
+        "frameInterpolationDropLateMode",
+        "frame_interpolation_drop_late_mode",
+        &["auto", "keep", "drop"]
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        floating_ball_opacity,
+        "runtimeFloatingBallOpacity",
+        "floatingBallOpacity",
+        "floating_ball_opacity",
+        0.45,
+        1.0
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        floating_ball_scale,
+        "runtimeFloatingBallScale",
+        "floatingBallScale",
+        "floating_ball_scale",
+        0.75,
+        1.35
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        runtime_menu_dock_side,
+        "runtimeMenuDockSide",
+        "runtimeMenuDockSide",
+        "runtime_menu_dock_side",
+        &["right", "left"]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        runtime_side_bar_enabled,
+        "runtimeSideBarEnabled",
+        "runtimeSideBarEnabled",
+        "runtime_side_bar_enabled"
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        runtime_side_bar_width,
+        "runtimeSideBarWidth",
+        "runtimeSideBarWidth",
+        "runtime_side_bar_width",
+        260.0,
+        420.0
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        runtime_side_bar_opacity,
+        "runtimeSideBarOpacity",
+        "runtimeSideBarOpacity",
+        "runtime_side_bar_opacity",
+        0.72,
+        1.0
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        floating_ball_icon_mode,
+        "runtimeFloatingBallIconMode",
+        "floatingBallIconMode",
+        "floating_ball_icon_mode",
+        &["app-icon", "gamepad"]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_enabled,
+        "runtimeVirtualControlsEnabled",
+        "virtualControlsEnabled",
+        "virtual_controls_enabled"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_layout,
+        "runtimeVirtualControlsLayout",
+        "virtualControlsLayout",
+        "virtual_controls_layout",
+        &["moonlight", "galgame", "compact"]
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_opacity,
+        "runtimeVirtualControlsOpacity",
+        "virtualControlsOpacity",
+        "virtual_controls_opacity",
+        0.35,
+        1.0
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_scale,
+        "runtimeVirtualControlsScale",
+        "virtualControlsScale",
+        "virtual_controls_scale",
+        0.75,
+        1.35
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_safe_margin,
+        "runtimeVirtualControlsSafeMargin",
+        "virtualControlsSafeMargin",
+        "virtual_controls_safe_margin",
+        8.0,
+        48.0
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_handedness,
+        "runtimeVirtualControlsHandedness",
+        "virtualControlsHandedness",
+        "virtual_controls_handedness",
+        &["right", "left"]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_haptic_feedback_enabled,
+        "runtimeVirtualControlsHapticFeedbackEnabled",
+        "virtualControlsHapticFeedbackEnabled",
+        "virtual_controls_haptic_feedback_enabled"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_edit_mode_enabled,
+        "runtimeVirtualControlsEditModeEnabled",
+        "virtualControlsEditModeEnabled",
+        "virtual_controls_edit_mode_enabled"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_combo_keys_enabled,
+        "runtimeVirtualControlsComboKeysEnabled",
+        "virtualControlsComboKeysEnabled",
+        "virtual_controls_combo_keys_enabled"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_long_press_enabled,
+        "runtimeVirtualControlsLongPressEnabled",
+        "virtualControlsLongPressEnabled",
+        "virtual_controls_long_press_enabled"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_rapid_fire_enabled,
+        "runtimeVirtualControlsRapidFireEnabled",
+        "virtualControlsRapidFireEnabled",
+        "virtual_controls_rapid_fire_enabled"
+    );
+    anchor_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_dpad_anchor_x,
+        "runtimeVirtualControlsDpadAnchorX",
+        "virtualControlsDpadAnchorX",
+        "virtual_controls_dpad_anchor_x"
+    );
+    anchor_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_dpad_anchor_y,
+        "runtimeVirtualControlsDpadAnchorY",
+        "virtualControlsDpadAnchorY",
+        "virtual_controls_dpad_anchor_y"
+    );
+    anchor_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_face_anchor_x,
+        "runtimeVirtualControlsFaceAnchorX",
+        "virtualControlsFaceAnchorX",
+        "virtual_controls_face_anchor_x"
+    );
+    anchor_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_face_anchor_y,
+        "runtimeVirtualControlsFaceAnchorY",
+        "virtualControlsFaceAnchorY",
+        "virtual_controls_face_anchor_y"
+    );
+    anchor_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_system_anchor_x,
+        "runtimeVirtualControlsSystemAnchorX",
+        "virtualControlsSystemAnchorX",
+        "virtual_controls_system_anchor_x"
+    );
+    anchor_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_system_anchor_y,
+        "runtimeVirtualControlsSystemAnchorY",
+        "virtualControlsSystemAnchorY",
+        "virtual_controls_system_anchor_y"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_joystick_mode,
+        "runtimeVirtualControlsJoystickMode",
+        "virtualControlsJoystickMode",
+        "virtual_controls_joystick_mode",
+        &["dpad", "left-stick", "hidden"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        virtual_controls_key_mouse_mapping,
+        "runtimeVirtualControlsKeyMouseMapping",
+        "virtualControlsKeyMouseMapping",
+        "virtual_controls_key_mouse_mapping",
+        &["keyboard-mouse", "gamepad", "hybrid"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        touch_mode,
+        "runtimeTouchMode",
+        "touchMode",
+        "touch_mode",
+        &[
+            "direct",
+            "trackpad",
+            "trackpad-no-click",
+            "relative",
+            "gesture"
+        ]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        touch_gesture_menu_enabled,
+        "runtimeTouchGestureMenuEnabled",
+        "touchGestureMenuEnabled",
+        "touch_gesture_menu_enabled"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        touch_haptic_feedback_enabled,
+        "runtimeTouchHapticFeedbackEnabled",
+        "touchHapticFeedbackEnabled",
+        "touch_haptic_feedback_enabled"
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        touch_sensitivity,
+        "runtimeTouchSensitivity",
+        "touchSensitivity",
+        "touch_sensitivity",
+        0.5,
+        2.0
+    );
+    double_assign!(
+        object,
+        style,
+        data,
+        touch_dead_zone,
+        "runtimeTouchDeadZone",
+        "touchDeadZone",
+        "touch_dead_zone",
+        0.0,
+        24.0
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        low_latency_mode,
+        "runtimeLowLatencyMode",
+        "lowLatencyMode",
+        "low_latency_mode"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        battery_saver_mode,
+        "runtimeBatterySaverMode",
+        "batterySaverMode",
+        "battery_saver_mode"
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        render_queue_mode,
+        "runtimeRenderQueueMode",
+        "renderQueueMode",
+        "render_queue_mode",
+        &["auto", "low-latency", "throughput"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        thread_policy,
+        "runtimeThreadPolicy",
+        "threadPolicy",
+        "thread_policy",
+        &["auto", "performance", "balanced", "efficiency"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        cpu_affinity_mode,
+        "runtimeCpuAffinityMode",
+        "cpuAffinityMode",
+        "cpu_affinity_mode",
+        &["auto", "big-cores", "all-cores", "little-cores"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        texture_cache_mode,
+        "runtimeTextureCacheMode",
+        "textureCacheMode",
+        "texture_cache_mode",
+        &["balanced", "aggressive", "conservative"]
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        low_memory_mode,
+        "runtimeLowMemoryMode",
+        "lowMemoryMode",
+        "low_memory_mode"
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        package_size_optimization_enabled,
+        "runtimePackageSizeOptimizationEnabled",
+        "packageSizeOptimizationEnabled",
+        "package_size_optimization_enabled"
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_compatibility_layer,
+        "runtimeWineCompatibilityLayer",
+        "wineCompatibilityLayer",
+        "wine_compatibility_layer",
+        false
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_screen_size,
+        "runtimeWineScreenSize",
+        "wineScreenSize",
+        "wine_screen_size",
+        false
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_display_renderer,
+        "runtimeWineDisplayRenderer",
+        "wineDisplayRenderer",
+        "wine_display_renderer",
+        &["vulkan", "surfaceflinger", "gl"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_present_mode,
+        "runtimeWinePresentMode",
+        "winePresentMode",
+        "wine_present_mode",
+        &["fifo", "mailbox", "immediate", "relaxed"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_graphics_driver,
+        "runtimeWineGraphicsDriver",
+        "wineGraphicsDriver",
+        "wine_graphics_driver",
+        &[
+            "system",
+            "virgl",
+            "system-vulkan",
+            "wrapper-v2",
+            "wrapper-leegao"
+        ]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_direct_x_mode,
+        "runtimeWineDirectXMode",
+        "wineDirectXMode",
+        "wine_direct_x_mode",
+        &["dxvk", "vkd3d", "wined3d"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_cpu_translator,
+        "runtimeWineCpuTranslator",
+        "wineCpuTranslator",
+        "wine_cpu_translator",
+        &[
+            "box64-box86",
+            "box64",
+            "box86",
+            "fex",
+            "native-wow64",
+            "native"
+        ]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_audio_driver,
+        "runtimeWineAudioDriver",
+        "wineAudioDriver",
+        "wine_audio_driver",
+        &["pulse", "alsa", "disabled", "aaudio", "wineandroid-managed"]
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_input_mode,
+        "runtimeWineInputMode",
+        "wineInputMode",
+        "wine_input_mode",
+        &["auto", "xinput"]
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_cpu_core_limit,
+        "runtimeWineCpuCoreLimit",
+        "wineCpuCoreLimit",
+        "wine_cpu_core_limit",
+        false
+    );
+    bool_assign!(
+        object,
+        style,
+        data,
+        wine_skip_intro_video_decode,
+        "runtimeWineSkipIntroVideoDecode",
+        "wineSkipIntroVideoDecode",
+        "wine_skip_intro_video_decode"
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_extra_env,
+        "runtimeWineExtraEnv",
+        "wineExtraEnv",
+        "wine_extra_env",
+        true
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_launch_args,
+        "runtimeWineLaunchArgs",
+        "wineLaunchArgs",
+        "wine_launch_args",
+        true
+    );
+    enum_assign!(
+        object,
+        style,
+        data,
+        wine_dinput_dll_mode,
+        "runtimeWineDinputDllMode",
+        "wineDinputDllMode",
+        "wine_dinput_dll_mode",
+        &["native", "builtin", "disabled", "wine-default"]
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_dxvk_version,
+        "runtimeWineDxvkVersion",
+        "wineDxvkVersion",
+        "wine_dxvk_version",
+        false
+    );
+    string_assign!(
+        object,
+        style,
+        data,
+        wine_vkd3d_version,
+        "runtimeWineVkd3dVersion",
+        "wineVkd3dVersion",
+        "wine_vkd3d_version",
+        false
+    );
 
     if !matches!(data.target_fps, 30 | 60 | 90 | 120 | 144 | 165 | 240) {
         return Err(invalid_runtime("targetFps 仅支持 30/60/90/120/144/165/240"));
@@ -1653,25 +2341,43 @@ fn parse_runtime_settings<S: Serialize + ?Sized>(
     if !(0..=100).contains(&data.upscale_sharpness_percent) {
         return Err(invalid_runtime("upscaleSharpnessPercent 需在 0–100 之间"));
     }
-    if !matches!(data.frame_interpolation_target_fps, 0 | 60 | 90 | 120 | 144 | 165 | 240) {
-        return Err(invalid_runtime("frameInterpolationTargetFps 仅支持 0/60/90/120/144/165/240"));
+    if !matches!(
+        data.frame_interpolation_target_fps,
+        0 | 60 | 90 | 120 | 144 | 165 | 240
+    ) {
+        return Err(invalid_runtime(
+            "frameInterpolationTargetFps 仅支持 0/60/90/120/144/165/240",
+        ));
     }
     if !(-1..=4).contains(&data.frame_interpolation_synthetic_budget) {
-        return Err(invalid_runtime("frameInterpolationSyntheticBudget 需在 -1–4 之间"));
+        return Err(invalid_runtime(
+            "frameInterpolationSyntheticBudget 需在 -1–4 之间",
+        ));
     }
     if !(0..=4).contains(&data.frame_interpolation_max_source_gap) {
-        return Err(invalid_runtime("frameInterpolationMaxSourceGap 需在 0–4 之间"));
+        return Err(invalid_runtime(
+            "frameInterpolationMaxSourceGap 需在 0–4 之间",
+        ));
     }
-    if !matches!(data.wine_compatibility_layer.as_str(), "wine11" | "proton10-gamelauncher-modern" | "wine9.2-legacy") {
-        return Err(invalid_runtime("wineCompatibilityLayer 仅支持当前打包模板已声明的兼容层"));
+    if !matches!(
+        data.wine_compatibility_layer.as_str(),
+        "wine11" | "proton10-gamelauncher-modern" | "wine9.2-legacy"
+    ) {
+        return Err(invalid_runtime(
+            "wineCompatibilityLayer 仅支持当前打包模板已声明的兼容层",
+        ));
     }
     if !valid_wine_screen_size(&data.wine_screen_size) {
-        return Err(invalid_runtime("wineScreenSize 必须为宽 320–7680、高 240–4320 的 WxH 值"));
+        return Err(invalid_runtime(
+            "wineScreenSize 必须为宽 320–7680、高 240–4320 的 WxH 值",
+        ));
     }
     if data.wine_cpu_core_limit != "auto"
         && !(1..=64).contains(&data.wine_cpu_core_limit.parse::<i32>().unwrap_or(-1))
     {
-        return Err(invalid_runtime("wineCpuCoreLimit 仅支持 auto 或 1–64 的整数"));
+        return Err(invalid_runtime(
+            "wineCpuCoreLimit 仅支持 auto 或 1–64 的整数",
+        ));
     }
     if style == SnapshotInputStyle::AppSettings {
         apply_app_settings_wine_fields(object, &mut data);
@@ -1849,9 +2555,7 @@ fn enum_field(
     if allowed.contains(&text) {
         Ok(text.to_owned())
     } else {
-        Err(invalid_runtime(&format!(
-            "{camel_key} 不支持取值 {text:?}"
-        )))
+        Err(invalid_runtime(&format!("{camel_key} 不支持取值 {text:?}")))
     }
 }
 
@@ -1894,10 +2598,7 @@ fn valid_wine_screen_size(value: &str) -> bool {
     (320..=7680).contains(&width) && (240..=4320).contains(&height)
 }
 
-fn apply_app_settings_wine_fields(
-    object: &Map<String, Value>,
-    data: &mut RuntimeSettingsData,
-) {
+fn apply_app_settings_wine_fields(object: &Map<String, Value>, data: &mut RuntimeSettingsData) {
     if let Some(mode) = object
         .get("wine_direct_x_mode")
         .and_then(Value::as_str)
@@ -1968,7 +2669,10 @@ fn apply_virtual_profile_to_runtime(data: &mut RuntimeSettingsData, profile: &Va
             let y = object.get("y")?.as_f64()?;
             let width = object.get("width")?.as_f64()?;
             let height = object.get("height")?.as_f64()?;
-            return Some(((x + width / 2.0).clamp(0.0, 1.0), (y + height / 2.0).clamp(0.0, 1.0)));
+            return Some((
+                (x + width / 2.0).clamp(0.0, 1.0),
+                (y + height / 2.0).clamp(0.0, 1.0),
+            ));
         }
         None
     };
@@ -2015,15 +2719,14 @@ fn apply_wine_identity(
             return Err(PackageEditorError::invalid(
                 "abi_not_for_windows_wine",
                 "Windows 游戏 Android 直装当前只支持 arm64-v8a / armeabi-v7a，x86_64 不适用",
-            ))
+            ));
         }
     };
     let is_armv7_system_vulkan =
         abi == AndroidAbi::ArmeabiV7a && data.wine_graphics_driver == "system-vulkan";
     match abi {
         AndroidAbi::Arm64V8a => {
-            if data.wine_graphics_driver == "virgl"
-                || data.wine_graphics_driver == "system-vulkan"
+            if data.wine_graphics_driver == "virgl" || data.wine_graphics_driver == "system-vulkan"
             {
                 data.wine_graphics_driver = "system".into();
             } else if data.wine_graphics_driver == "wrapper-leegao" {
@@ -2065,11 +2768,7 @@ fn validate_runtime_variant(
         if !variant.supports_engine(engine) {
             return Err(PackageEditorError::invalid(
                 "invalid_runtime_variant",
-                format!(
-                    "运行时变体 {} 不属于 {} 引擎",
-                    variant.id(),
-                    engine.id()
-                ),
+                format!("运行时变体 {} 不属于 {} 引擎", variant.id(), engine.id()),
             ));
         }
     }
@@ -2082,10 +2781,7 @@ fn absolute_clean(path: &Path) -> PackageEditorResult<PathBuf> {
     } else {
         std::env::current_dir()
             .map_err(|error| {
-                PackageEditorError::invalid(
-                    "io_error",
-                    format!("无法读取当前工作目录：{error}"),
-                )
+                PackageEditorError::invalid("io_error", format!("无法读取当前工作目录：{error}"))
             })?
             .join(path)
     };
@@ -2311,7 +3007,10 @@ fn collect_size_evidence(
         missing.push("selected_engine_asset_dir_missing".to_owned());
     }
     if !abi_libs.exists {
-        missing.push(format!("selected_android_abi_libs_missing={}", abi.native_abi()));
+        missing.push(format!(
+            "selected_android_abi_libs_missing={}",
+            abi.native_abi()
+        ));
     }
     let missing = if missing.is_empty() {
         "none".to_owned()
@@ -2321,7 +3020,11 @@ fn collect_size_evidence(
     let summary = format!(
         "source=filesystem-enumeration-selected-game-engine-assets-android-jniLibs \
          gameBytes={} engineBytes={} abiNativeLibBytes={} missing={} trimReason={}",
-        source.total_bytes, engine_size.total_bytes, abi_libs.total_bytes, missing, PACKAGE_SIZE_TRIM_REASON
+        source.total_bytes,
+        engine_size.total_bytes,
+        abi_libs.total_bytes,
+        missing,
+        PACKAGE_SIZE_TRIM_REASON
     );
     Ok(SizeEvidence {
         source,
@@ -2467,8 +3170,10 @@ fn abi_list(statuses: &[AndroidAbiStatus], availability: &str) -> Vec<&'static s
 
 #[path = "package_editor_manifests.rs"]
 mod manifests;
-pub use manifests::{android_abi_availability_manifest_for, android_runtime_readiness_manifest_for};
-use manifests::{build_runtime_snapshot, REQUIRED_SNAPSHOT_KEYS_TEXT};
+use manifests::{REQUIRED_SNAPSHOT_KEYS_TEXT, build_runtime_snapshot};
+pub use manifests::{
+    android_abi_availability_manifest_for, android_runtime_readiness_manifest_for,
+};
 #[derive(Clone, Debug)]
 pub struct PreparedPackageRequest {
     pub file_name: String,
@@ -2543,27 +3248,75 @@ pub fn prepare_package_request_for_host<S: Serialize + ?Sized>(
         json!(format!("engine_selection_explicit={}", result.engine.id())),
     );
     manifest.insert("autoDetectedEngine".into(), Value::Null);
-    manifest.insert("gamePath".into(), json!(validated.source.selected_game_path));
+    manifest.insert(
+        "gamePath".into(),
+        json!(validated.source.selected_game_path),
+    );
     manifest.extend(validated.source.to_manifest_map());
-    manifest.insert("selectedGameSourceFileCount".into(), json!(sizes.source.file_count));
-    manifest.insert("selectedGameSourceBytes".into(), json!(sizes.source.total_bytes));
-    manifest.insert("selectedGameStagingFileCount".into(), json!(sizes.staging.file_count));
-    manifest.insert("selectedGameStagingBytes".into(), json!(sizes.staging.total_bytes));
-    manifest.insert("selectedEngineAssetPath".into(), json!(path_to_string(&sizes.engine_path)));
-    manifest.insert("selectedEngineAssetFileCount".into(), json!(sizes.engine.file_count));
-    manifest.insert("selectedEngineAssetBytes".into(), json!(sizes.engine.total_bytes));
-    manifest.insert("fullEngineAssetFileCount".into(), json!(sizes.full_engine.file_count));
-    manifest.insert("fullEngineAssetBytes".into(), json!(sizes.full_engine.total_bytes));
-    manifest.insert("selectedAndroidAbiNativeLibFileCount".into(), json!(sizes.abi_libs.file_count));
-    manifest.insert("selectedAndroidAbiNativeLibBytes".into(), json!(sizes.abi_libs.total_bytes));
+    manifest.insert(
+        "selectedGameSourceFileCount".into(),
+        json!(sizes.source.file_count),
+    );
+    manifest.insert(
+        "selectedGameSourceBytes".into(),
+        json!(sizes.source.total_bytes),
+    );
+    manifest.insert(
+        "selectedGameStagingFileCount".into(),
+        json!(sizes.staging.file_count),
+    );
+    manifest.insert(
+        "selectedGameStagingBytes".into(),
+        json!(sizes.staging.total_bytes),
+    );
+    manifest.insert(
+        "selectedEngineAssetPath".into(),
+        json!(path_to_string(&sizes.engine_path)),
+    );
+    manifest.insert(
+        "selectedEngineAssetFileCount".into(),
+        json!(sizes.engine.file_count),
+    );
+    manifest.insert(
+        "selectedEngineAssetBytes".into(),
+        json!(sizes.engine.total_bytes),
+    );
+    manifest.insert(
+        "fullEngineAssetFileCount".into(),
+        json!(sizes.full_engine.file_count),
+    );
+    manifest.insert(
+        "fullEngineAssetBytes".into(),
+        json!(sizes.full_engine.total_bytes),
+    );
+    manifest.insert(
+        "selectedAndroidAbiNativeLibFileCount".into(),
+        json!(sizes.abi_libs.file_count),
+    );
+    manifest.insert(
+        "selectedAndroidAbiNativeLibBytes".into(),
+        json!(sizes.abi_libs.total_bytes),
+    );
     manifest.insert(
         "selectedAndroidAbiNativeLibSizeMatrix".into(),
         sizes.abi_matrix.clone(),
     );
-    manifest.insert("runtimeGraphicsPackageSizeEvidenceSource".into(), json!(PACKAGE_SIZE_EVIDENCE_SOURCE));
-    manifest.insert("runtimeGraphicsPackageSizeMissingEvidence".into(), json!(sizes.missing));
-    manifest.insert("runtimeGraphicsPackageSizeTrimReason".into(), json!(PACKAGE_SIZE_TRIM_REASON));
-    manifest.insert("runtimeGraphicsPackageSizeEvidenceSummary".into(), json!(sizes.summary));
+    manifest.insert(
+        "runtimeGraphicsPackageSizeEvidenceSource".into(),
+        json!(PACKAGE_SIZE_EVIDENCE_SOURCE),
+    );
+    manifest.insert(
+        "runtimeGraphicsPackageSizeMissingEvidence".into(),
+        json!(sizes.missing),
+    );
+    manifest.insert(
+        "runtimeGraphicsPackageSizeTrimReason".into(),
+        json!(PACKAGE_SIZE_TRIM_REASON),
+    );
+    manifest.insert(
+        "runtimeGraphicsPackageSizeEvidenceSummary".into(),
+        json!(sizes.summary),
+    );
     manifest.insert("gameKind".into(), json!("directory"));
     manifest.insert("title".into(), json!(customization.game_title));
     manifest.extend(customization.to_manifest_map());
@@ -2594,16 +3347,34 @@ pub fn prepare_package_request_for_host<S: Serialize + ?Sized>(
         "androidAbiAvailability".into(),
         android_abi_availability_manifest_for(result.engine),
     );
-    manifest.insert("directPackageTargetPlatform".into(), json!(plan.target_platform()));
-    manifest.insert("directPackageTargetArtifact".into(), json!(plan.artifact_label));
+    manifest.insert(
+        "directPackageTargetPlatform".into(),
+        json!(plan.target_platform()),
+    );
+    manifest.insert(
+        "directPackageTargetArtifact".into(),
+        json!(plan.artifact_label),
+    );
     manifest.insert("directPackageTargetAllowed".into(), json!(plan.allowed));
     manifest.insert("directPackageTargetAction".into(), json!(plan.action_label));
     manifest.insert("directPackageTargetReason".into(), json!(plan.reason));
-    manifest.insert("directPackageSelectedAndroidAbis".into(), json!([abi.native_abi()]));
-    manifest.insert("directPackageSelectedAndroidAbiLabels".into(), json!([abi.label()]));
-    manifest.insert("directPackageSelectedAndroidAbiSummary".into(), json!(abi.native_abi()));
+    manifest.insert(
+        "directPackageSelectedAndroidAbis".into(),
+        json!([abi.native_abi()]),
+    );
+    manifest.insert(
+        "directPackageSelectedAndroidAbiLabels".into(),
+        json!([abi.label()]),
+    );
+    manifest.insert(
+        "directPackageSelectedAndroidAbiSummary".into(),
+        json!(abi.native_abi()),
+    );
     manifest.insert("directPackageStableEdition".into(), json!("full-engine"));
-    manifest.insert("directPackageSlimEdition".into(), json!("selected-engine-flutter-app"));
+    manifest.insert(
+        "directPackageSlimEdition".into(),
+        json!("selected-engine-flutter-app"),
+    );
     manifest.insert("directPackageBridgePolicy".into(), json!("forbidden"));
     manifest.insert(
         "runtimeReadiness".into(),
@@ -2720,9 +3491,7 @@ fn write_json_atomically(
             .open(&candidate)
         {
             Ok(mut file) => {
-                let write_result = file
-                    .write_all(&bytes)
-                    .and_then(|_| file.sync_all());
+                let write_result = file.write_all(&bytes).and_then(|_| file.sync_all());
                 if let Err(error) = write_result {
                     let _ = fs::remove_file(&candidate);
                     return Err(PackageEditorError::invalid(
@@ -2738,7 +3507,7 @@ fn write_json_atomically(
                 return Err(PackageEditorError::invalid(
                     "io_error",
                     format!("创建临时请求文件失败：{error}"),
-                ))
+                ));
             }
         }
     };

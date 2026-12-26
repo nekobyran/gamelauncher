@@ -143,7 +143,11 @@ impl DetailSearchState {
             .order
             .iter()
             .map(String::as_str)
-            .filter(|id| self.groups.get(*id).is_some_and(|group| !group.items.is_empty()))
+            .filter(|id| {
+                self.groups
+                    .get(*id)
+                    .is_some_and(|group| !group.items.is_empty())
+            })
             .collect();
         let mut ordered = Vec::with_capacity(hits.len());
         ordered.extend(hits.iter().copied().filter(|id| openlist(id)));
@@ -193,13 +197,14 @@ impl DetailSearchState {
         {
             return item.is_directory == Some(false);
         }
-        item.is_directory == Some(false)
-            && item.tags.iter().any(|tag| tag == "DirectLink")
+        item.is_directory == Some(false) && item.tags.iter().any(|tag| tag == "DirectLink")
     }
 
     pub fn is_pending_download(&self, source_id: &str, item: &ResourceSearchItem) -> bool {
         let key = format!("{source_id}:{}", item.url);
-        self.pending_downloads.iter().any(|pending| pending.key == key)
+        self.pending_downloads
+            .iter()
+            .any(|pending| pending.key == key)
     }
 
     pub fn download_message(&self, source_id: &str, item: &ResourceSearchItem) -> Option<&str> {
@@ -218,11 +223,9 @@ impl DetailSearchState {
         let key = format!("{source_id}:{}", item.url);
         self.download_messages.remove(&key);
         let import_title = trusted_import_title(source_id, item);
-        let pending = self.service.download_resource(
-            source_id,
-            &item.url,
-            import_title.as_deref(),
-        );
+        let pending = self
+            .service
+            .download_resource(source_id, &item.url, import_title.as_deref());
         self.pending_downloads
             .push(DownloadPending { key, pending });
         true
@@ -233,7 +236,9 @@ impl DetailSearchState {
             return;
         }
         self.stop_current();
-        if let SearchPhase::Starting(pending) = std::mem::replace(&mut self.phase, SearchPhase::Idle) {
+        if let SearchPhase::Starting(pending) =
+            std::mem::replace(&mut self.phase, SearchPhase::Idle)
+        {
             self.orphan_starts.push(pending);
         }
         self.reset_results();
@@ -255,12 +260,8 @@ impl DetailSearchState {
         }
         let aggregate = self.names.first().map(String::as_str);
         let aliases = &queries[1..];
-        self.phase = SearchPhase::Starting(self.service.start_search(
-            &query,
-            aliases,
-            aggregate,
-            None,
-        ));
+        self.phase =
+            SearchPhase::Starting(self.service.start_search(&query, aliases, aggregate, None));
     }
 
     fn reset_results(&mut self) {
@@ -339,8 +340,7 @@ impl DetailSearchState {
                         }
                         Err(failure) => {
                             self.searching = false;
-                            self.error =
-                                Some(format!("{}：{}", failure.code, failure.message));
+                            self.error = Some(format!("{}：{}", failure.code, failure.message));
                         }
                     }
                 } else {
@@ -356,9 +356,8 @@ impl DetailSearchState {
                             if snapshot.status != "running" {
                                 self.searching = false;
                                 if let Some(job_id) = self.current_job.take() {
-                                    self.phase = SearchPhase::Releasing(
-                                        self.service.release_search(job_id),
-                                    );
+                                    self.phase =
+                                        SearchPhase::Releasing(self.service.release_search(job_id));
                                 }
                             } else {
                                 self.phase = SearchPhase::Waiting {
@@ -369,8 +368,7 @@ impl DetailSearchState {
                         }
                         Err(failure) => {
                             self.searching = false;
-                            self.error =
-                                Some(format!("{}：{}", failure.code, failure.message));
+                            self.error = Some(format!("{}：{}", failure.code, failure.message));
                             if let Some(job_id) = self.current_job.take() {
                                 self.phase =
                                     SearchPhase::Releasing(self.service.release_search(job_id));
@@ -419,7 +417,8 @@ impl DetailSearchState {
             if let Some(revision) = revision
                 && self.seen_revisions.get(&result.source_id) != Some(&revision)
             {
-                self.seen_revisions.insert(result.source_id.clone(), revision);
+                self.seen_revisions
+                    .insert(result.source_id.clone(), revision);
                 self.apply_source_result(result);
                 progressed = true;
             }
@@ -516,15 +515,9 @@ fn trusted_import_title(source_id: &str, item: &ResourceSearchItem) -> Option<St
     let host = uri.host_str()?.to_lowercase();
     let path = uri.path();
     let known_detail = match source_id {
-        "freeweb.vector-freeware" => {
-            host == "www.vector.co.jp" && is_vector_game_detail(path)
-        }
-        "freeweb.freem" => {
-            host == "www.freem.ne.jp" && is_freem_game_detail(path)
-        }
-        "freeweb.itch-io" => {
-            host.ends_with(".itch.io") && !path.starts_with("/file/")
-        }
+        "freeweb.vector-freeware" => host == "www.vector.co.jp" && is_vector_game_detail(path),
+        "freeweb.freem" => host == "www.freem.ne.jp" && is_freem_game_detail(path),
+        "freeweb.itch-io" => host.ends_with(".itch.io") && !path.starts_with("/file/"),
         _ => false,
     };
     known_detail.then(|| title.to_string())
@@ -545,7 +538,9 @@ fn is_vector_game_detail(path: &str) -> bool {
         return false;
     };
     !product.is_empty()
-        && product.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+        && product
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
         && !number.is_empty()
         && number.chars().all(|ch| ch.is_ascii_digit())
 }
@@ -669,8 +664,20 @@ mod tests {
         assert_eq!(search.answered(), 2);
         assert_eq!(search.expected(), 2);
         let requests = requests.lock().expect("requests");
-        assert_eq!(requests.iter().filter(|request| request["method"] == "search.poll").count(), 2);
-        assert_eq!(requests.iter().filter(|request| request["method"] == "search.release").count(), 1);
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request["method"] == "search.poll")
+                .count(),
+            2
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request["method"] == "search.release")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -700,8 +707,7 @@ mod tests {
                 json!({"ok": true, "error": null, "result": result}).to_string()
             }
         });
-        let mut search =
-            DetailSearchState::new(service, None, vec!["标题".into()], String::new());
+        let mut search = DetailSearchState::new(service, None, vec!["标题".into()], String::new());
         search.start();
         let deadline = Instant::now() + Duration::from_secs(2);
         while search.current_job.is_none() && Instant::now() < deadline {
@@ -767,10 +773,7 @@ mod tests {
 
     #[test]
     fn direct_result_queues_native_download_with_trusted_title_and_message() {
-        let release = Arc::new((
-            Mutex::new(false),
-            std::sync::Condvar::new(),
-        ));
+        let release = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
         let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
         let service = CatalogService::from_fn({
             let release = Arc::clone(&release);
@@ -822,8 +825,7 @@ mod tests {
         *lock.lock().expect("gate") = true;
         wake.notify_all();
         let deadline = Instant::now() + Duration::from_secs(2);
-        while search.download_message("freeweb.freem", &item).is_none()
-            && Instant::now() < deadline
+        while search.download_message("freeweb.freem", &item).is_none() && Instant::now() < deadline
         {
             search.poll(Duration::ZERO);
             thread::sleep(Duration::from_millis(1));

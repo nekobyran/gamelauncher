@@ -6,26 +6,34 @@ use rustui::{
     flutterdesign::{
         settings::{AppHeaderEnvironment, AppPageHeader},
         settings_tiles::{AppSettingsTile, settings_group},
+        theme::AppDesktopDensity,
     },
-    material::AppExpressiveButton,
 };
 
 use crate::catalog::resource_catalog;
-use crate::package_history_ui::PackageTask;
+use crate::game_launcher_layout::{
+    GameLauncherPageHeader, MaterialButton, SPACING_LG, SPACING_MD, SPACING_SM, SPACING_XS,
+    vertical_spacer,
+};
+use crate::package_history_ui::{PackageTask, PackageTaskStatus};
 use crate::state::{AppState, Section};
 
 pub fn content(state: &AppState, width: f32, height: f32, package_tasks: &[PackageTask]) -> View {
-    let page = View::new("destination.scroll", Widget::Scroll)
+    match state.section {
+        Section::Projects => projects_page(state, package_tasks, width, height),
+        Section::Home => simple_page(home_page(state), width, height),
+        Section::Resources => simple_page(resources_page(state), width, height),
+        Section::Settings => simple_page(settings_page(state), width, height),
+    }
+}
+
+fn simple_page(page: View, width: f32, height: f32) -> View {
+    let scroll = View::new("destination.scroll", Widget::Scroll)
         .with_layout(Layout {
             grow: 1.0,
             ..Layout::default()
         })
-        .with_children([match state.section {
-            Section::Home => home_page(state),
-            Section::Projects => projects_page(state, package_tasks),
-            Section::Resources => resources_page(state),
-            Section::Settings => settings_page(state),
-        }]);
+        .with_children([page]);
     View::new(
         "destination.surface",
         Widget::Surface {
@@ -38,7 +46,7 @@ pub fn content(state: &AppState, width: f32, height: f32, package_tasks: &[Packa
         height: Some(height),
         ..Layout::default()
     })
-    .with_children([page])
+    .with_children([scroll])
 }
 
 fn home_page(state: &AppState) -> View {
@@ -62,7 +70,13 @@ fn home_page(state: &AppState) -> View {
         card(
             "home.add.card",
             vec![
-                text("home.add.title", "添加本机游戏", 16.0, ColorRole::OnSurface, true),
+                text(
+                    "home.add.title",
+                    "添加本机游戏",
+                    16.0,
+                    ColorRole::OnSurface,
+                    true,
+                ),
                 View::new(
                     "home.path",
                     Widget::Input {
@@ -92,7 +106,11 @@ fn home_page(state: &AppState) -> View {
             if query.is_empty() {
                 format!("共 {} 项游戏", state.games.len())
             } else {
-                format!("筛选结果 {} 项，共 {} 项游戏", games.len(), state.games.len())
+                format!(
+                    "筛选结果 {} 项，共 {} 项游戏",
+                    games.len(),
+                    state.games.len()
+                )
             },
             13.0,
             ColorRole::OnSurfaceVariant,
@@ -103,7 +121,13 @@ fn home_page(state: &AppState) -> View {
         children.push(card(
             "home.empty",
             vec![
-                text("home.empty.title", "尚未找到游戏", 16.0, ColorRole::OnSurface, true),
+                text(
+                    "home.empty.title",
+                    "尚未找到游戏",
+                    16.0,
+                    ColorRole::OnSurface,
+                    true,
+                ),
                 text(
                     "home.empty.body",
                     "填写本机可执行文件路径并加入游戏库，记录会保存到应用数据目录。",
@@ -172,20 +196,28 @@ fn game_card(index: usize, title: &str, path: &str) -> View {
     )
 }
 
-fn projects_page(state: &AppState, package_tasks: &[PackageTask]) -> View {
+fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, height: f32) -> View {
+    let width = width.max(1.0);
+    let height = height.max(1.0);
     let selected = state.selected_game();
+    let packaging = package_tasks.iter().any(|task| {
+        matches!(
+            task.status,
+            PackageTaskStatus::Queued | PackageTaskStatus::Running
+        )
+    });
     let mut header = AppPageHeader::new("工程");
     header.actions = vec![
         projects_icon_action(
             "open-compatibility-lab",
             "兼容性测试中心",
-            MaterialIcon::WidgetsOutlined,
+            MaterialIcon::ScienceOutlined,
             false,
         ),
         projects_icon_action(
             "open-package-history",
             "打包记录",
-            MaterialIcon::RefreshRounded,
+            MaterialIcon::History,
             false,
         ),
     ];
@@ -196,74 +228,74 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask]) -> View {
             ..AppHeaderEnvironment::default()
         },
     );
-    let mut section_header = AppPageHeader::new("可打包游戏");
-    section_header.subtitle =
-        Some("选择游戏后打包为独立发行包；打包记录与兼容性测试在右上角。".into());
-    section_header.leading = Some(View::new(
-        "projects-section-icon",
-        Widget::Icon {
-            icon: MaterialIcon::Inventory2Outlined,
-            size: 24.0,
-            color: ColorRole::OnSurfaceVariant,
-        },
-    ));
-    section_header.automatically_imply_leading = false;
-    let section_header = section_header.view_with_options(
-        "projects-section-header",
-        AppHeaderEnvironment {
-            desktop: true,
-            ..AppHeaderEnvironment::default()
-        },
-    );
+    let section_header = GameLauncherPageHeader::new("可打包游戏")
+        .description("选择游戏后打包为独立发行包；打包记录与兼容性测试在右上角。")
+        .icon(MaterialIcon::Inventory2Outlined)
+        .view("projects-section-header");
 
+    let (body_size, body_line) = AppDesktopDensity::BODY;
+    let (small_size, small_line) = AppDesktopDensity::SUPPORTING;
     let mut target = vec![
-        text(
+        project_text(
             "projects-target-caption",
             "打包目标",
-            14.0,
+            body_size,
+            body_line,
+            600.0,
             ColorRole::OnSurface,
-            false,
+            TextOverflow::Ellipsis,
         ),
-        text(
+        vertical_spacer("projects-target-caption-gap", SPACING_XS),
+        project_text(
             "projects-target-title",
-            selected
+            &selected
                 .map(|game| game.title.clone())
                 .unwrap_or_else(|| "先添加或选择游戏".into()),
-            16.0,
+            body_size,
+            body_line,
+            600.0,
             ColorRole::OnSurface,
-            false,
+            TextOverflow::Ellipsis,
         ),
     ];
     if let Some(game) = selected {
-        target.push(
-            text(
-                "projects-target-detail",
-                format!("{} · {}", game.engine_label(), game.path),
-                12.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            )
-            .with_text_format(TextFormat {
-                overflow: TextOverflow::Ellipsis,
-                ..TextFormat::default()
-            }),
-        );
+        target.push(vertical_spacer("projects-target-detail-gap", 4.0));
+        target.push(project_text(
+            "projects-target-detail",
+            &format!("{} · {}", game.engine_label(), game.path),
+            small_size,
+            small_line,
+            400.0,
+            ColorRole::OnSurfaceVariant,
+            TextOverflow::Ellipsis,
+        ));
     }
+    target.push(vertical_spacer("projects-target-actions-gap", SPACING_MD));
     target.push(
         View::group(
             "projects-target-actions",
             [
-                AppExpressiveButton::new("打包选中游戏", ButtonStyle::Filled)
-                    .icon(MaterialIcon::ArchiveOutlined)
-                    .view("projects-package-game"),
-                AppExpressiveButton::new("添加游戏", ButtonStyle::Outlined)
-                    .icon(MaterialIcon::AddRounded)
-                    .view("projects-add-game"),
+                MaterialButton::new(
+                    "projects-package-game",
+                    if packaging {
+                        "正在打包"
+                    } else {
+                        "打包选中游戏"
+                    },
+                    ButtonStyle::Filled,
+                )
+                .icon(MaterialIcon::ArchiveOutlined)
+                .loading(packaging)
+                .disabled(selected.is_none())
+                .view(),
+                MaterialButton::new("projects-add-game", "添加游戏", ButtonStyle::Outlined)
+                    .icon(MaterialIcon::Add)
+                    .view(),
             ],
         )
         .with_layout(Layout {
             direction: Direction::Wrap,
-            gap: 8.0,
+            gap: SPACING_XS,
             ..Layout::default()
         }),
     );
@@ -271,12 +303,12 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask]) -> View {
         "projects-target-card",
         Widget::Surface {
             color: ColorRole::SurfaceContainerLow,
-            radius: 12.0,
+            radius: 24.0,
         },
     )
     .with_layout(Layout {
-        padding: 16.0,
-        gap: 8.0,
+        padding: SPACING_MD,
+        gap: 0.0,
         stretch_children: true,
         ..Layout::default()
     })
@@ -285,68 +317,79 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask]) -> View {
     let task_header = View::group(
         "projects-task-header",
         [
-            text(
+            project_text(
                 "projects-task-title",
                 "打包任务",
-                16.0,
+                body_size,
+                body_line,
+                600.0,
                 ColorRole::OnSurface,
-                false,
+                TextOverflow::Ellipsis,
             )
             .with_layout(Layout {
                 grow: 1.0,
                 ..Layout::default()
             }),
-            AppExpressiveButton::new("查看全部", ButtonStyle::Text)
-                .view("projects-task-history"),
+            MaterialButton::new("projects-task-history", "查看全部", ButtonStyle::Text).view(),
         ],
     )
     .with_layout(Layout {
         direction: Direction::Row,
-        gap: 8.0,
+        gap: SPACING_XS,
         ..Layout::default()
     });
-    let mut children = vec![section_header, target_card, task_header];
+    let mut task_children = vec![task_header];
     if package_tasks.is_empty() {
-        children.push(text(
+        task_children.push(project_text(
             "projects-task-empty",
             "暂无打包任务。选择游戏后开始打包。",
-            14.0,
+            body_size,
+            body_line,
+            400.0,
             ColorRole::OnSurfaceVariant,
-            false,
+            TextOverflow::Wrap,
         ));
     } else {
-        for task in package_tasks.iter().take(3) {
-            children.push(text(
-                &format!("projects-task-{}-title", task.id),
-                &format!("{} · {}", task.title, task.status.label()),
-                14.0,
-                ColorRole::OnSurface,
-                false,
-            ));
-            children.push(text(
-                &format!("projects-task-{}-detail", task.id),
-                &task.detail,
-                12.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ));
+        let start = package_tasks.len().saturating_sub(3);
+        for task in &package_tasks[start..] {
+            task_children.push(project_package_task_row(task));
         }
     }
-    children.push(text(
+    let task_section = View::group("projects-package-tasks", task_children).with_layout(Layout {
+        direction: Direction::Column,
+        gap: 0.0,
+        stretch_children: true,
+        ..Layout::default()
+    });
+
+    let mut children = vec![
+        section_header,
+        vertical_spacer("projects-section-gap", SPACING_LG),
+        target_card,
+        vertical_spacer("projects-target-gap", SPACING_LG),
+        task_section,
+        vertical_spacer("projects-task-gap", SPACING_LG),
+    ];
+    children.push(project_text(
         "projects-library-title",
         "游戏库",
-        16.0,
+        body_size,
+        body_line,
+        600.0,
         ColorRole::OnSurface,
-        false,
+        TextOverflow::Ellipsis,
     ));
+    children.push(vertical_spacer("projects-library-gap", SPACING_SM));
     let ordered = state.sorted_game_indices();
     if ordered.is_empty() {
-        children.push(text(
+        children.push(project_text(
             "projects.empty",
             "游戏库为空。先在主页添加游戏，再来打包。",
-            14.0,
+            body_size,
+            body_line,
+            400.0,
             ColorRole::OnSurfaceVariant,
-            false,
+            TextOverflow::Wrap,
         ));
     } else {
         for index in ordered {
@@ -357,91 +400,214 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask]) -> View {
             ));
         }
     }
-    let body = page_stack("projects.page", children);
+    let body = View::group("projects.page", children).with_layout(Layout {
+        direction: Direction::Column,
+        gap: 0.0,
+        stretch_children: true,
+        ..Layout::default()
+    });
+    let horizontal_padding = crate::game_launcher_layout::adaptive_horizontal_padding(width);
+    let body_max_width = width.min(1200.0);
+    let content_width = (body_max_width - 2.0 * horizontal_padding).max(1.0);
+    let outer = ((width - body_max_width) * 0.5).max(0.0) + horizontal_padding;
+    let padded = View::group(
+        "projects.page-padding",
+        [
+            vertical_spacer("projects.top-padding", SPACING_LG),
+            View::group(
+                "projects.page-row",
+                [
+                    crate::game_launcher_layout::spacer("projects.left-padding", outer),
+                    body.with_layout(Layout {
+                        width: Some(content_width),
+                        direction: Direction::Column,
+                        gap: 0.0,
+                        stretch_children: true,
+                        ..Layout::default()
+                    }),
+                    crate::game_launcher_layout::spacer("projects.right-padding", outer),
+                ],
+            )
+            .with_layout(Layout {
+                width: Some(width),
+                direction: Direction::Row,
+                gap: 0.0,
+                ..Layout::default()
+            }),
+            vertical_spacer("projects.bottom-padding", SPACING_LG),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        direction: Direction::Column,
+        gap: 0.0,
+        ..Layout::default()
+    });
+    let body_height = (height - 40.0).max(1.0);
+    let scroll = View::new("destination.scroll", Widget::Scroll)
+        .with_layout(Layout {
+            width: Some(width),
+            height: Some(body_height),
+            grow: 1.0,
+            ..Layout::default()
+        })
+        .with_children([padded]);
     View::new(
-        "projects.surface",
+        "destination.surface",
         Widget::Surface {
             color: ColorRole::Surface,
             radius: 0.0,
         },
     )
     .with_layout(Layout {
+        width: Some(width),
+        height: Some(height),
         gap: 0.0,
         stretch_children: true,
         ..Layout::default()
     })
-    .with_children([header, body])
+    .with_children([header, scroll])
 }
 
-fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
-    let surface = View::new(
-        format!("projects-game-{}-surface", game.path),
-        Widget::Surface {
-            color: if selected {
-                ColorRole::SecondaryContainer
-            } else {
-                ColorRole::Surface
-            },
-            radius: 8.0,
-        },
-    )
-    .with_layout(Layout {
-        padding: 12.0,
-        gap: 12.0,
-        direction: Direction::Row,
-        grow: 1.0,
-        ..Layout::default()
-    })
-    .with_children([
+fn project_package_task_row(task: &PackageTask) -> View {
+    let icon = match task.status {
+        PackageTaskStatus::Queued => MaterialIcon::Schedule,
+        PackageTaskStatus::Running => MaterialIcon::Autorenew,
+        PackageTaskStatus::Requested => MaterialIcon::DescriptionOutlined,
+        PackageTaskStatus::Succeeded => MaterialIcon::CheckCircleOutline,
+        PackageTaskStatus::Failed => MaterialIcon::ErrorOutline,
+    };
+    let (body_size, body_line) = AppDesktopDensity::BODY_LARGE;
+    let (subtitle_size, subtitle_line) = AppDesktopDensity::BODY;
+    let mut children = vec![
         View::new(
-            format!("projects-game-{}-icon", game.path),
+            format!("projects-package-task-{}.icon", task.id),
             Widget::Icon {
-                icon: MaterialIcon::FolderOutlined,
+                icon,
                 size: 24.0,
                 color: ColorRole::OnSurfaceVariant,
             },
-        ),
+        )
+        .with_semantics_excluded(),
         View::group(
-            format!("projects-game-{}-labels", game.path),
+            format!("projects-package-task-{}.labels", task.id),
             [
-                text(
-                    &format!("projects-game-{}-title", game.path),
-                    &game.title,
-                    16.0,
-                    if selected {
-                        ColorRole::OnSecondaryContainer
-                    } else {
-                        ColorRole::OnSurface
-                    },
-                    false,
+                project_text(
+                    &format!("projects-package-task-{}.title", task.id),
+                    &task.title,
+                    body_size,
+                    body_line,
+                    400.0,
+                    ColorRole::OnSurface,
+                    TextOverflow::Ellipsis,
                 ),
-                text(
-                    &format!("projects-game-{}-subtitle", game.path),
-                    format!("{} · {}", game.engine_label(), game.path),
-                    12.0,
-                    if selected {
-                        ColorRole::OnSecondaryContainer
-                    } else {
-                        ColorRole::OnSurfaceVariant
-                    },
-                    false,
-                )
-                .with_text_format(TextFormat {
-                    overflow: TextOverflow::Ellipsis,
-                    ..TextFormat::default()
-                }),
+                project_text(
+                    &format!("projects-package-task-{}.detail", task.id),
+                    &task.detail,
+                    subtitle_size,
+                    subtitle_line,
+                    400.0,
+                    ColorRole::OnSurfaceVariant,
+                    TextOverflow::Ellipsis,
+                ),
             ],
         )
         .with_layout(Layout {
             grow: 1.0,
-            gap: 2.0,
+            gap: 0.0,
             ..Layout::default()
         }),
-    ]);
+    ];
+    if task.status == PackageTaskStatus::Running {
+        children.push(
+            View::new(
+                format!("projects-package-task-{}.progress", task.id),
+                Widget::Progress {
+                    label: task.title.clone(),
+                    value: task.progress.unwrap_or(0.0).clamp(0.0, 1.0),
+                },
+            )
+            .with_layout(Layout {
+                width: Some(22.0),
+                height: Some(22.0),
+                ..Layout::default()
+            }),
+        );
+    }
+    View::group(format!("projects-package-task-{}", task.id), children).with_layout(Layout {
+        min_height: 46.0,
+        direction: Direction::Row,
+        gap: 10.0,
+        stretch_children: false,
+        ..Layout::default()
+    })
+}
+
+fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
+    let (title_size, title_line) = AppDesktopDensity::BODY_LARGE;
+    let (subtitle_size, subtitle_line) = AppDesktopDensity::BODY;
+    let foreground = if selected {
+        ColorRole::OnSecondaryContainer
+    } else {
+        ColorRole::OnSurface
+    };
+    let secondary = if selected {
+        ColorRole::OnSecondaryContainer
+    } else {
+        ColorRole::OnSurfaceVariant
+    };
+    let row = View::group(
+        format!("projects-game-{}-row", game.path),
+        [
+            View::new(
+                format!("projects-game-{}-icon", game.path),
+                Widget::Icon {
+                    icon: MaterialIcon::FolderOutlined,
+                    size: 24.0,
+                    color: secondary,
+                },
+            )
+            .with_semantics_excluded(),
+            View::group(
+                format!("projects-game-{}-labels", game.path),
+                [
+                    project_text(
+                        &format!("projects-game-{}-title", game.path),
+                        &game.display_title(),
+                        title_size,
+                        title_line,
+                        400.0,
+                        foreground,
+                        TextOverflow::Ellipsis,
+                    ),
+                    project_text(
+                        &format!("projects-game-{}-subtitle", game.path),
+                        &format!("{} · {}", game.engine_label(), game.path),
+                        subtitle_size,
+                        subtitle_line,
+                        400.0,
+                        secondary,
+                        TextOverflow::Ellipsis,
+                    ),
+                ],
+            )
+            .with_layout(Layout {
+                grow: 1.0,
+                gap: 0.0,
+                ..Layout::default()
+            }),
+        ],
+    )
+    .with_layout(Layout {
+        min_height: 46.0,
+        direction: Direction::Row,
+        gap: 10.0,
+        ..Layout::default()
+    });
     View::new(
         format!("projects-game-{}", game.path),
         Widget::HitTarget {
-            label: format!("选择 {}", game.title),
+            label: format!("选择 {}", game.display_title()),
         },
     )
     .with_layout(Layout {
@@ -449,39 +615,67 @@ fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
         ..Layout::default()
     })
     .with_semantic_selected(selected)
-    .with_children([surface])
+    .with_children([row])
 }
 
-fn projects_icon_action(
+#[allow(clippy::too_many_arguments)]
+fn project_text(
     key: &str,
-    label: &str,
-    icon: MaterialIcon,
-    disabled: bool,
+    value: &str,
+    size: f32,
+    line: f32,
+    weight: f32,
+    color: ColorRole,
+    overflow: TextOverflow,
 ) -> View {
-    View::new(key, Widget::HitTarget { label: label.into() })
-        .with_layout(Layout {
-            width: Some(40.0),
-            height: Some(40.0),
-            padding: 8.0,
-            ..Layout::default()
-        })
-        .with_hit_target_style(HitTargetStyle::new(
-            ColorRole::OnSurface,
-            20.0,
-            0.08,
-            0.10,
-            0.10,
-        ))
-        .disabled(disabled)
-        .with_children([View::new(
-            format!("{key}.icon"),
-            Widget::Icon {
-                icon,
-                size: 24.0,
-                color: ColorRole::OnSurfaceVariant,
-            },
-        )
-        .with_semantics_excluded()])
+    View::new(
+        key,
+        Widget::Text {
+            text: value.to_owned(),
+            size,
+            color,
+            heading: false,
+        },
+    )
+    .with_text_format(TextFormat {
+        weight,
+        line_height: Some(line / size),
+        platform_even_leading: true,
+        overflow,
+        ..TextFormat::default()
+    })
+}
+
+fn projects_icon_action(key: &str, label: &str, icon: MaterialIcon, disabled: bool) -> View {
+    View::new(
+        key,
+        Widget::HitTarget {
+            label: label.into(),
+        },
+    )
+    .with_layout(Layout {
+        width: Some(40.0),
+        height: Some(40.0),
+        padding: 8.0,
+        ..Layout::default()
+    })
+    .with_hit_target_style(HitTargetStyle::new(
+        ColorRole::OnSurface,
+        20.0,
+        0.08,
+        0.10,
+        0.10,
+    ))
+    .disabled(disabled)
+    .with_children([View::new(
+        format!("{key}.icon"),
+        Widget::Icon {
+            icon,
+            size: 24.0,
+            color: ColorRole::OnSurfaceVariant,
+        },
+    )
+    .with_semantics_excluded()])
 }
 
 fn resources_page(state: &AppState) -> View {
@@ -492,9 +686,11 @@ fn resources_page(state: &AppState) -> View {
         .map(|category| category.sites.len())
         .sum();
     let query = state.resource_query.trim().to_lowercase();
-    let mut filter_row = vec![
-        View::button("resources.filter.0", "全部", filter_style(state.resource_category == 0)),
-    ];
+    let mut filter_row = vec![View::button(
+        "resources.filter.0",
+        "全部",
+        filter_style(state.resource_category == 0),
+    )];
     for (index, category) in catalog.categories.iter().enumerate() {
         filter_row.push(View::button(
             format!("resources.filter.{}", index + 1),
@@ -502,7 +698,11 @@ fn resources_page(state: &AppState) -> View {
             filter_style(state.resource_category == index + 1),
         ));
     }
-    filter_row.push(View::button("resources.clear", "清空筛选", ButtonStyle::Text));
+    filter_row.push(View::button(
+        "resources.clear",
+        "清空筛选",
+        ButtonStyle::Text,
+    ));
     let mut children = vec![
         page_heading(
             "resources.heading",
@@ -512,7 +712,11 @@ fn resources_page(state: &AppState) -> View {
         summary_card(
             "resources.summary",
             &catalog.name,
-            &format!("共 {} 个分类、{} 个站点条目。完整作品搜索由 Rust 共享核心提供。", catalog.categories.len(), total),
+            &format!(
+                "共 {} 个分类、{} 个站点条目。完整作品搜索由 Rust 共享核心提供。",
+                catalog.categories.len(),
+                total
+            ),
         ),
         View::new(
             "resources.query",
@@ -602,12 +806,7 @@ fn settings_page(_state: &AppState) -> View {
     page_stack(
         "settings.page",
         vec![
-            AppPageHeader::new("引擎、模型与打包壳").view(
-                "settings.header",
-                true,
-                0.0,
-                false,
-            ),
+            AppPageHeader::new("引擎、模型与打包壳").view("settings.header", true, 0.0, false),
             settings_entry_card(
                 "settings.full",
                 "完整设置",
@@ -694,7 +893,13 @@ fn page_heading(key: &str, title: &str, subtitle: &str) -> View {
     View::group(
         format!("{key}.group"),
         [
-            text(&format!("{key}.title"), title, 28.0, ColorRole::OnSurface, true),
+            text(
+                &format!("{key}.title"),
+                title,
+                28.0,
+                ColorRole::OnSurface,
+                true,
+            ),
             text(
                 &format!("{key}.subtitle"),
                 subtitle,
@@ -714,8 +919,20 @@ fn summary_card(key: &str, title: &str, body: &str) -> View {
     card(
         key,
         vec![
-            text(&format!("{key}.title"), title, 16.0, ColorRole::OnSurface, true),
-            text(&format!("{key}.body"), body, 14.0, ColorRole::OnSurfaceVariant, false),
+            text(
+                &format!("{key}.title"),
+                title,
+                16.0,
+                ColorRole::OnSurface,
+                true,
+            ),
+            text(
+                &format!("{key}.body"),
+                body,
+                14.0,
+                ColorRole::OnSurfaceVariant,
+                false,
+            ),
         ],
     )
 }
@@ -821,10 +1038,7 @@ mod tests {
         ] {
             assert!(contains_key(&view, key), "missing {key}");
         }
-        assert!(contains_key(
-            &view,
-            "projects-target-actions"
-        ));
+        assert!(contains_key(&view, "projects-target-actions"));
         let theme = Theme::new(ThemeConfig::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let mut tree = UiTree::default();
@@ -835,4 +1049,3 @@ mod tests {
         .expect("projects view lays out");
     }
 }
-

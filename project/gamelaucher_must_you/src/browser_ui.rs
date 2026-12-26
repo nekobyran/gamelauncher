@@ -13,9 +13,7 @@ use rustui::{
     web_page_adapter::AppWebPagePlatformAdapter,
 };
 
-use crate::resource_catalog_service::{
-    BrowserNavigationResolution, CatalogService, Pending,
-};
+use crate::resource_catalog_service::{BrowserNavigationResolution, CatalogService, Pending};
 
 pub enum BrowserOutcome {
     Unchanged,
@@ -150,10 +148,7 @@ impl BrowserUi {
 
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
-        let resolved = self
-            .pending_navigation
-            .as_mut()
-            .and_then(Pending::try_take);
+        let resolved = self.pending_navigation.as_mut().and_then(Pending::try_take);
         if let Some(result) = resolved {
             self.pending_navigation = None;
             changed = true;
@@ -217,9 +212,10 @@ impl BrowserUi {
         snapshot: &rustui::core::Snapshot,
         ctx: &mut AppContext,
     ) -> bool {
-        let focused = snapshot.nodes.iter().any(|node| {
-            node.key == AppWebPage::ADDRESS_KEY && node.focused
-        });
+        let focused = snapshot
+            .nodes
+            .iter()
+            .any(|node| node.key == AppWebPage::ADDRESS_KEY && node.focused);
         if focused != self.address_focused {
             self.page.set_address_focused(focused);
             self.address_focused = focused;
@@ -313,7 +309,10 @@ impl BrowserUi {
         };
         let state = state.borrow();
         if state.is_loading()
-            || !matches!(state.host_status(), rustui::flutterdesign::web_page::AppWebHostStatus::Ready)
+            || !matches!(
+                state.host_status(),
+                rustui::flutterdesign::web_page::AppWebHostStatus::Ready
+            )
         {
             return;
         }
@@ -331,8 +330,10 @@ impl BrowserUi {
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_millis() as i64)
             .unwrap_or_default();
-        self.background
-            .push(self.service.browser_history_upsert(&url, &title, visited_at_ms));
+        self.background.push(
+            self.service
+                .browser_history_upsert(&url, &title, visited_at_ms),
+        );
         self.last_history = Some((url, title));
     }
 
@@ -372,7 +373,15 @@ fn open_external_url(url: &str) -> Result<(), String> {
         .map_err(|error| format!("无法在外部浏览器打开网页：{error}"))
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "android")]
+fn open_external_url(url: &str) -> Result<(), String> {
+    if !is_browsable_url(url) {
+        return Err("外部浏览器只接受 HTTP 或 HTTPS 地址".into());
+    }
+    crate::android_host::open_external_url(url)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
 fn open_external_url(_url: &str) -> Result<(), String> {
     Err("当前平台尚未接入外部浏览器".into())
 }

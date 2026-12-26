@@ -9,23 +9,21 @@ use std::{
 use rustui::{
     core::{
         AbsolutePosition, ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size,
-        Snapshot, TextFormat, View, Widget,
-        model::TextOverflow,
+        Snapshot, TextFormat, View, Widget, model::TextOverflow,
     },
     flutterdesign::{
         controls::{
-            AppAnchoredDropdown, AppDropdownItem, AppTextButtonIcon, DropdownOutput,
-            DropdownUiContent, DropdownUiOptions,
+            AppAnchoredDropdown, AppDropdownItem, DropdownOutput, DropdownUiContent,
+            DropdownUiOptions,
         },
-        settings::{
-            AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition,
-        },
+        settings::{AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition},
         settings_tiles::AppSettingsTile,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     render::{CpuRenderer, Rect as DrawRect, Size as DrawSize, TextStyle},
 };
 
+use crate::game_launcher_layout::{MaterialButton, MaterialIconButton};
 use crate::virtual_controls::{
     VirtualControlMacro, VirtualControlMacroPath, VirtualControlMacroPoint,
     VirtualControlMacroStep, VirtualControlMacroStepType,
@@ -148,11 +146,7 @@ impl VirtualControlMacroEditorUi {
         changed
     }
 
-    pub fn update(
-        &mut self,
-        command: &Command,
-        reduce_motion: bool,
-    ) -> MacroEditorOutcome {
+    pub fn update(&mut self, command: &Command, reduce_motion: bool) -> MacroEditorOutcome {
         if let Some((id, value)) = self.dispatch_dropdown(command, reduce_motion) {
             if !value.is_empty() {
                 if id == ADD_MENU_BASE {
@@ -280,7 +274,9 @@ impl VirtualControlMacroEditorUi {
             self.drafts.insert(key.to_owned(), value.to_owned());
             if let Some(step) = self.macro_.steps.iter_mut().find(|step| step.id == step_id) {
                 step.keys = value
-                    .split(|character: char| character == '+' || character == ',' || character.is_whitespace())
+                    .split(|character: char| {
+                        character == '+' || character == ',' || character.is_whitespace()
+                    })
                     .map(str::trim)
                     .filter(|item| !item.is_empty())
                     .map(str::to_owned)
@@ -402,8 +398,10 @@ impl VirtualControlMacroEditorUi {
         };
         if step.paths.len() > 1 {
             step.paths.remove(path_index);
-            self.drafts
-                .retain(|key, _| !key.starts_with(&format!("{X_PREFIX}{step_id}-")) && !key.starts_with(&format!("{Y_PREFIX}{step_id}-")));
+            self.drafts.retain(|key, _| {
+                !key.starts_with(&format!("{X_PREFIX}{step_id}-"))
+                    && !key.starts_with(&format!("{Y_PREFIX}{step_id}-"))
+            });
         }
     }
 
@@ -434,7 +432,10 @@ impl VirtualControlMacroEditorUi {
         )
         .with_surface_alpha(0.32)
         .with_layout(Layout {
-            absolute: Some(AbsolutePosition { left: 0.0, top: 0.0 }),
+            absolute: Some(AbsolutePosition {
+                left: 0.0,
+                top: 0.0,
+            }),
             width: Some(width),
             height: Some(height),
             ..Layout::default()
@@ -449,24 +450,20 @@ impl VirtualControlMacroEditorUi {
             if !state.menu.overlay_visible() {
                 continue;
             }
-            let mut options =
-                DropdownUiOptions::new(&state.base, state.trigger, viewport);
+            let mut options = DropdownUiOptions::new(&state.base, state.trigger, viewport);
             options.reduced_motion = reduce_motion;
             options.item_ids = &state.item_ids;
             options.text_format = Some(dropdown_text_format());
             let mut measure = |label: &str, mut style: TextStyle| {
                 style.size = theme.text_dp(style.size);
                 let metrics = font.measure_styled_text(label, style);
-                DrawSize::new(
-                    f64::from(metrics.width) * 1.35,
-                    f64::from(metrics.height),
-                )
+                DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
             };
-            if let Some(overlay) = state.menu.overlay_view_styled(
-                options,
-                &DropdownUiContent::default(),
-                &mut measure,
-            ) {
+            if let Some(overlay) =
+                state
+                    .menu
+                    .overlay_view_styled(options, &DropdownUiContent::default(), &mut measure)
+            {
                 overlays.push(overlay);
             }
         }
@@ -512,7 +509,7 @@ impl VirtualControlMacroEditorUi {
                 View::new(
                     "virtual-controls.macro-editor.icon",
                     Widget::Icon {
-                        icon: MaterialIcon::PlayArrowRounded,
+                        icon: MaterialIcon::PlaylistPlayRounded,
                         size: 28.0,
                         color: ColorRole::Primary,
                     },
@@ -612,17 +609,17 @@ impl VirtualControlMacroEditorUi {
         let footer = View::group(
             "virtual-controls.macro-editor.footer",
             [
-                AppExpressiveButton::new("取消", ButtonStyle::Text)
-                    .view(CANCEL_KEY),
-                View::group("virtual-controls.macro-editor.footer-spacer", [])
-                    .with_layout(Layout {
+                MaterialButton::new(CANCEL_KEY, "取消", ButtonStyle::Text).view(),
+                View::group("virtual-controls.macro-editor.footer-spacer", []).with_layout(
+                    Layout {
                         grow: 1.0,
                         ..Layout::default()
-                    }),
-                AppExpressiveButton::new("保存宏", ButtonStyle::Filled)
-                    .icon(MaterialIcon::CheckRounded)
+                    },
+                ),
+                MaterialButton::new(SAVE_KEY, "保存宏", ButtonStyle::Filled)
+                    .icon(MaterialIcon::Check)
                     .disabled(self.macro_.steps.is_empty())
-                    .view(SAVE_KEY),
+                    .view(),
             ],
         )
         .with_layout(Layout {
@@ -663,7 +660,7 @@ impl VirtualControlMacroEditorUi {
         let leading = View::new(
             format!("macro-step-{}.drag-icon", step.id),
             Widget::Icon {
-                icon: MaterialIcon::AppsRounded,
+                icon: MaterialIcon::DragIndicator,
                 size: 20.0,
                 color: ColorRole::OnSurfaceVariant,
             },
@@ -673,9 +670,9 @@ impl VirtualControlMacroEditorUi {
             format!("macro-step-{}.chevron", step.id),
             Widget::Icon {
                 icon: if expanded {
-                    MaterialIcon::ArrowUpwardRounded
+                    MaterialIcon::ExpandLess
                 } else {
-                    MaterialIcon::ArrowDropDown
+                    MaterialIcon::ExpandMore
                 },
                 size: 20.0,
                 color: ColorRole::OnSurfaceVariant,
@@ -683,65 +680,38 @@ impl VirtualControlMacroEditorUi {
         )
         .with_semantics_excluded();
         let motion = AppMasterDetailSelectionTransition::new(false, false);
-        let mut toggle = AppMasterDetailSelectionTile::new(format!(
-            "{}. {}",
-            index + 1,
-            step.r#type.label()
-        ))
-        .subtitle(step_summary(step))
-        .leading(leading)
-        .trailing(trailing)
-        .min_tile_height(48.0)
-        .view(&format!("{TOGGLE_PREFIX}{}.toggle", step.id), &motion, true);
+        let mut toggle =
+            AppMasterDetailSelectionTile::new(format!("{}. {}", index + 1, step.r#type.label()))
+                .subtitle(step_summary(step))
+                .leading(leading)
+                .trailing(trailing)
+                .min_tile_height(48.0)
+                .view(&format!("{TOGGLE_PREFIX}{}.toggle", step.id), &motion, true);
         toggle.layout.grow = 1.0;
-        let action_width = 72.0;
+        let action_width = 48.0;
         let actions = View::group(
             format!("macro-step-{}.actions", step.id),
             [
-                AppTextButtonIcon {
-                    label: "上移".into(),
-                    icon: MaterialIcon::ArrowUpwardRounded,
-                    icon_size: 16.0,
-                    font_size: 12.0,
-                    line_height: 18.0 / 12.0,
-                    weight: 500.0,
-                    color: ColorRole::OnSurfaceVariant,
-                    icon_gap: 4.0,
-                    horizontal_padding: 8.0,
-                    min_height: 36.0,
-                    rtl: false,
-                }
-                .view(&format!("{TOGGLE_PREFIX}{}.up", step.id))
-                .disabled(index == 0),
-                AppTextButtonIcon {
-                    label: "下移".into(),
-                    icon: MaterialIcon::ArrowDropDown,
-                    icon_size: 16.0,
-                    font_size: 12.0,
-                    line_height: 18.0 / 12.0,
-                    weight: 500.0,
-                    color: ColorRole::OnSurfaceVariant,
-                    icon_gap: 4.0,
-                    horizontal_padding: 8.0,
-                    min_height: 36.0,
-                    rtl: false,
-                }
-                .view(&format!("{TOGGLE_PREFIX}{}.down", step.id))
-                .disabled(index + 1 == self.macro_.steps.len()),
-                AppTextButtonIcon {
-                    label: "删除".into(),
-                    icon: MaterialIcon::DeleteForeverOutlined,
-                    icon_size: 16.0,
-                    font_size: 12.0,
-                    line_height: 18.0 / 12.0,
-                    weight: 500.0,
-                    color: ColorRole::Error,
-                    icon_gap: 4.0,
-                    horizontal_padding: 8.0,
-                    min_height: 36.0,
-                    rtl: false,
-                }
-                .view(&format!("{TOGGLE_PREFIX}{}.delete", step.id)),
+                MaterialIconButton::new(
+                    format!("{TOGGLE_PREFIX}{}.up", step.id),
+                    "上移动作",
+                    MaterialIcon::ArrowUpward,
+                )
+                .disabled(index == 0)
+                .view(),
+                MaterialIconButton::new(
+                    format!("{TOGGLE_PREFIX}{}.down", step.id),
+                    "下移动作",
+                    MaterialIcon::ArrowDownward,
+                )
+                .disabled(index + 1 == self.macro_.steps.len())
+                .view(),
+                MaterialIconButton::new(
+                    format!("{TOGGLE_PREFIX}{}.delete", step.id),
+                    "删除动作",
+                    MaterialIcon::DeleteOutline,
+                )
+                .view(),
             ],
         )
         .with_layout(Layout {
@@ -750,27 +720,22 @@ impl VirtualControlMacroEditorUi {
             gap: 0.0,
             ..Layout::default()
         });
-        let mut children = vec![View::group(
-            format!("macro-step-{}.header", step.id),
-            [toggle, actions],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            width: Some(width),
-            height: Some(48.0),
-            gap: 0.0,
-            ..Layout::default()
-        })];
+        let mut children = vec![
+            View::group(format!("macro-step-{}.header", step.id), [toggle, actions]).with_layout(
+                Layout {
+                    direction: Direction::Row,
+                    width: Some(width),
+                    height: Some(48.0),
+                    gap: 0.0,
+                    ..Layout::default()
+                },
+            ),
+        ];
         if expanded {
             let body_width = (width - 32.0).max(240.0);
             let type_items: Vec<(String, String)> = VirtualControlMacroStepType::ALL
                 .into_iter()
-                .map(|step_type| {
-                    (
-                        step_type.as_str().to_owned(),
-                        step_type.label().to_owned(),
-                    )
-                })
+                .map(|step_type| (step_type.as_str().to_owned(), step_type.label().to_owned()))
                 .collect();
             let type_base = format!("{TYPE_PREFIX}{}", step.id);
             let type_dropdown = self.dropdown_view(
@@ -834,11 +799,7 @@ impl VirtualControlMacroEditorUi {
                 fields.push(self.paths_view(step, body_width));
             }
             children.push(
-                View::group(
-                    format!("macro-step-{}.body", step.id),
-                    fields,
-                )
-                .with_layout(Layout {
+                View::group(format!("macro-step-{}.body", step.id), fields).with_layout(Layout {
                     width: Some(width),
                     padding: 8.0,
                     gap: 8.0,
@@ -884,77 +845,63 @@ impl VirtualControlMacroEditorUi {
         )];
         if multi {
             header.push(
-                AppExpressiveButton::new("添加触点", ButtonStyle::Text)
-                    .icon(MaterialIcon::AddRounded)
-                    .view(&format!("{ADD_POINTER_PREFIX}{}", step.id)),
+                MaterialButton::new(
+                    format!("{ADD_POINTER_PREFIX}{}", step.id),
+                    "添加触点",
+                    ButtonStyle::Text,
+                )
+                .icon(MaterialIcon::Add)
+                .view(),
             );
         }
-        let mut children = vec![View::group(
-            format!("macro-paths-header-{}", step.id),
-            header,
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            width: Some(width),
-            height: Some(48.0),
-            gap: 8.0,
-            ..Layout::default()
-        })];
-        for (path_index, path) in step.paths.iter().enumerate() {
-            let mut path_children = vec![View::group(
-                format!("macro-path-{}-{path_index}.header", step.id),
-                [
-                    text(
-                        &format!("macro-path-{}-{path_index}.title", step.id),
-                        &format!("触点 {}", path_index + 1),
-                        13.0,
-                        ColorRole::OnSurface,
-                        false,
-                    ),
-                    View::group(
-                        format!("macro-path-{}-{path_index}.spacer", step.id),
-                        [],
-                    )
-                    .with_layout(Layout {
-                        grow: 1.0,
-                        ..Layout::default()
-                    }),
-                ],
-            )
-            .with_layout(Layout {
+        let mut children = vec![
+            View::group(format!("macro-paths-header-{}", step.id), header).with_layout(Layout {
                 direction: Direction::Row,
                 width: Some(width),
-                height: Some(32.0),
+                height: Some(48.0),
+                gap: 8.0,
                 ..Layout::default()
-            })];
+            }),
+        ];
+        for (path_index, path) in step.paths.iter().enumerate() {
+            let mut path_children = vec![
+                View::group(
+                    format!("macro-path-{}-{path_index}.header", step.id),
+                    [
+                        text(
+                            &format!("macro-path-{}-{path_index}.title", step.id),
+                            &format!("触点 {}", path_index + 1),
+                            13.0,
+                            ColorRole::OnSurface,
+                            false,
+                        ),
+                        View::group(format!("macro-path-{}-{path_index}.spacer", step.id), [])
+                            .with_layout(Layout {
+                                grow: 1.0,
+                                ..Layout::default()
+                            }),
+                    ],
+                )
+                .with_layout(Layout {
+                    direction: Direction::Row,
+                    width: Some(width),
+                    height: Some(32.0),
+                    ..Layout::default()
+                }),
+            ];
             if step.paths.len() > 1 {
                 path_children[0].children.push(
-                    AppTextButtonIcon {
-                        label: "删除触点".into(),
-                        icon: MaterialIcon::CancelOutlined,
-                        icon_size: 16.0,
-                        font_size: 12.0,
-                        line_height: 18.0 / 12.0,
-                        weight: 500.0,
-                        color: ColorRole::Error,
-                        icon_gap: 4.0,
-                        horizontal_padding: 8.0,
-                        min_height: 32.0,
-                        rtl: false,
-                    }
-                    .view(&format!(
-                        "{REMOVE_POINTER_PREFIX}{path_index}:{}",
-                        step.id
-                    )),
+                    MaterialIconButton::new(
+                        format!("{REMOVE_POINTER_PREFIX}{path_index}:{}", step.id),
+                        "删除触点",
+                        MaterialIcon::RemoveCircleOutline,
+                    )
+                    .view(),
                 );
             }
             for (point_index, point) in path.points.iter().enumerate() {
                 let label = if swipe {
-                    if point_index == 0 {
-                        "起点"
-                    } else {
-                        "终点"
-                    }
+                    if point_index == 0 { "起点" } else { "终点" }
                 } else {
                     "位置"
                 };
@@ -1064,16 +1011,12 @@ impl VirtualControlMacroEditorUi {
         let mut measure = |label: &str, mut style: TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            DrawSize::new(
-                f64::from(metrics.width) * 1.35,
-                f64::from(metrics.height),
-            )
+            DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
         };
-        let mut trigger = state.menu.trigger_view_styled(
-            options,
-            &DropdownUiContent::default(),
-            &mut measure,
-        );
+        let mut trigger =
+            state
+                .menu
+                .trigger_view_styled(options, &DropdownUiContent::default(), &mut measure);
         trigger.layout.width = Some(width);
         trigger
     }
@@ -1187,7 +1130,14 @@ mod tests {
 
         let theme = theme();
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
-        let view = ui.mount(View::group("host", []), 1280.0, 820.0, &theme, &mut font, true);
+        let view = ui.mount(
+            View::group("host", []),
+            1280.0,
+            820.0,
+            &theme,
+            &mut font,
+            true,
+        );
         assert!(has_key(&view, "macros-nonexistent") == false);
         assert!(has_key(&view, SAVE_KEY));
         assert!(has_key(&view, &format!("{TYPE_PREFIX}{initial}/trigger")));
@@ -1249,7 +1199,12 @@ mod tests {
         );
         assert!(ui.macro_.steps.len() <= 256);
         assert!(matches!(
-            ui.update(&Command::Click { key: SAVE_KEY.into() }, true),
+            ui.update(
+                &Command::Click {
+                    key: SAVE_KEY.into()
+                },
+                true
+            ),
             MacroEditorOutcome::Saved(_)
         ));
     }

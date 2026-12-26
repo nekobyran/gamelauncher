@@ -8,16 +8,16 @@ use std::{collections::HashMap, time::Duration};
 
 use rustui::{
     core::{
-        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot, TextFormat,
-        View, Widget, model::HitTargetStyle,
+        ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot,
+        TextFormat, View, Widget, model::HitTargetStyle,
     },
     flutterdesign::{
         consistent_size::AppConsistentSize,
         controls::{
-            AppAnchoredDropdown, AppDialogAction, AppDialogViewport,
-            AppDropdownItem, AppMaterialDialog, AppMaterialDialogModal, AppMaterialDialogMotion,
-            AppMaterialModalEvent, DialogChildMetrics, DialogPresentation,
-            DropdownOutput, DropdownUiContent, DropdownUiOptions, show_app_material_dialog_with_motion,
+            AppAnchoredDropdown, AppDialogAction, AppDialogViewport, AppDropdownItem,
+            AppMaterialDialog, AppMaterialDialogModal, AppMaterialDialogMotion,
+            AppMaterialModalEvent, DialogChildMetrics, DialogPresentation, DropdownOutput,
+            DropdownUiContent, DropdownUiOptions, show_app_material_dialog_with_motion,
         },
         layouts::AppCategoryBar,
         settings::{
@@ -32,8 +32,7 @@ use rustui::{
 
 use crate::{
     screen_translation_settings::{
-        ScreenTranslationProfile, ScreenTranslationSettings, openai_completions_uri,
-        luna_base_uri,
+        ScreenTranslationProfile, ScreenTranslationSettings, luna_base_uri, openai_completions_uri,
     },
     settings_model,
     state::AppSettings,
@@ -77,12 +76,28 @@ const PC_RUNTIME_COMPONENTS: [(&str, &str, &str); 12] = [
     ("gecko", "Wine Gecko", "HTML 与内嵌网页运行时"),
     ("openal", "OpenAL", "跨平台 3D 音频运行库"),
     ("k_lite", "K-Lite Codec", "旧式媒体解码兼容组件"),
-    ("vulkan_rt", "Vulkan Runtime", "DXVK 与 VKD3D 所需 Vulkan 接口"),
+    (
+        "vulkan_rt",
+        "Vulkan Runtime",
+        "DXVK 与 VKD3D 所需 Vulkan 接口",
+    ),
     ("xlive", "Games for Windows Live", "旧版 XLive 游戏兼容组件"),
-    ("windows_xp_profile", "Windows XP 配置", "面向旧游戏的注册表与版本配置"),
-    ("windows_7_profile", "Windows 7 配置", "面向 DirectX 9/11 游戏的兼容配置"),
+    (
+        "windows_xp_profile",
+        "Windows XP 配置",
+        "面向旧游戏的注册表与版本配置",
+    ),
+    (
+        "windows_7_profile",
+        "Windows 7 配置",
+        "面向 DirectX 9/11 游戏的兼容配置",
+    ),
     ("xaudio", "XAudio / XACT", "XAudio2 与 XACT 音频组件"),
-    ("vcredist_2005_2022", "Visual C++ 2005–2022", "常用 Microsoft Visual C++ 运行库集合"),
+    (
+        "vcredist_2005_2022",
+        "Visual C++ 2005–2022",
+        "常用 Microsoft Visual C++ 运行库集合",
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,8 +191,14 @@ impl ProfileDraft {
 enum SettingsDialog {
     Restore,
     RestorePcEngine,
-    EditProfile { draft: ProfileDraft },
-    DeleteProfile { id: String, name: String, error: Option<String> },
+    EditProfile {
+        draft: ProfileDraft,
+    },
+    DeleteProfile {
+        id: String,
+        name: String,
+        error: Option<String>,
+    },
 }
 
 pub struct SettingsUi {
@@ -265,9 +286,7 @@ impl SettingsUi {
                 }
                 SettingsUiOutcome::Changed
             }
-            Some(AppSettingsEvent::Save) => {
-                SettingsUiOutcome::Save
-            }
+            Some(AppSettingsEvent::Save) => SettingsUiOutcome::Save,
             Some(AppSettingsEvent::RequestRestoreConfirmation) => {
                 let mut modal = show_app_material_dialog_with_motion(
                     DialogPresentation::Desktop,
@@ -325,8 +344,7 @@ impl SettingsUi {
                             .find(|profile| profile.id == id)
                             .cloned()
                         {
-                            self.translation_tests
-                                .start(profile, &self.secret_store);
+                            self.translation_tests.start(profile, &self.secret_store);
                             return SettingsUiOutcome::Changed;
                         }
                     }
@@ -361,13 +379,15 @@ impl SettingsUi {
                             Ok(source) if source.trim().is_empty() => {
                                 "剪贴板没有可导入的配置".into()
                             }
-                            Ok(source) => match settings_model::apply_virtual_controls_profile_text(
-                                settings,
-                                source.trim(),
-                            ) {
-                                Ok(_) => "已导入虚拟按键/触屏配置".into(),
-                                Err(error) => format!("导入失败：{error}"),
-                            },
+                            Ok(source) => {
+                                match settings_model::apply_virtual_controls_profile_text(
+                                    settings,
+                                    source.trim(),
+                                ) {
+                                    Ok(_) => "已导入虚拟按键/触屏配置".into(),
+                                    Err(error) => format!("导入失败：{error}"),
+                                }
+                            }
                             Err(error) => format!("导入失败：{error}"),
                         });
                         return SettingsUiOutcome::Changed;
@@ -470,7 +490,9 @@ impl SettingsUi {
                     return SettingsUiOutcome::Changed;
                 }
                 match command {
-                    Command::ChangeText { key, value } if key.starts_with("translation.profile.") => {
+                    Command::ChangeText { key, value }
+                        if key.starts_with("translation.profile.") =>
+                    {
                         let field = key.trim_start_matches("translation.profile.");
                         if field != "credential" {
                             draft.error = None;
@@ -558,16 +580,15 @@ impl SettingsUi {
                     self.dismiss_dialog(background);
                     return SettingsUiOutcome::Changed;
                 }
-                if matches!(command, Command::Click { key } if key == "translation.profile.confirm_delete") {
+                if matches!(command, Command::Click { key } if key == "translation.profile.confirm_delete")
+                {
                     let uses_secret = settings
                         .screen_translation
                         .profiles
                         .iter()
                         .find(|profile| profile.id == id)
                         .is_some_and(|profile| profile.provider == "openai-compatible");
-                    if uses_secret
-                        && let Err(error) = self.secret_store.delete_api_key(&id)
-                    {
+                    if uses_secret && let Err(error) = self.secret_store.delete_api_key(&id) {
                         self.dialog_kind = Some(SettingsDialog::DeleteProfile {
                             id,
                             name,
@@ -611,7 +632,11 @@ impl SettingsUi {
             let stored = self.secret_store.read_api_key(&profile.id);
             let mut draft = ProfileDraft::from_profile(
                 profile,
-                stored.as_ref().ok().and_then(|value| value.as_ref()).is_some(),
+                stored
+                    .as_ref()
+                    .ok()
+                    .and_then(|value| value.as_ref())
+                    .is_some(),
                 true,
             );
             if let Err(error) = stored {
@@ -652,7 +677,11 @@ impl SettingsUi {
     }
 
     pub fn advance(&mut self, elapsed: Duration, reduce_motion: bool) -> bool {
-        let elapsed = if reduce_motion { Duration::ZERO } else { elapsed };
+        let elapsed = if reduce_motion {
+            Duration::ZERO
+        } else {
+            elapsed
+        };
         let page_animating = self.page.advance(elapsed, reduce_motion);
         let pc_animating = self.pc_page.advance(elapsed, reduce_motion);
         self.page_animating = page_animating || pc_animating;
@@ -675,8 +704,14 @@ impl SettingsUi {
 
     pub fn is_animating(&self) -> bool {
         self.page_animating
-            || self.dialog.as_ref().is_some_and(AppMaterialDialogModal::is_animating)
-            || self.dropdowns.values().any(|state| state.menu.is_animating())
+            || self
+                .dialog
+                .as_ref()
+                .is_some_and(AppMaterialDialogModal::is_animating)
+            || self
+                .dropdowns
+                .values()
+                .any(|state| state.menu.is_animating())
     }
 
     pub fn has_dialog(&self) -> bool {
@@ -711,14 +746,8 @@ impl SettingsUi {
             .categories
             .iter()
             .map(|category| {
-                let measured = measure_styled(
-                    font,
-                    theme,
-                    &category.label,
-                    label_size,
-                    None,
-                    Some(format),
-                );
+                let measured =
+                    measure_styled(font, theme, &category.label, label_size, None, Some(format));
                 label_height = label_height.max(measured.height);
                 f64::from(measured.width) + 2.0
             })
@@ -756,11 +785,12 @@ impl SettingsUi {
             + 4.0
             + f64::from(subtitle.height.max(20.0))
             + 18.0;
-        let bar_height =
-            f64::from(AppSettingsPage::category_bar_height(desktop, f64::from(label_height)));
+        let bar_height = f64::from(AppSettingsPage::category_bar_height(
+            desktop,
+            f64::from(label_height),
+        ));
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
-        let mut options =
-            AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
+        let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
         options.header.max_height = Some(height);
@@ -813,7 +843,11 @@ impl SettingsUi {
             }
             Some(AppSettingsEvent::Save) => SettingsUiOutcome::Save,
             Some(AppSettingsEvent::RequestRestoreConfirmation) => {
-                self.open_dialog(SettingsDialog::RestorePcEngine, reduce_motion, dialog_motion);
+                self.open_dialog(
+                    SettingsDialog::RestorePcEngine,
+                    reduce_motion,
+                    dialog_motion,
+                );
                 SettingsUiOutcome::Changed
             }
             Some(AppSettingsEvent::RestoreDefaults) | None => {
@@ -891,14 +925,8 @@ impl SettingsUi {
             .categories
             .iter()
             .map(|category| {
-                let measured = measure_styled(
-                    font,
-                    theme,
-                    &category.label,
-                    label_size,
-                    None,
-                    Some(format),
-                );
+                let measured =
+                    measure_styled(font, theme, &category.label, label_size, None, Some(format));
                 label_height = label_height.max(measured.height);
                 f64::from(measured.width) + 2.0
             })
@@ -936,11 +964,12 @@ impl SettingsUi {
             + 4.0
             + f64::from(subtitle.height.max(20.0))
             + 18.0;
-        let bar_height =
-            f64::from(AppSettingsPage::category_bar_height(desktop, f64::from(label_height)));
+        let bar_height = f64::from(AppSettingsPage::category_bar_height(
+            desktop,
+            f64::from(label_height),
+        ));
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
-        let mut options =
-            AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
+        let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
         options.header.max_height = Some(height);
@@ -1036,7 +1065,7 @@ impl SettingsUi {
                         "pc.auto_orientation",
                         "自动横竖屏",
                         "按游戏窗口宽高自动选择方向",
-                        MaterialIcon::DevicesOutlined,
+                        None,
                         pc.auto_orientation,
                     ));
                     controls.push(unsupported_row(
@@ -1044,10 +1073,18 @@ impl SettingsUi {
                         "运行启动文件",
                         "当前宿主没有提供直接运行接口，不会伪造成功",
                     ));
-                    if pc.launch_path.is_empty() { "使用游戏包入口".into() } else { pc.launch_path.clone() }
+                    if pc.launch_path.is_empty() {
+                        "使用游戏包入口".into()
+                    } else {
+                        pc.launch_path.clone()
+                    }
                 }
                 "container" => {
-                    controls.push(unsupported_row("pc.container.name", "容器名称", "当前运行后端只有一个 app-private prefix，尚未实现多容器切换"));
+                    controls.push(unsupported_row(
+                        "pc.container.name",
+                        "容器名称",
+                        "当前运行后端只有一个 app-private prefix，尚未实现多容器切换",
+                    ));
                     controls.push(self.dropdown_row_choices(
                         "pc.resolution",
                         "settings.field.pc.resolution",
@@ -1068,21 +1105,53 @@ impl SettingsUi {
                         ],
                     ));
                     for (id, title, reason) in [
-                        ("dpi", "DPI", "运行时悬浮菜单会按设备 DPI 自适应；Wine 逻辑 DPI 尚无可靠启动后端"),
-                        ("windows", "Windows 版本", "尚未接通 winecfg/注册表事务，不会只保存一个无效版本值"),
-                        ("wm", "窗口管理器", "当前已验证路径固定为 Android 原生窗口 + 隐藏 Wine 桌面"),
-                        ("virtual-desktop", "虚拟桌面", "当前宿主只使用为游戏服务的隐藏桌面；没有可验证的可见桌面入口"),
+                        (
+                            "dpi",
+                            "DPI",
+                            "运行时悬浮菜单会按设备 DPI 自适应；Wine 逻辑 DPI 尚无可靠启动后端",
+                        ),
+                        (
+                            "windows",
+                            "Windows 版本",
+                            "尚未接通 winecfg/注册表事务，不会只保存一个无效版本值",
+                        ),
+                        (
+                            "wm",
+                            "窗口管理器",
+                            "当前已验证路径固定为 Android 原生窗口 + 隐藏 Wine 桌面",
+                        ),
+                        (
+                            "virtual-desktop",
+                            "虚拟桌面",
+                            "当前宿主只使用为游戏服务的隐藏桌面；没有可验证的可见桌面入口",
+                        ),
                         ("enter-desktop", "进入虚拟桌面", "当前宿主未开放桌面入口"),
                     ] {
-                        controls.push(unsupported_row(&format!("pc.container.{id}"), title, reason));
+                        controls.push(unsupported_row(
+                            &format!("pc.container.{id}"),
+                            title,
+                            reason,
+                        ));
                     }
                     pc.resolution_label()
                 }
                 "graphics" => {
                     for (id, title, reason) in [
-                        ("gpu-driver", "GPU 驱动", "固定使用 WineAndroid 与设备系统图形栈；当前没有可切换的 Turnip、VirGL、ANGLE 或软件驱动载荷"),
-                        ("gpu-vendor", "GPU 厂商伪装", "当前 WineD3D 后端没有安全的设备伪装消费者"),
-                        ("gpu-device", "GPU 设备 ID", "当前渲染后端不接受设备 ID 覆盖，避免伪装为已应用"),
+                        (
+                            "gpu-driver",
+                            "GPU 驱动",
+                            "固定使用 WineAndroid 与设备系统图形栈；当前没有可切换的 Turnip、VirGL、ANGLE 或软件驱动载荷",
+                        ),
+                        (
+                            "gpu-vendor",
+                            "GPU 厂商伪装",
+                            "当前 WineD3D 后端没有安全的设备伪装消费者",
+                        ),
+                        (
+                            "gpu-device",
+                            "GPU 设备 ID",
+                            "当前渲染后端不接受设备 ID 覆盖，避免伪装为已应用",
+                        ),
                     ] {
                         controls.push(unsupported_row(&format!("pc.graphics.{id}"), title, reason));
                     }
@@ -1122,7 +1191,11 @@ impl SettingsUi {
                             ],
                         ));
                     } else {
-                        controls.push(unsupported_row("pc.graphics.dxvk", "DXVK 版本", "仅在 DirectX 路径选择 DXVK 时生效"));
+                        controls.push(unsupported_row(
+                            "pc.graphics.dxvk",
+                            "DXVK 版本",
+                            "仅在 DirectX 路径选择 DXVK 时生效",
+                        ));
                     }
                     if pc.direct_x_mode == "vkd3d" {
                         controls.push(self.dropdown_row_choices(
@@ -1143,10 +1216,22 @@ impl SettingsUi {
                             ],
                         ));
                     } else {
-                        controls.push(unsupported_row("pc.graphics.vkd3d", "VKD3D 版本", "仅在 DirectX 路径选择 VKD3D-Proton 时生效"));
+                        controls.push(unsupported_row(
+                            "pc.graphics.vkd3d",
+                            "VKD3D 版本",
+                            "仅在 DirectX 路径选择 VKD3D-Proton 时生效",
+                        ));
                     }
-                    controls.push(unsupported_row("pc.graphics.vram", "显存容量", "尚未接通 Wine 注册表显存覆盖；由运行时真实驱动报告"));
-                    controls.push(unsupported_row("pc.graphics.mangohud", "MangoHUD 性能指标", "当前包未提供 MangoHUD 载荷；可使用游戏悬浮菜单的真实进程 HUD"));
+                    controls.push(unsupported_row(
+                        "pc.graphics.vram",
+                        "显存容量",
+                        "尚未接通 Wine 注册表显存覆盖；由运行时真实驱动报告",
+                    ));
+                    controls.push(unsupported_row(
+                        "pc.graphics.mangohud",
+                        "MangoHUD 性能指标",
+                        "当前包未提供 MangoHUD 载荷；可使用游戏悬浮菜单的真实进程 HUD",
+                    ));
                     if matches!(pc.direct_x_mode.as_str(), "dxvk" | "vkd3d") {
                         controls.push(self.dropdown_row_choices(
                             "pc.fps",
@@ -1172,11 +1257,31 @@ impl SettingsUi {
                         controls.push(unsupported_row("pc.graphics.fps", "帧率限制", "WineD3D 当前只能提示显示刷新率；真实 DXVK_FRAME_RATE/VKD3D_FRAME_RATE 限制仅对 DXVK/VKD3D 可用"));
                     }
                     for (id, title, reason) in [
-                        ("hdr", "HDR 色调映射", "请在游戏悬浮菜单中即时启用真实画面效果；此页不保存无消费者值"),
-                        ("crt", "CRT 显示效果", "请在游戏悬浮菜单中即时启用真实扫描线层；此页不保存无消费者值"),
-                        ("upscale", "超分辨率", "由上一级“超分”共享运行设置管理；支持 PixelCopy 最近邻、双线性与 API 33+ 3x3 锐化"),
-                        ("sharpness", "清晰度", "由上一级“超分”页保存 3x3 锐化强度，并传入 Native Wine 运行时"),
-                        ("interpolation", "插帧策略", "由上一级“多方案插帧”页管理真实前后帧 alpha 混合；不冒充光流或模型插帧"),
+                        (
+                            "hdr",
+                            "HDR 色调映射",
+                            "请在游戏悬浮菜单中即时启用真实画面效果；此页不保存无消费者值",
+                        ),
+                        (
+                            "crt",
+                            "CRT 显示效果",
+                            "请在游戏悬浮菜单中即时启用真实扫描线层；此页不保存无消费者值",
+                        ),
+                        (
+                            "upscale",
+                            "超分辨率",
+                            "由上一级“超分”共享运行设置管理；支持 PixelCopy 最近邻、双线性与 API 33+ 3x3 锐化",
+                        ),
+                        (
+                            "sharpness",
+                            "清晰度",
+                            "由上一级“超分”页保存 3x3 锐化强度，并传入 Native Wine 运行时",
+                        ),
+                        (
+                            "interpolation",
+                            "插帧策略",
+                            "由上一级“多方案插帧”页管理真实前后帧 alpha 混合；不冒充光流或模型插帧",
+                        ),
                     ] {
                         controls.push(unsupported_row(&format!("pc.graphics.{id}"), title, reason));
                     }
@@ -1184,20 +1289,56 @@ impl SettingsUi {
                 }
                 "compatibility" => {
                     for (id, title, reason) in [
-                        ("layer", "兼容层", "当前包仅提供已校验的原生 Wine 11 路径，未提供 Staging/Proton 载荷"),
-                        ("translator", "CPU 转译器", "当前仅支持包内同 ABI 原生路径；Box64/Box86/FEX 载荷未随包提供"),
-                        ("parameters", "转译器参数", "当前包未提供 Box/FEX 转译载荷，参数入口已禁用"),
-                        ("dinput", "DInput DLL 顺序", "当前宿主未实现事务化 DLL override，使用 Wine 内置稳定顺序"),
-                        ("skip-videos", "跳过不兼容视频", "没有通用且安全的视频跳过后端，不会用配置值伪装成功"),
-                        ("audio", "音频驱动", "Wine Android 驱动由当前构件固定选择；Pulse/ALSA 未随包提供"),
-                        ("cores", "CPU 核心限制", "当前 Android 宿主未提供可靠的进程亲和性后端；系统调度保持自动"),
+                        (
+                            "layer",
+                            "兼容层",
+                            "当前包仅提供已校验的原生 Wine 11 路径，未提供 Staging/Proton 载荷",
+                        ),
+                        (
+                            "translator",
+                            "CPU 转译器",
+                            "当前仅支持包内同 ABI 原生路径；Box64/Box86/FEX 载荷未随包提供",
+                        ),
+                        (
+                            "parameters",
+                            "转译器参数",
+                            "当前包未提供 Box/FEX 转译载荷，参数入口已禁用",
+                        ),
+                        (
+                            "dinput",
+                            "DInput DLL 顺序",
+                            "当前宿主未实现事务化 DLL override，使用 Wine 内置稳定顺序",
+                        ),
+                        (
+                            "skip-videos",
+                            "跳过不兼容视频",
+                            "没有通用且安全的视频跳过后端，不会用配置值伪装成功",
+                        ),
+                        (
+                            "audio",
+                            "音频驱动",
+                            "Wine Android 驱动由当前构件固定选择；Pulse/ALSA 未随包提供",
+                        ),
+                        (
+                            "cores",
+                            "CPU 核心限制",
+                            "当前 Android 宿主未提供可靠的进程亲和性后端；系统调度保持自动",
+                        ),
                     ] {
-                        controls.push(unsupported_row(&format!("pc.compatibility.{id}"), title, reason));
+                        controls.push(unsupported_row(
+                            &format!("pc.compatibility.{id}"),
+                            title,
+                            reason,
+                        ));
                     }
                     "wine-11.11 · auto".into()
                 }
                 "backup" => {
-                    controls.push(unsupported_row("pc.backup.auto", "自动容器备份", "当前没有后台调度器；请使用下方真实的立即备份与恢复操作"));
+                    controls.push(unsupported_row(
+                        "pc.backup.auto",
+                        "自动容器备份",
+                        "当前没有后台调度器；请使用下方真实的立即备份与恢复操作",
+                    ));
                     controls.push(editable_row(
                         "backup_path",
                         "备份目录",
@@ -1212,10 +1353,18 @@ impl SettingsUi {
                         "上次备份",
                         Some(pc.last_backup_iso.as_deref().unwrap_or("尚无实际备份记录")),
                         None,
-                        Some(MaterialIcon::RestartAltRounded),
+                        Some(MaterialIcon::History),
                     ));
-                    controls.push(unsupported_row("pc.backup.now", "立即备份 Wine 容器", "当前宿主没有 Android Wine 容器"));
-                    controls.push(unsupported_row("pc.backup.restore", "从备份恢复 Wine 容器", "当前宿主没有 Android Wine 容器恢复后端"));
+                    controls.push(unsupported_row(
+                        "pc.backup.now",
+                        "立即备份 Wine 容器",
+                        "当前宿主没有 Android Wine 容器",
+                    ));
+                    controls.push(unsupported_row(
+                        "pc.backup.restore",
+                        "从备份恢复 Wine 容器",
+                        "当前宿主没有 Android Wine 容器恢复后端",
+                    ));
                     "当前宿主不可用".into()
                 }
                 "components" => {
@@ -1234,11 +1383,19 @@ impl SettingsUi {
                             Some(MaterialIcon::ExtensionOutlined),
                         ));
                     }
-                    controls.push(unsupported_row("pc.components.verified", "真实组件状态", "仅随包资产与容器目标 SHA-256 校验一致才显示已安装；未提供的组件不可操作"));
+                    controls.push(unsupported_row(
+                        "pc.components.verified",
+                        "真实组件状态",
+                        "仅随包资产与容器目标 SHA-256 校验一致才显示已安装；未提供的组件不可操作",
+                    ));
                     "0 个已校验 · 0 个可安装".into()
                 }
                 "developer" => {
-                    controls.push(unsupported_row("pc.developer.log-server", "日志服务器", "未内置网络日志服务，入口已禁用；下方 WINEDEBUG 仍会真实写入 Wine 日志"));
+                    controls.push(unsupported_row(
+                        "pc.developer.log-server",
+                        "日志服务器",
+                        "未内置网络日志服务，入口已禁用；下方 WINEDEBUG 仍会真实写入 Wine 日志",
+                    ));
                     controls.push(editable_row(
                         "wine_debug_channels",
                         "WINEDEBUG 通道",
@@ -1247,7 +1404,11 @@ impl SettingsUi {
                         false,
                         true,
                     ));
-                    controls.push(unsupported_row("pc.developer.performance-hint", "性能提示", "relay 等高频调试通道会显著降低游戏性能，仅排错时启用"));
+                    controls.push(unsupported_row(
+                        "pc.developer.performance-hint",
+                        "性能提示",
+                        "relay 等高频调试通道会显著降低游戏性能，仅排错时启用",
+                    ));
                     "发布默认".into()
                 }
                 "recommended" => {
@@ -1263,12 +1424,16 @@ impl SettingsUi {
                                 .icon(if pc.preset == id {
                                     MaterialIcon::RadioButtonChecked
                                 } else {
-                                    MaterialIcon::RadioButtonCheckedRounded
+                                    MaterialIcon::RadioButtonUnchecked
                                 })
                                 .radio(&format!("pc.preset.{id}"), pc.preset == id),
                         );
                     }
-                    controls.push(unsupported_row("pc.recommended.note", "方案会修改实际参数", "应用后仍可逐项调整；缺少载荷的 DXVK/VKD3D 不会被伪装成可用"));
+                    controls.push(unsupported_row(
+                        "pc.recommended.note",
+                        "方案会修改实际参数",
+                        "应用后仍可逐项调整；缺少载荷的 DXVK/VKD3D 不会被伪装成可用",
+                    ));
                     "方案会修改实际参数".into()
                 }
                 "assets" => {
@@ -1352,7 +1517,9 @@ impl SettingsUi {
             return host;
         };
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width)) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
@@ -1367,8 +1534,26 @@ impl SettingsUi {
             platform_even_leading: true,
             ..TextFormat::default()
         };
-        let title_height = measure_styled(font, theme, AppSettingsPage::RESTORE_TITLE, 20.0, content_width, Some(title_format)).height.max(28.0);
-        let body_height = measure_styled(font, theme, RESTORE_EXPLANATION, 13.0, content_width, Some(body_format)).height.max(18.0);
+        let title_height = measure_styled(
+            font,
+            theme,
+            AppSettingsPage::RESTORE_TITLE,
+            20.0,
+            content_width,
+            Some(title_format),
+        )
+        .height
+        .max(28.0);
+        let body_height = measure_styled(
+            font,
+            theme,
+            RESTORE_EXPLANATION,
+            13.0,
+            content_width,
+            Some(body_format),
+        )
+        .height
+        .max(18.0);
         let metrics = DialogChildMetrics {
             icon_height: None,
             title_height: f64::from(title_height),
@@ -1388,11 +1573,21 @@ impl SettingsUi {
         let restore_width = action_width("恢复默认", font);
         let actions = vec![
             AppDialogAction {
-                view: dialog_action("settings.restore.cancel", "取消", ColorRole::Primary, cancel_width),
+                view: dialog_action(
+                    "settings.restore.cancel",
+                    "取消",
+                    ColorRole::Primary,
+                    cancel_width,
+                ),
                 width: cancel_width,
             },
             AppDialogAction {
-                view: dialog_action("settings.restore.confirm", "恢复默认", ColorRole::Error, restore_width),
+                view: dialog_action(
+                    "settings.restore.confirm",
+                    "恢复默认",
+                    ColorRole::Error,
+                    restore_width,
+                ),
                 width: restore_width,
             },
         ];
@@ -1408,12 +1603,39 @@ impl SettingsUi {
             semantic_title: AppSettingsPage::RESTORE_TITLE.into(),
             ..AppMaterialDialog::default()
         };
-        let title = text("settings.restore.title", AppSettingsPage::RESTORE_TITLE, 20.0, ColorRole::OnSurface, true)
-            .with_text_format(title_format);
-        let explanation = text("settings.restore.explanation", RESTORE_EXPLANATION, 13.0, ColorRole::OnSurface, false)
-            .with_text_format(body_format);
-        let child = dialog.view("settings.restore", body_size, metrics, None, title, explanation, actions);
-        modal.mount_at_width("settings.restore", host, child, viewport, intrinsic, f64::from(width))
+        let title = text(
+            "settings.restore.title",
+            AppSettingsPage::RESTORE_TITLE,
+            20.0,
+            ColorRole::OnSurface,
+            true,
+        )
+        .with_text_format(title_format);
+        let explanation = text(
+            "settings.restore.explanation",
+            RESTORE_EXPLANATION,
+            13.0,
+            ColorRole::OnSurface,
+            false,
+        )
+        .with_text_format(body_format);
+        let child = dialog.view(
+            "settings.restore",
+            body_size,
+            metrics,
+            None,
+            title,
+            explanation,
+            actions,
+        );
+        modal.mount_at_width(
+            "settings.restore",
+            host,
+            child,
+            viewport,
+            intrinsic,
+            f64::from(width),
+        )
     }
 
     fn mount_profile_dialog(
@@ -1429,11 +1651,9 @@ impl SettingsUi {
             return host;
         };
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(520.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(520.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = (probe.body.width() - 48.0).max(200.0) as f32;
@@ -1491,10 +1711,7 @@ impl SettingsUi {
                 ],
                 font,
             ),
-            supporting(
-                "translation.profile.ocr-helper",
-                "文字识别方式",
-            ),
+            supporting("translation.profile.ocr-helper", "文字识别方式"),
             chip_choice(
                 "translation.profile.ocr",
                 &draft.ocr_mode,
@@ -1630,12 +1847,14 @@ impl SettingsUi {
             520.0,
             AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
         );
-        let Some(snapshot) =
-            modal.geometry_at_width(viewport, intrinsic, f64::from(width))
-        else {
+        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
             return host;
         };
-        let title_text = if draft.editing { "编辑 API" } else { "添加 API" };
+        let title_text = if draft.editing {
+            "编辑 API"
+        } else {
+            "添加 API"
+        };
         let dialog = AppMaterialDialog {
             semantic_title: title_text.into(),
             ..AppMaterialDialog::default()
@@ -1681,11 +1900,9 @@ impl SettingsUi {
             return host;
         };
         let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(360.0, 0.0),
-            f64::from(width),
-        ) else {
+        let Some(probe) =
+            modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width))
+        else {
             return host;
         };
         let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
@@ -1746,9 +1963,7 @@ impl SettingsUi {
             360.0,
             AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
         );
-        let Some(snapshot) =
-            modal.geometry_at_width(viewport, intrinsic, f64::from(width))
-        else {
+        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
             return host;
         };
         let body = text(
@@ -1760,16 +1975,19 @@ impl SettingsUi {
         )
         .with_text_format(body_format);
         let content = if let Some(error) = error {
-            View::group("translation.profile.delete-content", [
-                body,
-                text(
-                    "translation.profile.delete-error",
-                    error,
-                    13.0,
-                    ColorRole::Error,
-                    false,
-                ),
-            ])
+            View::group(
+                "translation.profile.delete-content",
+                [
+                    body,
+                    text(
+                        "translation.profile.delete-error",
+                        error,
+                        13.0,
+                        ColorRole::Error,
+                        false,
+                    ),
+                ],
+            )
             .with_layout(Layout {
                 gap: 6.0,
                 ..Layout::default()
@@ -1829,16 +2047,13 @@ impl SettingsUi {
             let mut measure = |label: &str, mut style: TextStyle| {
                 style.size = theme.text_dp(style.size);
                 let metrics = font.measure_styled_text(label, style);
-                DrawSize::new(
-                    f64::from(metrics.width) * 1.35,
-                    f64::from(metrics.height),
-                )
+                DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
             };
-            if let Some(overlay) = state.menu.overlay_view_styled(
-                options,
-                &DropdownUiContent::default(),
-                &mut measure,
-            ) {
+            if let Some(overlay) =
+                state
+                    .menu
+                    .overlay_view_styled(options, &DropdownUiContent::default(), &mut measure)
+            {
                 overlays.push(overlay);
             }
         }
@@ -1927,22 +2142,26 @@ impl SettingsUi {
                 "display" => self.display(settings, row_width, theme, font, reduce_motion),
                 "performance" => self.performance(settings, row_width, theme, font, reduce_motion),
                 "upscaling" => self.upscaling(settings, row_width, theme, font, reduce_motion),
-                "frameInterpolation" => self.interpolation(settings, row_width, theme, font, reduce_motion),
-                "floatingMenu" => self.floating_menu(settings, row_width, theme, font, reduce_motion),
-                "screenTranslation" => self.translation(
-                    settings,
-                    row_width,
-                    theme,
-                    font,
-                    reduce_motion,
-                ),
-                "virtualControls" => self.virtual_controls(settings, row_width, theme, font, reduce_motion),
+                "frameInterpolation" => {
+                    self.interpolation(settings, row_width, theme, font, reduce_motion)
+                }
+                "floatingMenu" => {
+                    self.floating_menu(settings, row_width, theme, font, reduce_motion)
+                }
+                "screenTranslation" => {
+                    self.translation(settings, row_width, theme, font, reduce_motion)
+                }
+                "virtualControls" => {
+                    self.virtual_controls(settings, row_width, theme, font, reduce_motion)
+                }
                 "touch" => self.touch(settings, row_width, theme, font, reduce_motion),
                 "wine" => self.wine(settings, row_width, theme, font, reduce_motion),
                 "pcEngine" => vec![
                     AppSettingsTile::new("打开 PC 引擎设置")
-                        .subtitle("启动、容器、GPU、DirectX、兼容性、备份、运行组件、开发者与推荐方案")
-                        .icon(MaterialIcon::StorageRounded)
+                        .subtitle(
+                            "启动、容器、GPU、DirectX、兼容性、备份、运行组件、开发者与推荐方案",
+                        )
+                        .icon(MaterialIcon::DeveloperBoard)
                         .open("settings.pc-engine.open", "打开"),
                     settings_info_row(
                         AppConsistentSize::default(),
@@ -1978,7 +2197,11 @@ impl SettingsUi {
                     settings_model::dropdown_options("color_preset"),
                     &settings.color_preset,
                 );
-                let motion = if settings.reduce_motion { "减少动画" } else { "动画开启" };
+                let motion = if settings.reduce_motion {
+                    "减少动画"
+                } else {
+                    "动画开启"
+                };
                 let acrylic = if settings.windows_acrylic_enabled {
                     "Desktop Acrylic 偏好已保存"
                 } else {
@@ -1988,29 +2211,42 @@ impl SettingsUi {
             }
             "display" => format!(
                 "{} · {}",
-                if settings.auto_landscape_enabled { "自动横屏" } else { "跟随系统" },
+                if settings.auto_landscape_enabled {
+                    "自动横屏"
+                } else {
+                    "跟随系统"
+                },
                 settings_model::label(
                     settings_model::dropdown_options("display.renderer"),
                     &settings.client_renderer,
                 )
             ),
-            "performance" => format!("{} · {}", settings.fps_limit_label(), settings.performance_label()),
+            "performance" => format!(
+                "{} · {}",
+                settings.fps_limit_label(),
+                settings.performance_label()
+            ),
             "upscaling" => settings_model::label(
                 settings_model::dropdown_options("upscale.mode"),
                 &settings.upscale_mode,
-            ).into(),
+            )
+            .into(),
             "frameInterpolation" => settings_model::label(
                 settings_model::dropdown_options("interpolation.mode"),
                 &settings.frame_interpolation_mode,
-            ).into(),
+            )
+            .into(),
             "floatingMenu" => settings.floating_ball_label(),
             "screenTranslation" => "OpenAI 兼容 API · LunaTranslator 本地服务".into(),
             "virtualControls" => settings.virtual_controls_label(),
             "touch" => settings.touch_label(),
-            "wine" => format!("Native Wine 11 / WineAndroid 系统图形栈 · {}", settings_model::label(
-                settings_model::dropdown_options("wine.directx"),
-                &settings.wine_direct_x_mode,
-            )),
+            "wine" => format!(
+                "Native Wine 11 / WineAndroid 系统图形栈 · {}",
+                settings_model::label(
+                    settings_model::dropdown_options("wine.directx"),
+                    &settings.wine_direct_x_mode,
+                )
+            ),
             "pcEngine" => "容器、图形、兼容组件与引擎文件".into(),
             _ => String::new(),
         }
@@ -2025,20 +2261,19 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> Vec<View> {
         let mut rows = vec![color_preset_row(settings, row_width, font)];
-        rows.push(AppSettingsTile::new("界面文字缩放")
-            .slider_with_label(
-                "settings.text_scale",
-                settings.text_scale,
-                0.85,
-                1.5,
-                0.05,
-                format!("{:.0}%", settings.text_scale * 100.0),
-            ));
+        rows.push(AppSettingsTile::new("界面文字缩放").slider_with_label(
+            "settings.text_scale",
+            settings.text_scale,
+            0.85,
+            1.5,
+            0.05,
+            format!("{:.0}%", settings.text_scale * 100.0),
+        ));
         rows.push(toggle(
             "appearance.follow_system_theme",
             "跟随系统主题",
             "系统切换时自动同步明暗色；关闭后使用浅色主题。",
-            MaterialIcon::TuneRounded,
+            Some(MaterialIcon::BrightnessAutoRounded),
             settings.follow_system_theme,
         ));
         rows.push(toggle(
@@ -2049,7 +2284,7 @@ impl SettingsUi {
             } else {
                 "使用所选页面与顶层路由过渡。"
             },
-            MaterialIcon::AnimationRounded,
+            Some(MaterialIcon::MotionPhotosOffOutlined),
             settings.reduce_motion,
         ));
         rows.push(self.dropdown_row(
@@ -2078,7 +2313,7 @@ impl SettingsUi {
             "appearance.acrylic",
             "Windows 亚克力背景",
             "保留偏好；当前使用 CPU 渲染表面，需窗口合成确认后才显示为已应用。",
-            MaterialIcon::BlurOnRounded,
+            Some(MaterialIcon::BlurOnOutlined),
             settings.windows_acrylic_enabled,
         ));
         rows
@@ -2105,14 +2340,17 @@ impl SettingsUi {
                 "display.screen_adaptive",
                 "屏幕自适应",
                 settings.display_tuning_label(),
-                MaterialIcon::Crop169Rounded,
+                None,
                 settings.screen_adaptive_enabled,
             ),
             toggle(
                 "display.auto_landscape",
                 "自动横屏",
-                format!("{renderer} / ANGLE {angle} / {}", settings.fps_limit_label()),
-                MaterialIcon::DevicesOutlined,
+                format!(
+                    "{renderer} / ANGLE {angle} / {}",
+                    settings.fps_limit_label()
+                ),
+                None,
                 settings.auto_landscape_enabled,
             ),
             self.dropdown_row(
@@ -2160,7 +2398,7 @@ impl SettingsUi {
                 "display.graphics_evidence",
                 "图形证据导出",
                 settings.keyboard_policy_label(),
-                MaterialIcon::ImageOutlined,
+                None,
                 settings.graphics_evidence_export_enabled,
             ),
         ]
@@ -2180,7 +2418,7 @@ impl SettingsUi {
                 "performance.fps_limit",
                 "帧率限制",
                 settings.fps_limit_label(),
-                MaterialIcon::SpeedRounded,
+                None,
                 settings.fps_limit_enabled,
             ),
             self.dropdown_row(
@@ -2242,28 +2480,28 @@ impl SettingsUi {
                 "performance.low_latency",
                 "低延迟",
                 settings.performance_label(),
-                MaterialIcon::BoltRounded,
+                None,
                 settings.low_latency_mode,
             ),
             toggle(
                 "performance.battery_saver",
                 "省电",
                 "",
-                MaterialIcon::BoltRounded,
+                None,
                 settings.battery_saver_mode,
             ),
             toggle(
                 "performance.low_memory",
                 "低内存模式",
                 settings.performance_tuning_label(),
-                MaterialIcon::StorageRounded,
+                None,
                 settings.low_memory_mode,
             ),
             toggle(
                 "performance.package_size_optimization",
                 "体积优化开关",
                 settings.package_size_optimization_label(),
-                MaterialIcon::ArchiveOutlined,
+                None,
                 settings.package_size_optimization_enabled,
             ),
         ]
@@ -2301,9 +2539,11 @@ impl SettingsUi {
                 AppConsistentSize::default(),
                 "settings.upscale.info",
                 "原生实时超分",
-                Some("Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在 API 33+ 通过 AGSL 执行。每次运行都会记录输入/输出校验和与实际处理计数；不支持时直接关闭并报告原因。"),
+                Some(
+                    "Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在 API 33+ 通过 AGSL 执行。每次运行都会记录输入/输出校验和与实际处理计数；不支持时直接关闭并报告原因。",
+                ),
                 None,
-                Some(MaterialIcon::StorageRounded),
+                Some(MaterialIcon::Memory),
             ),
         ]
     }
@@ -2383,9 +2623,11 @@ impl SettingsUi {
                     settings_model::dropdown_options("interpolation.mode"),
                     &settings.frame_interpolation_mode,
                 ),
-                Some("帧混合、运动自适应与块运动补偿都会生成新的中间帧，并用原生合成帧计数和校验和验真；不可用平台失败关闭。RIFE 本地模型属于运行组件的离线文件插帧工具，不冒充实时驱动插帧。"),
+                Some(
+                    "帧混合、运动自适应与块运动补偿都会生成新的中间帧，并用原生合成帧计数和校验和验真；不可用平台失败关闭。RIFE 本地模型属于运行组件的离线文件插帧工具，不冒充实时驱动插帧。",
+                ),
                 None,
-                Some(MaterialIcon::OndemandVideoRounded),
+                Some(MaterialIcon::SlowMotionVideo),
             ),
         ]
     }
@@ -2430,7 +2672,7 @@ impl SettingsUi {
                 "floating.side_bar_enabled",
                 "游戏内功能栏",
                 settings.runtime_side_bar_label(),
-                MaterialIcon::ViewSidebarOutlined,
+                None,
                 settings.runtime_side_bar_enabled,
             ),
             AppSettingsTile::new("功能栏宽度").slider_with_label(
@@ -2486,12 +2728,9 @@ impl SettingsUi {
         let mut rows = vec![
             AppSettingsTile::new("自动翻译")
                 .subtitle("Windows 与 Android Wine 按间隔识别；相同画面不会重复请求。")
-                .icon(MaterialIcon::LanguageRounded)
+                .icon(MaterialIcon::Translate)
                 .disabled(!has_profiles)
-                .switch_list_tile(
-                    "translation.auto",
-                    translation.auto_translate_enabled,
-                ),
+                .switch_list_tile("translation.auto", translation.auto_translate_enabled),
             self.dropdown_row_choices(
                 "translation.interval",
                 "settings.field.translation.interval",
@@ -2519,7 +2758,7 @@ impl SettingsUi {
                 "原文遮盖背景",
                 Some("区域替换始终使用不透明背景，确保图片中的原文字像素被完整遮盖。"),
                 Some("不透明"),
-                Some(MaterialIcon::WaterDropOutlined),
+                Some(MaterialIcon::OpacityOutlined),
             ),
             self.dropdown_row_choices(
                 "translation.max_regions",
@@ -2540,7 +2779,7 @@ impl SettingsUi {
                 } else {
                     "尚未添加；凭据只保存在系统安全存储。".into()
                 })
-                .icon(MaterialIcon::LockOutlineRounded)
+                .icon(MaterialIcon::KeyOutlined)
                 .open("translation.add", "添加 API"),
         ];
         if translation.profiles.is_empty() {
@@ -2560,24 +2799,27 @@ impl SettingsUi {
                             profile.endpoint_label(),
                         ))
                         .icon(if profile.provider == "luna-http" {
-                            MaterialIcon::DevicesOutlined
+                            MaterialIcon::ComputerOutlined
                         } else {
-                            MaterialIcon::LanguageRounded
+                            MaterialIcon::CloudOutlined
                         })
-                        .radio(&format!("translation.profile.select.{}", profile.id), selected),
+                        .radio(
+                            &format!("translation.profile.select.{}", profile.id),
+                            selected,
+                        ),
                 );
                 rows.push(
                     View::group(
                         format!("translation.profile.actions.{}", profile.id),
                         [
                             AppExpressiveButton::new("测试", ButtonStyle::Text)
-                                .icon(MaterialIcon::ReplayRounded)
+                                .icon(MaterialIcon::WifiTethering)
                                 .view(&format!("translation.profile.test.{}", profile.id)),
                             AppExpressiveButton::new("编辑", ButtonStyle::Text)
-                                .icon(MaterialIcon::EditNoteRounded)
+                                .icon(MaterialIcon::EditOutlined)
                                 .view(&format!("translation.profile.edit.{}", profile.id)),
                             AppExpressiveButton::new("删除", ButtonStyle::Text)
-                                .icon(MaterialIcon::DeleteForeverOutlined)
+                                .icon(MaterialIcon::DeleteOutline)
                                 .view(&format!("translation.profile.delete.{}", profile.id)),
                         ],
                     )
@@ -2611,13 +2853,13 @@ impl SettingsUi {
         let mut rows = vec![
             AppSettingsTile::new("虚拟控制方案编辑器")
                 .subtitle("打开方案列表，编辑布局、控件、手势与保存状态")
-                .icon(MaterialIcon::WidgetsOutlined)
+                .icon(MaterialIcon::DashboardCustomizeOutlined)
                 .open("settings.virtual-controls.editor", "打开"),
             toggle(
                 "virtual.enabled",
                 "启用虚拟按键",
                 settings.virtual_controls_label(),
-                MaterialIcon::SmartButtonRounded,
+                None,
                 enabled,
             ),
             self.dropdown_row(
@@ -2666,33 +2908,39 @@ impl SettingsUi {
                 1.0,
                 format!("{:.0}px", settings.virtual_controls_safe_margin),
             ),
-            toggle("virtual.haptic", "按键触感", "", MaterialIcon::SensorsRounded, settings.virtual_controls_haptic_feedback_enabled),
+            toggle(
+                "virtual.haptic",
+                "按键触感",
+                "",
+                None,
+                settings.virtual_controls_haptic_feedback_enabled,
+            ),
             toggle(
                 "virtual.edit_mode",
                 "拖拽编辑布局",
                 "运行时允许拖拽微调按键位置；关闭时锁定 Moonlight/阿西西预设",
-                MaterialIcon::SwapHorizRounded,
+                None,
                 settings.virtual_controls_edit_mode_enabled,
             ),
             toggle(
                 "virtual.combo_keys",
                 "组合键层",
                 "保留 A+B、Start/Menu 等组合键映射入口，平台壳只负责注入",
-                MaterialIcon::CodeRounded,
+                None,
                 settings.virtual_controls_combo_keys_enabled,
             ),
             toggle(
                 "virtual.long_press",
                 "长按保持",
                 "按住按钮持续注入 key down，松手统一 key up，适配 Galgame 菜单与手柄动作",
-                MaterialIcon::AccessibilityNewRounded,
+                None,
                 settings.virtual_controls_long_press_enabled,
             ),
             toggle(
                 "virtual.rapid_fire",
                 "连发层",
                 "为 A/B/确认键预留连发节奏，平台不支持时 fail-fast 记录而不伪装输入",
-                MaterialIcon::ReplayRounded,
+                None,
                 settings.virtual_controls_rapid_fire_enabled,
             ),
             self.dropdown_row(
@@ -2719,11 +2967,17 @@ impl SettingsUi {
             ),
             AppSettingsTile::new("导入 / 导出配置")
                 .subtitle("gamelaucher.virtual-controls.v1 · 导出到剪贴板或从剪贴板导入")
-                .icon(MaterialIcon::SwapHorizRounded)
+                .icon(MaterialIcon::SyncAlt)
                 .open("settings.virtual-controls.export", "导出"),
-            View::group("settings.virtual-controls.actions", [
-                View::button("settings.virtual-controls.import", "导入", rustui::core::ButtonStyle::Tonal),
-            ]).with_layout(Layout {
+            View::group(
+                "settings.virtual-controls.actions",
+                [View::button(
+                    "settings.virtual-controls.import",
+                    "导入",
+                    rustui::core::ButtonStyle::Tonal,
+                )],
+            )
+            .with_layout(Layout {
                 direction: Direction::Row,
                 padding: 8.0,
                 gap: 8.0,
@@ -2762,7 +3016,7 @@ impl SettingsUi {
                 settings.touch_mode_label(),
                 Some(settings.touch_description()),
                 None,
-                Some(MaterialIcon::TuneRounded),
+                Some(MaterialIcon::MouseOutlined),
             ),
             AppSettingsTile::new("触屏灵敏度").slider_with_label(
                 "touch.sensitivity",
@@ -2784,14 +3038,14 @@ impl SettingsUi {
                 "touch.gesture_menu",
                 "边缘手势菜单",
                 "",
-                MaterialIcon::SwipeRightAltRounded,
+                None,
                 settings.touch_gesture_menu_enabled,
             ),
             toggle(
                 "touch.haptic",
                 "触屏触感",
                 "",
-                MaterialIcon::SensorsRounded,
+                None,
                 settings.touch_haptic_feedback_enabled,
             ),
         ]
@@ -2812,7 +3066,7 @@ impl SettingsUi {
                 "兼容层：Native Wine 11（当前构件）",
                 Some("当前 APK 不包含可切换的 Wine Staging/Proton 载荷"),
                 None,
-                Some(MaterialIcon::LockOutlineRounded),
+                Some(MaterialIcon::LockOutline),
             ),
             settings_info_row(
                 AppConsistentSize::default(),
@@ -2820,7 +3074,7 @@ impl SettingsUi {
                 "图形驱动：WineAndroid 系统图形栈（固定）",
                 Some("未接入 Turnip/Zink、VirGL、Venus、ANGLE 或软件驱动切换"),
                 None,
-                Some(MaterialIcon::StorageRounded),
+                Some(MaterialIcon::DeveloperBoard),
             ),
             self.dropdown_row(
                 "wine.directx",
@@ -2898,12 +3152,15 @@ impl SettingsUi {
             .collect();
         let item_ids: Vec<String> = items.iter().map(|item| item.value.clone()).collect();
         let viewport = self.viewport;
-        let state = self.dropdowns.entry(field.to_owned()).or_insert_with(|| SettingsDropdownState {
-            base: base.to_owned(),
-            menu: AppAnchoredDropdown::new(items.clone()),
-            item_ids: item_ids.clone(),
-            trigger: Rect::new(0.0, 0.0, f64::from(width), 48.0),
-        });
+        let state =
+            self.dropdowns
+                .entry(field.to_owned())
+                .or_insert_with(|| SettingsDropdownState {
+                    base: base.to_owned(),
+                    menu: AppAnchoredDropdown::new(items.clone()),
+                    item_ids: item_ids.clone(),
+                    trigger: Rect::new(0.0, 0.0, f64::from(width), 48.0),
+                });
         state.base = base.to_owned();
         state.item_ids = item_ids;
         state.menu.items = items;
@@ -2919,16 +3176,12 @@ impl SettingsUi {
         let mut measure = |label: &str, mut style: TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            DrawSize::new(
-                f64::from(metrics.width) * 1.35,
-                f64::from(metrics.height),
-            )
+            DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
         };
-        let trigger = state.menu.trigger_view_styled(
-            options,
-            &DropdownUiContent::default(),
-            &mut measure,
-        );
+        let trigger =
+            state
+                .menu
+                .trigger_view_styled(options, &DropdownUiContent::default(), &mut measure);
         let mut labels = vec![text(
             &format!("settings.field.{field}.title"),
             title,
@@ -2937,7 +3190,10 @@ impl SettingsUi {
             false,
         )];
         if !helper.is_empty() {
-            labels.push(supporting(&format!("settings.field.{field}.helper"), helper));
+            labels.push(supporting(
+                &format!("settings.field.{field}.helper"),
+                helper,
+            ));
         }
         View::group(
             &format!("settings.field.{field}.row"),
@@ -2962,4 +3218,3 @@ impl SettingsUi {
 #[cfg(test)]
 #[path = "settings_ui_tests.rs"]
 mod tests;
-

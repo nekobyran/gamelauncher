@@ -51,7 +51,10 @@ impl Default for PcEngineSettings {
 
 impl PcEngineSettings {
     pub fn normalize(&mut self) {
-        if !matches!(self.language.as_str(), "system" | "zh_CN" | "ja_JP" | "en_US") {
+        if !matches!(
+            self.language.as_str(),
+            "system" | "zh_CN" | "ja_JP" | "en_US"
+        ) {
             self.language = "system".into();
         }
         self.desktop_width = self.desktop_width.clamp(320, 7680);
@@ -138,7 +141,10 @@ impl PcEngineSettings {
     }
 
     pub fn apply_preset(&mut self, preset: &str) -> bool {
-        if !matches!(preset, "balanced" | "compatibility" | "performance" | "battery_saver") {
+        if !matches!(
+            preset,
+            "balanced" | "compatibility" | "performance" | "battery_saver"
+        ) {
             return false;
         }
         self.preset = preset.into();

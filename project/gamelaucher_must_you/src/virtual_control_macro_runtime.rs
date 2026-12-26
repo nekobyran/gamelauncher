@@ -428,9 +428,6 @@ mod tests {
         thread::sleep(Duration::from_millis(30));
         cancel.store(true, Ordering::SeqCst);
         handle.join().unwrap();
-        assert_eq!(
-            *calls.lock().unwrap(),
-            vec![(0x41, true), (0x41, false)]
-        );
+        assert_eq!(*calls.lock().unwrap(), vec![(0x41, true), (0x41, false)]);
     }
 }

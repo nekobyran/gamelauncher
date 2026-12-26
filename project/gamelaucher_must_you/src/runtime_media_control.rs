@@ -26,14 +26,13 @@ use windows::{
 };
 use windows_sys::Win32::{
     Devices::Display::{
-        DestroyPhysicalMonitors, GetMonitorBrightness,
-        GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR,
-        SetMonitorBrightness, PHYSICAL_MONITOR,
+        DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+        GetPhysicalMonitorsFromHMONITOR, PHYSICAL_MONITOR, SetMonitorBrightness,
     },
     Foundation::{CloseHandle, HWND},
     Graphics::Gdi::{
-        CreateDCW, DeleteDC, GetMonitorInfoW, HMONITOR, MONITORINFO, MONITORINFOEXW,
-        MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
+        CreateDCW, DeleteDC, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+        MONITORINFOEXW, MonitorFromWindow,
     },
     System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -84,11 +83,7 @@ impl RuntimeMediaControl {
         access_game_audio(process_id, None, &mut restore)
     }
 
-    pub fn set_audio_volume(
-        &mut self,
-        process_id: u32,
-        volume: f64,
-    ) -> Result<AudioState, String> {
+    pub fn set_audio_volume(&mut self, process_id: u32, volume: f64) -> Result<AudioState, String> {
         access_game_audio(
             process_id,
             Some(volume.clamp(0.0, 1.0)),
@@ -136,7 +131,10 @@ impl ComApartment {
         if result == RPC_E_CHANGED_MODE {
             return Ok(Self { initialized: false });
         }
-        Err(format!("CoInitializeEx failed (HRESULT 0x{:08X})", result.0 as u32))
+        Err(format!(
+            "CoInitializeEx failed (HRESULT 0x{:08X})",
+            result.0 as u32
+        ))
     }
 }
 
@@ -334,15 +332,13 @@ fn restore_audio(restore: &mut HashMap<String, AudioRestore>) -> Result<(), Stri
     }
     let live_unmatched: Vec<String> = restore
         .iter()
-        .filter(|(_, entry)| {
-            unsafe {
-                let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.process_id);
-                if process.is_null() {
-                    false
-                } else {
-                    CloseHandle(process);
-                    true
-                }
+        .filter(|(_, entry)| unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.process_id);
+            if process.is_null() {
+                false
+            } else {
+                CloseHandle(process);
+                true
             }
         })
         .map(|(key, _)| key.clone())
@@ -440,14 +436,15 @@ fn try_access_physical_brightness(
         }
         let restore_key = physical_restore_key(device_name, index as u32);
         if let Some(requested_brightness) = requested_brightness {
-            restore.entry(restore_key.clone()).or_insert(PhysicalRestore {
-                monitor: monitor as isize,
-                physical_index: index as u32,
-                value: current,
-            });
+            restore
+                .entry(restore_key.clone())
+                .or_insert(PhysicalRestore {
+                    monitor: monitor as isize,
+                    physical_index: index as u32,
+                    value: current,
+                });
             let normalized = requested_brightness.clamp(0.0, MAXIMUM_BRIGHTNESS);
-            let requested = minimum
-                + (normalized * f64::from(maximum - minimum)).round() as u32;
+            let requested = minimum + (normalized * f64::from(maximum - minimum)).round() as u32;
             if unsafe { SetMonitorBrightness(physical.hPhysicalMonitor, requested) } == 0 {
                 return Err(windows_error(
                     "SetMonitorBrightness",
@@ -525,7 +522,8 @@ fn access_gamma_brightness(
                 device_name: device_name.to_owned(),
                 ramp: current.clone(),
             });
-        let original_brightness = gamma_ramp_brightness(&original.ramp).max(MINIMUM_GAMMA_BRIGHTNESS);
+        let original_brightness =
+            gamma_ramp_brightness(&original.ramp).max(MINIMUM_GAMMA_BRIGHTNESS);
         let requested = requested_brightness.clamp(MINIMUM_GAMMA_BRIGHTNESS, MAXIMUM_BRIGHTNESS);
         let scale = requested / original_brightness;
         let mut adjusted = vec![0_u16; original.ramp.len()];
@@ -556,8 +554,8 @@ fn access_gamma_brightness(
     state.monitor_device = device_name.to_owned();
     state.minimum = MINIMUM_GAMMA_BRIGHTNESS;
     state.maximum = MAXIMUM_BRIGHTNESS;
-    state.brightness = gamma_ramp_brightness(&current)
-        .clamp(MINIMUM_GAMMA_BRIGHTNESS, MAXIMUM_BRIGHTNESS);
+    state.brightness =
+        gamma_ramp_brightness(&current).clamp(MINIMUM_GAMMA_BRIGHTNESS, MAXIMUM_BRIGHTNESS);
     state.restorable = restore.contains_key(device_name);
     Ok(state)
 }

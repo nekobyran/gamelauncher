@@ -98,10 +98,7 @@ fn flutter_session_arguments_parse_and_apply_to_overlay_settings() {
     assert_eq!(info.hud_style, "detailed");
     assert!((info.hud_opacity - 0.61).abs() < 1e-9);
     assert!(info.auto_fullscreen_enabled);
-    let state = RuntimeOverlayState::with_settings(
-        info,
-        crate::state::AppSettings::default(),
-    );
+    let state = RuntimeOverlayState::with_settings(info, crate::state::AppSettings::default());
     assert_eq!(state.hud_style, "detailed");
     assert!(state.hud_enabled);
     assert_eq!(state.settings.runtime_menu_dock_side, "left");

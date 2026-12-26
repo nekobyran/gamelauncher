@@ -6,8 +6,8 @@ use std::{
 use rustui::core::{Command, MaterialIcon};
 use serde::{Deserialize, Serialize};
 
-use crate::resource_settings::{default_storage_root, ResourceSettingsController};
 use crate::pc_engine_settings::PcEngineSettings;
+use crate::resource_settings::{ResourceSettingsController, default_storage_root};
 use crate::screen_translation_settings::ScreenTranslationSettings;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,7 +80,12 @@ impl GameEntry {
     }
 
     pub fn engine_visual(&self) -> EngineVisual {
-        let raw = self.engine.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+        let raw = self
+            .engine
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
         let (icon, accent) = match raw.as_str() {
             "kr2" | "krkr" | "kirikiri" => (MaterialIcon::AutoStoriesOutlined, [0xd7, 0xb3, 0x6a]),
             "artemis" => (MaterialIcon::ExtensionRounded, [0x9c, 0x6b, 0xff]),
@@ -89,9 +94,7 @@ impl GameEntry {
             "rpgrgss" | "rpg maker xp/vx/vx ace" => {
                 (MaterialIcon::LayersOutlined, [0x7b, 0xb8, 0xff])
             }
-            "rmmz" | "rpg maker mv/mz" => {
-                (MaterialIcon::WorkspacesOutline, [0xff, 0xc8, 0x57])
-            }
+            "rmmz" | "rpg maker mv/mz" => (MaterialIcon::WorkspacesOutline, [0xff, 0xc8, 0x57]),
             "vn" => (MaterialIcon::ArticleOutlined, [0xff, 0x7a, 0xa2]),
             "webother" => (MaterialIcon::LanguageRounded, [0x4a, 0xb3, 0xff]),
             "ons" => (MaterialIcon::CodeRounded, [0xef, 0x6f, 0x6c]),
@@ -424,7 +427,10 @@ impl AppState {
                 }
                 self.settings.text_scale = value.clamp(0.85, 1.5);
                 self.settings.save();
-                self.status = format!("界面文字缩放已保存为 {:.0}%", self.settings.text_scale * 100.0);
+                self.status = format!(
+                    "界面文字缩放已保存为 {:.0}%",
+                    self.settings.text_scale * 100.0
+                );
                 true
             }
             _ => false,
@@ -496,7 +502,11 @@ impl AppState {
             return true;
         }
         let normalized = path.to_string_lossy().into_owned();
-        if self.games.iter().any(|game| game.path.eq_ignore_ascii_case(&normalized)) {
+        if self
+            .games
+            .iter()
+            .any(|game| game.path.eq_ignore_ascii_case(&normalized))
+        {
             self.status = "该文件已在游戏库中".into();
             return true;
         }
@@ -540,7 +550,10 @@ impl AppState {
         let normalized = if path_buf.is_file() {
             path_buf.to_string_lossy().into_owned()
         } else {
-            path_buf.to_string_lossy().trim_end_matches(['\\', '/']).to_owned()
+            path_buf
+                .to_string_lossy()
+                .trim_end_matches(['\\', '/'])
+                .to_owned()
         };
         let scanned = if path_buf.is_dir() {
             crate::game_scanner::inspect_game_directory(&path_buf)
@@ -694,10 +707,7 @@ impl AppState {
         self.save_library();
     }
 
-    pub fn import_scanned_games(
-        &mut self,
-        scanned: &[crate::game_scanner::ScannedGame],
-    ) -> usize {
+    pub fn import_scanned_games(&mut self, scanned: &[crate::game_scanner::ScannedGame]) -> usize {
         let mut added = 0usize;
         let mut first_path: Option<String> = None;
         for game in scanned {
@@ -743,7 +753,11 @@ impl AppState {
     }
 
     pub fn update_launch_target(&mut self, path: &str, launch_target: &str) -> bool {
-        let Some(game) = self.games.iter_mut().find(|candidate| candidate.path == path) else {
+        let Some(game) = self
+            .games
+            .iter_mut()
+            .find(|candidate| candidate.path == path)
+        else {
             return false;
         };
         game.launch_target = Some(launch_target.to_owned());
@@ -758,7 +772,8 @@ impl AppState {
             let left_game = &self.games[*left];
             let right_game = &self.games[*right];
             match (left_game.last_played, right_game.last_played) {
-                (Some(a), Some(b)) => b.cmp(&a)
+                (Some(a), Some(b)) => b
+                    .cmp(&a)
                     .then_with(|| left_game.title.cmp(&right_game.title)),
                 (Some(_), None) => std::cmp::Ordering::Less,
                 (None, Some(_)) => std::cmp::Ordering::Greater,
@@ -778,7 +793,6 @@ impl AppState {
             .first()
             .and_then(|index| self.games.get(*index))
     }
-
 }
 
 fn parse_index(key: &str, prefix: &str) -> Option<usize> {
@@ -786,6 +800,10 @@ fn parse_index(key: &str, prefix: &str) -> Option<usize> {
 }
 
 pub(crate) fn app_data_dir() -> PathBuf {
+    #[cfg(target_os = "android")]
+    if let Ok(root) = crate::android_host::files_dir() {
+        return root.join("GameLauncher").join("mustyou");
+    }
     if let Some(root) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
         return Path::new(&root).join("GameLauncher").join("mustyou");
     }

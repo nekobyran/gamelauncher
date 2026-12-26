@@ -18,7 +18,9 @@ use image::ImageReader;
 use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
-use time::{Duration as TimeDuration, OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
+use time::{
+    Duration as TimeDuration, OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339,
+};
 
 pub const COMPATIBILITY_LAB_SCHEMA_VERSION: u32 = 2;
 pub const COMPATIBILITY_LAB_MAXIMUM_RUNS: usize = 40;
@@ -45,7 +47,10 @@ mod rfc3339_utc {
     where
         S: Serializer,
     {
-        let text = value.to_offset(UtcOffset::UTC).format(&Rfc3339).map_err(serde::ser::Error::custom)?;
+        let text = value
+            .to_offset(UtcOffset::UTC)
+            .format(&Rfc3339)
+            .map_err(serde::ser::Error::custom)?;
         serializer.serialize_str(&text)
     }
 
@@ -54,7 +59,9 @@ mod rfc3339_utc {
         D: Deserializer<'de>,
     {
         let text = String::deserialize(deserializer)?;
-        OffsetDateTime::parse(&text, &Rfc3339).map(|value| value.to_offset(UtcOffset::UTC)).map_err(de::Error::custom)
+        OffsetDateTime::parse(&text, &Rfc3339)
+            .map(|value| value.to_offset(UtcOffset::UTC))
+            .map_err(de::Error::custom)
     }
 }
 
@@ -76,7 +83,11 @@ mod optional_rfc3339_utc {
         D: Deserializer<'de>,
     {
         Option::<String>::deserialize(deserializer)?
-            .map(|text| OffsetDateTime::parse(&text, &Rfc3339).map(|value| value.to_offset(UtcOffset::UTC)).map_err(de::Error::custom))
+            .map(|text| {
+                OffsetDateTime::parse(&text, &Rfc3339)
+                    .map(|value| value.to_offset(UtcOffset::UTC))
+                    .map_err(de::Error::custom)
+            })
             .transpose()
     }
 }
@@ -115,14 +126,26 @@ impl CompatibilityLabStageId {
         Self::SecondLaunch,
         Self::EvidenceExport,
     ];
-    pub const MANUAL_OBSERVATION_STAGES: [Self; 5] = [Self::FirstFrame, Self::Input, Self::Audio, Self::NormalExit, Self::SecondLaunch];
+    pub const MANUAL_OBSERVATION_STAGES: [Self; 5] = [
+        Self::FirstFrame,
+        Self::Input,
+        Self::Audio,
+        Self::NormalExit,
+        Self::SecondLaunch,
+    ];
 
     pub const fn requires_manual_observation(self) -> bool {
-        matches!(self, Self::FirstFrame | Self::Input | Self::Audio | Self::NormalExit | Self::SecondLaunch)
+        matches!(
+            self,
+            Self::FirstFrame | Self::Input | Self::Audio | Self::NormalExit | Self::SecondLaunch
+        )
     }
 
     pub const fn allows_not_required(self) -> bool {
-        matches!(self, Self::RuntimeCheck | Self::RuntimeInstall | Self::RuntimeUpdate)
+        matches!(
+            self,
+            Self::RuntimeCheck | Self::RuntimeInstall | Self::RuntimeUpdate
+        )
     }
 
     pub const fn as_str(self) -> &'static str {
@@ -326,7 +349,10 @@ impl CompatibilityLabObservation {
     }
 
     pub fn has_evidence_recorded(&self) -> bool {
-        self.evidence_path.as_deref().is_some_and(|path| !path.trim().is_empty()) && self.evidence_bytes.is_some_and(|bytes| bytes > 0)
+        self.evidence_path
+            .as_deref()
+            .is_some_and(|path| !path.trim().is_empty())
+            && self.evidence_bytes.is_some_and(|bytes| bytes > 0)
     }
 }
 
@@ -367,19 +393,37 @@ impl CompatibilityLabRun {
     }
 
     pub fn manual_observations(&self) -> Vec<&CompatibilityLabObservation> {
-        self.observations.iter().filter(|observation| observation.is_manual()).collect()
+        self.observations
+            .iter()
+            .filter(|observation| observation.is_manual())
+            .collect()
     }
 
     pub fn automated_observations(&self) -> Vec<&CompatibilityLabObservation> {
-        self.observations.iter().filter(|observation| !observation.is_manual()).collect()
+        self.observations
+            .iter()
+            .filter(|observation| !observation.is_manual())
+            .collect()
     }
 
-    pub fn manual_observation_for(&self, id: CompatibilityLabStageId) -> Option<&CompatibilityLabObservation> {
-        self.observations.iter().rev().find(|observation| observation.is_manual() && observation.stage_id == Some(id))
+    pub fn manual_observation_for(
+        &self,
+        id: CompatibilityLabStageId,
+    ) -> Option<&CompatibilityLabObservation> {
+        self.observations
+            .iter()
+            .rev()
+            .find(|observation| observation.is_manual() && observation.stage_id == Some(id))
     }
 
-    pub fn automated_observations_for(&self, signal: CompatibilityLabAutomatedSignal) -> Vec<&CompatibilityLabObservation> {
-        self.observations.iter().filter(|observation| observation.signal == Some(signal)).collect()
+    pub fn automated_observations_for(
+        &self,
+        signal: CompatibilityLabAutomatedSignal,
+    ) -> Vec<&CompatibilityLabObservation> {
+        self.observations
+            .iter()
+            .filter(|observation| observation.signal == Some(signal))
+            .collect()
     }
 }
 
@@ -395,20 +439,46 @@ pub struct CompatibilityLabEvidenceReport {
 }
 
 impl CompatibilityLabEvidenceReport {
-    pub fn validated(kind: CompatibilityLabEvidenceKind, width: Option<u32>, height: Option<u32>, bytes: u64) -> Self {
-        Self { is_valid: true, reason: String::new(), kind: Some(kind), width, height, bytes }
+    pub fn validated(
+        kind: CompatibilityLabEvidenceKind,
+        width: Option<u32>,
+        height: Option<u32>,
+        bytes: u64,
+    ) -> Self {
+        Self {
+            is_valid: true,
+            reason: String::new(),
+            kind: Some(kind),
+            width,
+            height,
+            bytes,
+        }
     }
 
     pub fn rejected(reason: impl Into<String>) -> Self {
-        Self { is_valid: false, reason: reason.into(), kind: None, width: None, height: None, bytes: 0 }
+        Self {
+            is_valid: false,
+            reason: reason.into(),
+            kind: None,
+            width: None,
+            height: None,
+            bytes: 0,
+        }
     }
 
     pub fn summary(&self) -> String {
         if !self.is_valid {
             return self.reason.clone();
         }
-        let size = self.width.zip(self.height).map(|(width, height)| format!(" {width}×{height}")).unwrap_or_default();
-        let kind = self.kind.map(CompatibilityLabEvidenceKind::as_str).unwrap_or("unknown");
+        let size = self
+            .width
+            .zip(self.height)
+            .map(|(width, height)| format!(" {width}×{height}"))
+            .unwrap_or_default();
+        let kind = self
+            .kind
+            .map(CompatibilityLabEvidenceKind::as_str)
+            .unwrap_or("unknown");
         format!("已校验的 {kind} 证据{size}（{} 字节）", self.bytes)
     }
 }
@@ -439,7 +509,11 @@ impl CompatibilityLabRuntimeStatus {
     }
 
     pub fn update_available(&self) -> bool {
-        self.installed() && self.repository_version.as_deref().is_some_and(|remote| self.installed_version.as_deref() != Some(remote))
+        self.installed()
+            && self
+                .repository_version
+                .as_deref()
+                .is_some_and(|remote| self.installed_version.as_deref() != Some(remote))
     }
 }
 
@@ -452,7 +526,10 @@ pub struct LaunchOutcome {
 
 impl LaunchOutcome {
     pub fn unknown(detail: impl Into<String>) -> Self {
-        Self { first_frame_verified_by_runtime: None, detail: Some(detail.into()) }
+        Self {
+            first_frame_verified_by_runtime: None,
+            detail: Some(detail.into()),
+        }
     }
 }
 
@@ -534,7 +611,9 @@ impl CompatibilityLabEngine {
             Self::Kr2 => Some("krkr"),
             Self::Rpg => Some("easyrpg"),
             Self::Ons => Some("ons"),
-            Self::RpgRgss | Self::Renpy | Self::Godot | Self::Siglus | Self::Windows => Some("wine"),
+            Self::RpgRgss | Self::Renpy | Self::Godot | Self::Siglus | Self::Windows => {
+                Some("wine")
+            }
             Self::Artemis | Self::Tyrano | Self::Rmmz | Self::Vn | Self::WebOther => None,
         }
     }
@@ -545,7 +624,8 @@ pub const fn runtime_component_supported_on_host(component_id: &str, platform: &
     let windows = platform.eq_ignore_ascii_case("windows");
     if component_id.eq_ignore_ascii_case("wine") {
         android
-    } else if component_id.eq_ignore_ascii_case("krkr") || component_id.eq_ignore_ascii_case("ons") {
+    } else if component_id.eq_ignore_ascii_case("krkr") || component_id.eq_ignore_ascii_case("ons")
+    {
         android || windows
     } else if component_id.eq_ignore_ascii_case("easyrpg") {
         windows
@@ -571,7 +651,10 @@ impl CompatibilityLabError {
 impl fmt::Display for CompatibilityLabError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Persistence(message) | Self::Evidence(message) | Self::Launch(message) | Self::InvalidInput(message) => formatter.write_str(message),
+            Self::Persistence(message)
+            | Self::Evidence(message)
+            | Self::Launch(message)
+            | Self::InvalidInput(message) => formatter.write_str(message),
         }
     }
 }
@@ -648,7 +731,8 @@ impl<'de> Deserialize<'de> for StrictJsonValue {
             where
                 E: de::Error,
             {
-                let number = serde_json::Number::from_f64(value).ok_or_else(|| E::custom("non-finite JSON number"))?;
+                let number = serde_json::Number::from_f64(value)
+                    .ok_or_else(|| E::custom("non-finite JSON number"))?;
                 Ok(StrictJsonValue(Value::Number(number)))
             }
 
@@ -699,17 +783,37 @@ impl<'de> Deserialize<'de> for StrictJsonValue {
     }
 }
 
-fn exact_object<'a>(value: &'a Value, expected: &[&str], label: &str) -> CompatibilityLabResult<&'a Map<String, Value>> {
-    let object = value.as_object().ok_or_else(|| CompatibilityLabError::persistence(format!("{label} 必须是对象")))?;
-    let mut missing = expected.iter().filter(|key| !object.contains_key(**key)).copied().collect::<Vec<_>>();
-    let mut unexpected = object.keys().filter(|key| !expected.contains(&key.as_str())).cloned().collect::<Vec<_>>();
+fn exact_object<'a>(
+    value: &'a Value,
+    expected: &[&str],
+    label: &str,
+) -> CompatibilityLabResult<&'a Map<String, Value>> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| CompatibilityLabError::persistence(format!("{label} 必须是对象")))?;
+    let mut missing = expected
+        .iter()
+        .filter(|key| !object.contains_key(**key))
+        .copied()
+        .collect::<Vec<_>>();
+    let mut unexpected = object
+        .keys()
+        .filter(|key| !expected.contains(&key.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
     missing.sort_unstable();
     unexpected.sort_unstable();
     if !missing.is_empty() {
-        return Err(CompatibilityLabError::persistence(format!("{label} 缺少字段：{}", missing.join(", "))));
+        return Err(CompatibilityLabError::persistence(format!(
+            "{label} 缺少字段：{}",
+            missing.join(", ")
+        )));
     }
     if !unexpected.is_empty() {
-        return Err(CompatibilityLabError::persistence(format!("{label} 包含未知字段：{}", unexpected.join(", "))));
+        return Err(CompatibilityLabError::persistence(format!(
+            "{label} 包含未知字段：{}",
+            unexpected.join(", ")
+        )));
     }
     Ok(object)
 }
@@ -718,64 +822,115 @@ fn deserialize_strict<T>(value: &Value, label: &str) -> CompatibilityLabResult<T
 where
     T: for<'de> Deserialize<'de>,
 {
-    serde_json::from_value(value.clone()).map_err(|error| CompatibilityLabError::persistence(format!("{label} 无效：{error}")))
+    serde_json::from_value(value.clone())
+        .map_err(|error| CompatibilityLabError::persistence(format!("{label} 无效：{error}")))
 }
 
 fn is_safe_identifier(value: &str) -> bool {
-    !value.is_empty() && value != "." && value != ".." && value.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.'))
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        })
 }
 
-fn validate_observation_semantics(run: &CompatibilityLabRun, observation: &CompatibilityLabObservation, index: usize) -> CompatibilityLabResult<()> {
+fn validate_observation_semantics(
+    run: &CompatibilityLabRun,
+    observation: &CompatibilityLabObservation,
+    index: usize,
+) -> CompatibilityLabResult<()> {
     let label = format!("run.observations[{index}]");
     if observation.run_id != run.id || observation.session_id != run.session_id {
-        return Err(CompatibilityLabError::persistence(format!("{label} 不属于本次运行会话")));
+        return Err(CompatibilityLabError::persistence(format!(
+            "{label} 不属于本次运行会话"
+        )));
     }
     match observation.kind {
         CompatibilityLabObservationKind::Manual => {
             let Some(stage_id) = observation.stage_id else {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的人工观察缺少阶段")));
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的人工观察缺少阶段"
+                )));
             };
             if !stage_id.requires_manual_observation() {
-                return Err(CompatibilityLabError::persistence(format!("{label} 把人工观察绑定到非人工阶段")));
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 把人工观察绑定到非人工阶段"
+                )));
             }
             if observation.signal.is_some() {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的人工观察不能携带自动信号")));
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的人工观察不能携带自动信号"
+                )));
             }
-            if !matches!(observation.status, CompatibilityLabStageStatus::Satisfied | CompatibilityLabStageStatus::Failed) {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的人工观察状态只能是 satisfied 或 failed")));
+            if !matches!(
+                observation.status,
+                CompatibilityLabStageStatus::Satisfied | CompatibilityLabStageStatus::Failed
+            ) {
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的人工观察状态只能是 satisfied 或 failed"
+                )));
             }
             match observation.status {
                 CompatibilityLabStageStatus::Satisfied => {
                     if !observation.has_evidence_recorded() {
-                        return Err(CompatibilityLabError::persistence(format!("{label} 的通过观察缺少证据字段")));
+                        return Err(CompatibilityLabError::persistence(format!(
+                            "{label} 的通过观察缺少证据字段"
+                        )));
                     }
                     if stage_id == CompatibilityLabStageId::Audio && !observation.audio_heard {
-                        return Err(CompatibilityLabError::persistence(format!("{label} 的音频通过观察缺少人工听觉声明")));
+                        return Err(CompatibilityLabError::persistence(format!(
+                            "{label} 的音频通过观察缺少人工听觉声明"
+                        )));
                     }
                 }
                 CompatibilityLabStageStatus::Failed => {
                     if observation.evidence_path.is_some() || observation.evidence_bytes.is_some() {
-                        return Err(CompatibilityLabError::persistence(format!("{label} 的失败观察不应携带通过证据")));
+                        return Err(CompatibilityLabError::persistence(format!(
+                            "{label} 的失败观察不应携带通过证据"
+                        )));
                     }
                 }
                 _ => {}
             }
         }
         CompatibilityLabObservationKind::Automated => {
-            if observation.evidence_path.is_some() || observation.evidence_bytes.is_some() || observation.audio_heard {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的自动信号不能携带人工证据或听觉声明")));
+            if observation.evidence_path.is_some()
+                || observation.evidence_bytes.is_some()
+                || observation.audio_heard
+            {
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的自动信号不能携带人工证据或听觉声明"
+                )));
             }
             let Some(signal) = observation.signal else {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的自动观察缺少信号")));
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的自动观察缺少信号"
+                )));
             };
             if observation.stage_id != signal.stage() {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的自动信号与阶段不匹配")));
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的自动信号与阶段不匹配"
+                )));
             }
-            if !matches!(observation.status, CompatibilityLabStageStatus::Satisfied | CompatibilityLabStageStatus::Failed | CompatibilityLabStageStatus::NotRequired) {
-                return Err(CompatibilityLabError::persistence(format!("{label} 的自动信号状态无效")));
+            if !matches!(
+                observation.status,
+                CompatibilityLabStageStatus::Satisfied
+                    | CompatibilityLabStageStatus::Failed
+                    | CompatibilityLabStageStatus::NotRequired
+            ) {
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 的自动信号状态无效"
+                )));
             }
-            if observation.status == CompatibilityLabStageStatus::NotRequired && !observation.stage_id.is_some_and(CompatibilityLabStageId::allows_not_required) {
-                return Err(CompatibilityLabError::persistence(format!("{label} 不能把该自动阶段记为 notRequired")));
+            if observation.status == CompatibilityLabStageStatus::NotRequired
+                && !observation
+                    .stage_id
+                    .is_some_and(CompatibilityLabStageId::allows_not_required)
+            {
+                return Err(CompatibilityLabError::persistence(format!(
+                    "{label} 不能把该自动阶段记为 notRequired"
+                )));
             }
         }
     }
@@ -784,19 +939,35 @@ fn validate_observation_semantics(run: &CompatibilityLabRun, observation: &Compa
 
 fn validate_run_for_storage(run: &CompatibilityLabRun) -> CompatibilityLabResult<()> {
     if !is_safe_identifier(&run.id) || !is_safe_identifier(&run.session_id) {
-        return Err(CompatibilityLabError::persistence("run.id 与 run.sessionId 必须是安全标识符"));
+        return Err(CompatibilityLabError::persistence(
+            "run.id 与 run.sessionId 必须是安全标识符",
+        ));
     }
     let mut seen = HashSet::new();
     for (index, stage) in run.stages.iter().enumerate() {
         if !seen.insert(stage.id) {
-            return Err(CompatibilityLabError::persistence(format!("run.stages[{index}] 包含重复阶段：{}", stage.id.as_str())));
+            return Err(CompatibilityLabError::persistence(format!(
+                "run.stages[{index}] 包含重复阶段：{}",
+                stage.id.as_str()
+            )));
         }
-        if stage.status == CompatibilityLabStageStatus::NotRequired && !stage.id.allows_not_required() {
-            return Err(CompatibilityLabError::persistence(format!("{} 不能标记为 notRequired", stage.id.as_str())));
+        if stage.status == CompatibilityLabStageStatus::NotRequired
+            && !stage.id.allows_not_required()
+        {
+            return Err(CompatibilityLabError::persistence(format!(
+                "{} 不能标记为 notRequired",
+                stage.id.as_str()
+            )));
         }
     }
-    if seen.len() != CompatibilityLabStageId::ALL.len() || CompatibilityLabStageId::ALL.iter().any(|stage_id| !seen.contains(stage_id)) {
-        return Err(CompatibilityLabError::persistence("run.stages 必须完整包含 13 个唯一阶段"));
+    if seen.len() != CompatibilityLabStageId::ALL.len()
+        || CompatibilityLabStageId::ALL
+            .iter()
+            .any(|stage_id| !seen.contains(stage_id))
+    {
+        return Err(CompatibilityLabError::persistence(
+            "run.stages 必须完整包含 13 个唯一阶段",
+        ));
     }
     let mut dispatched = 0_u32;
     for (index, observation) in run.observations.iter().enumerate() {
@@ -805,31 +976,54 @@ fn validate_run_for_storage(run: &CompatibilityLabRun) -> CompatibilityLabResult
             && observation.signal == Some(CompatibilityLabAutomatedSignal::LaunchDispatched)
             && observation.status == CompatibilityLabStageStatus::Satisfied
         {
-            dispatched = dispatched.checked_add(1).ok_or_else(|| CompatibilityLabError::persistence("派发次数溢出"))?;
+            dispatched = dispatched
+                .checked_add(1)
+                .ok_or_else(|| CompatibilityLabError::persistence("派发次数溢出"))?;
         }
     }
     if dispatched != run.dispatch_count {
-        return Err(CompatibilityLabError::persistence(format!("run.dispatchCount（{}）与成功派发记录数（{dispatched}）不一致", run.dispatch_count)));
+        return Err(CompatibilityLabError::persistence(format!(
+            "run.dispatchCount（{}）与成功派发记录数（{dispatched}）不一致",
+            run.dispatch_count
+        )));
     }
     Ok(())
 }
 
 fn parse_runs_document(bytes: &[u8]) -> CompatibilityLabResult<Vec<CompatibilityLabRun>> {
-    let strict: StrictJsonValue = serde_json::from_slice(bytes).map_err(|error| CompatibilityLabError::persistence(format!("兼容性测试记录不是有效 JSON：{error}")))?;
-    let root = strict.0.as_object().ok_or_else(|| CompatibilityLabError::persistence("runs 必须是对象"))?;
+    let strict: StrictJsonValue = serde_json::from_slice(bytes).map_err(|error| {
+        CompatibilityLabError::persistence(format!("兼容性测试记录不是有效 JSON：{error}"))
+    })?;
+    let root = strict
+        .0
+        .as_object()
+        .ok_or_else(|| CompatibilityLabError::persistence("runs 必须是对象"))?;
     let Some(version_value) = root.get("schemaVersion") else {
-        return Err(CompatibilityLabError::persistence("runs 缺少字段：schemaVersion"));
+        return Err(CompatibilityLabError::persistence(
+            "runs 缺少字段：schemaVersion",
+        ));
     };
     let Some(version) = version_value.as_u64() else {
-        return Err(CompatibilityLabError::persistence("runs.schemaVersion 必须是非负整数"));
+        return Err(CompatibilityLabError::persistence(
+            "runs.schemaVersion 必须是非负整数",
+        ));
     };
     if version != u64::from(COMPATIBILITY_LAB_SCHEMA_VERSION) {
-        return Err(CompatibilityLabError::persistence(format!("兼容性测试记录版本不受支持：{version}，仅接受 {COMPATIBILITY_LAB_SCHEMA_VERSION}")));
+        return Err(CompatibilityLabError::persistence(format!(
+            "兼容性测试记录版本不受支持：{version}，仅接受 {COMPATIBILITY_LAB_SCHEMA_VERSION}"
+        )));
     }
     let root = exact_object(&strict.0, &["schemaVersion", "runs"], "runs")?;
-    let raw_runs = root.get("runs").and_then(Value::as_array).ok_or_else(|| CompatibilityLabError::persistence("runs.runs 必须是数组"))?;
+    let raw_runs = root
+        .get("runs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| CompatibilityLabError::persistence("runs.runs 必须是数组"))?;
     if raw_runs.len() > COMPATIBILITY_LAB_MAXIMUM_RUNS {
-        return Err(CompatibilityLabError::persistence(format!("兼容性测试记录超过最大条数 {}：{}", COMPATIBILITY_LAB_MAXIMUM_RUNS, raw_runs.len())));
+        return Err(CompatibilityLabError::persistence(format!(
+            "兼容性测试记录超过最大条数 {}：{}",
+            COMPATIBILITY_LAB_MAXIMUM_RUNS,
+            raw_runs.len()
+        )));
     }
     let mut runs = Vec::with_capacity(raw_runs.len());
     let mut seen_ids = HashSet::new();
@@ -861,12 +1055,25 @@ fn parse_runs_document(bytes: &[u8]) -> CompatibilityLabResult<Vec<Compatibility
             ],
             &label,
         )?;
-        let raw_stages = object.get("stages").and_then(Value::as_array).ok_or_else(|| CompatibilityLabError::persistence(format!("{label}.stages 必须是数组")))?;
+        let raw_stages = object
+            .get("stages")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                CompatibilityLabError::persistence(format!("{label}.stages 必须是数组"))
+            })?;
         for (stage_index, raw_stage) in raw_stages.iter().enumerate() {
-            exact_object(raw_stage, &["id", "status", "detail", "updatedAt"], &format!("{label}.stages[{stage_index}]"))?;
+            exact_object(
+                raw_stage,
+                &["id", "status", "detail", "updatedAt"],
+                &format!("{label}.stages[{stage_index}]"),
+            )?;
         }
-        let raw_observations =
-            object.get("observations").and_then(Value::as_array).ok_or_else(|| CompatibilityLabError::persistence(format!("{label}.observations 必须是数组")))?;
+        let raw_observations = object
+            .get("observations")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                CompatibilityLabError::persistence(format!("{label}.observations 必须是数组"))
+            })?;
         for (observation_index, raw_observation) in raw_observations.iter().enumerate() {
             exact_object(
                 raw_observation,
@@ -892,7 +1099,10 @@ fn parse_runs_document(bytes: &[u8]) -> CompatibilityLabResult<Vec<Compatibility
         let run: CompatibilityLabRun = deserialize_strict(raw_run, &label)?;
         validate_run_for_storage(&run)?;
         if !seen_ids.insert(run.id.clone()) {
-            return Err(CompatibilityLabError::persistence(format!("runs 包含重复运行 id：{}", run.id)));
+            return Err(CompatibilityLabError::persistence(format!(
+                "runs 包含重复运行 id：{}",
+                run.id
+            )));
         }
         runs.push(run);
     }
@@ -928,11 +1138,19 @@ impl CompatibilityLabStore {
         if !self.path.exists() {
             return Ok(Vec::new());
         }
-        let bytes = fs::read(&self.path).map_err(|error| CompatibilityLabError::persistence(format!("无法读取兼容性测试记录存储 {}：{error}", self.path.display())))?;
+        let bytes = fs::read(&self.path).map_err(|error| {
+            CompatibilityLabError::persistence(format!(
+                "无法读取兼容性测试记录存储 {}：{error}",
+                self.path.display()
+            ))
+        })?;
         parse_runs_document(&bytes)
     }
 
-    pub fn save_runs(&self, runs: &[CompatibilityLabRun]) -> CompatibilityLabResult<Vec<CompatibilityLabRun>> {
+    pub fn save_runs(
+        &self,
+        runs: &[CompatibilityLabRun],
+    ) -> CompatibilityLabResult<Vec<CompatibilityLabRun>> {
         let mut bounded = runs.to_vec();
         bounded.sort_by(|left, right| right.started_at.cmp(&left.started_at));
         bounded.truncate(COMPATIBILITY_LAB_MAXIMUM_RUNS);
@@ -940,19 +1158,38 @@ impl CompatibilityLabStore {
         for run in &bounded {
             validate_run_for_storage(run)?;
             if !seen_ids.insert(run.id.clone()) {
-                return Err(CompatibilityLabError::persistence(format!("不能保存重复运行 id：{}", run.id)));
+                return Err(CompatibilityLabError::persistence(format!(
+                    "不能保存重复运行 id：{}",
+                    run.id
+                )));
             }
         }
-        if let Some(parent) = self.path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-            fs::create_dir_all(parent).map_err(|error| CompatibilityLabError::persistence(format!("无法创建兼容性测试记录目录 {}：{error}", parent.display())))?;
+        if let Some(parent) = self
+            .path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent).map_err(|error| {
+                CompatibilityLabError::persistence(format!(
+                    "无法创建兼容性测试记录目录 {}：{error}",
+                    parent.display()
+                ))
+            })?;
         }
         let document = json!({
             "schemaVersion": COMPATIBILITY_LAB_SCHEMA_VERSION,
             "runs": bounded,
         });
-        let mut bytes = serde_json::to_vec_pretty(&document).map_err(|error| CompatibilityLabError::persistence(format!("无法序列化兼容性测试记录：{error}")))?;
+        let mut bytes = serde_json::to_vec_pretty(&document).map_err(|error| {
+            CompatibilityLabError::persistence(format!("无法序列化兼容性测试记录：{error}"))
+        })?;
         bytes.push(b'\n');
-        fs::write(&self.path, bytes).map_err(|error| CompatibilityLabError::persistence(format!("无法写入兼容性测试记录存储 {}：{error}", self.path.display())))?;
+        fs::write(&self.path, bytes).map_err(|error| {
+            CompatibilityLabError::persistence(format!(
+                "无法写入兼容性测试记录存储 {}：{error}",
+                self.path.display()
+            ))
+        })?;
         Ok(bounded)
     }
 
@@ -1000,7 +1237,12 @@ impl CompatibilityLabService {
     {
         let origin = clock().to_offset(UtcOffset::UTC);
         let session_id = format!("session-{}", origin.unix_timestamp_nanos());
-        Self { store, clock: Box::new(move || clock().to_offset(UtcOffset::UTC)), session_id, run_sequence: AtomicU64::new(0) }
+        Self {
+            store,
+            clock: Box::new(move || clock().to_offset(UtcOffset::UTC)),
+            session_id,
+            run_sequence: AtomicU64::new(0),
+        }
     }
 
     pub fn store(&self) -> &CompatibilityLabStore {
@@ -1019,14 +1261,27 @@ impl CompatibilityLabService {
         self.store.restore_runs()
     }
 
-    pub fn start_run(&self, request: &StartRunRequest) -> CompatibilityLabResult<CompatibilityLabRun> {
-        let engine = request.engine.ok_or_else(|| CompatibilityLabError::InvalidInput("必须选择引擎".into()))?;
+    pub fn start_run(
+        &self,
+        request: &StartRunRequest,
+    ) -> CompatibilityLabResult<CompatibilityLabRun> {
+        let engine = request
+            .engine
+            .ok_or_else(|| CompatibilityLabError::InvalidInput("必须选择引擎".into()))?;
         if request.platform.trim().is_empty() || request.abi.trim().is_empty() {
-            return Err(CompatibilityLabError::InvalidInput("运行平台与 ABI 不能为空".into()));
+            return Err(CompatibilityLabError::InvalidInput(
+                "运行平台与 ABI 不能为空".into(),
+            ));
         }
         let now = self.now();
         let sequence = self.run_sequence.fetch_add(1, Ordering::Relaxed);
-        let runtime_version = request.runtime_version.as_deref().map(str::trim).filter(|value| !value.is_empty()).unwrap_or("unknown").to_owned();
+        let runtime_version = request
+            .runtime_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("unknown")
+            .to_owned();
         let mut run = CompatibilityLabRun {
             id: format!("lab-{}-{sequence}", now.unix_timestamp_nanos()),
             session_id: self.session_id.clone(),
@@ -1046,19 +1301,34 @@ impl CompatibilityLabService {
             runtime_component_id: engine.runtime_component_id().map(str::to_owned),
             stages: CompatibilityLabStageId::ALL
                 .into_iter()
-                .map(|id| CompatibilityLabStage { id, status: CompatibilityLabStageStatus::Pending, detail: "尚未执行".into(), updated_at: None })
+                .map(|id| CompatibilityLabStage {
+                    id,
+                    status: CompatibilityLabStageStatus::Pending,
+                    detail: "尚未执行".into(),
+                    updated_at: None,
+                })
                 .collect(),
             observations: Vec::new(),
             dispatch_count: 0,
             evidence_path: None,
         };
         let game_title = run.game_title.clone();
-        set_stage(&mut run, CompatibilityLabStageId::GameSelection, CompatibilityLabStageStatus::Satisfied, format!("游戏：{game_title}"), now)?;
+        set_stage(
+            &mut run,
+            CompatibilityLabStageId::GameSelection,
+            CompatibilityLabStageStatus::Satisfied,
+            format!("游戏：{game_title}"),
+            now,
+        )?;
         set_stage(
             &mut run,
             CompatibilityLabStageId::EngineSelection,
             CompatibilityLabStageStatus::Satisfied,
-            if request.engine_manual { format!("用户手动指定 {}", engine.label()) } else { format!("自动识别 {}", engine.label()) },
+            if request.engine_manual {
+                format!("用户手动指定 {}", engine.label())
+            } else {
+                format!("自动识别 {}", engine.label())
+            },
             now,
         )?;
         let start_file_value = run.start_file.clone();
@@ -1073,7 +1343,11 @@ impl CompatibilityLabService {
         set_stage(
             &mut run,
             CompatibilityLabStageId::StartFileSelection,
-            if start_selected { CompatibilityLabStageStatus::Satisfied } else { CompatibilityLabStageStatus::Pending },
+            if start_selected {
+                CompatibilityLabStageStatus::Satisfied
+            } else {
+                CompatibilityLabStageStatus::Pending
+            },
             start_detail,
             now,
         )?;
@@ -1091,7 +1365,9 @@ impl CompatibilityLabService {
         start_file_manual: bool,
     ) -> CompatibilityLabResult<CompatibilityLabRun> {
         if run.dispatch_count > 0 {
-            return Err(CompatibilityLabError::Evidence("本次运行已经派发过生产启动，请开始新的运行再修改引擎或启动文件".into()));
+            return Err(CompatibilityLabError::Evidence(
+                "本次运行已经派发过生产启动，请开始新的运行再修改引擎或启动文件".into(),
+            ));
         }
         let now = self.now();
         let mut updated = run.clone();
@@ -1106,7 +1382,11 @@ impl CompatibilityLabService {
             &mut updated,
             CompatibilityLabStageId::EngineSelection,
             CompatibilityLabStageStatus::Satisfied,
-            if engine_manual { format!("用户手动指定 {}", engine.label()) } else { format!("自动识别 {}", engine.label()) },
+            if engine_manual {
+                format!("用户手动指定 {}", engine.label())
+            } else {
+                format!("自动识别 {}", engine.label())
+            },
             now,
         )?;
         let start_file_value = updated.start_file.clone();
@@ -1121,7 +1401,11 @@ impl CompatibilityLabService {
         set_stage(
             &mut updated,
             CompatibilityLabStageId::StartFileSelection,
-            if start_selected { CompatibilityLabStageStatus::Satisfied } else { CompatibilityLabStageStatus::Pending },
+            if start_selected {
+                CompatibilityLabStageStatus::Satisfied
+            } else {
+                CompatibilityLabStageStatus::Pending
+            },
             start_detail,
             now,
         )?;
@@ -1130,17 +1414,39 @@ impl CompatibilityLabService {
         Ok(updated)
     }
 
-    pub fn mark_runtime_not_required(&self, run: &CompatibilityLabRun, reason: &str) -> CompatibilityLabResult<CompatibilityLabRun> {
+    pub fn mark_runtime_not_required(
+        &self,
+        run: &CompatibilityLabRun,
+        reason: &str,
+    ) -> CompatibilityLabResult<CompatibilityLabRun> {
         let reason = reason.trim();
         if reason.is_empty() {
-            return Err(CompatibilityLabError::InvalidInput("无需运行组件时必须记录理由".into()));
+            return Err(CompatibilityLabError::InvalidInput(
+                "无需运行组件时必须记录理由".into(),
+            ));
         }
         let now = self.now();
         let mut updated = run.clone();
-        for stage_id in [CompatibilityLabStageId::RuntimeCheck, CompatibilityLabStageId::RuntimeInstall, CompatibilityLabStageId::RuntimeUpdate] {
-            set_stage(&mut updated, stage_id, CompatibilityLabStageStatus::NotRequired, reason.to_owned(), now)?;
+        for stage_id in [
+            CompatibilityLabStageId::RuntimeCheck,
+            CompatibilityLabStageId::RuntimeInstall,
+            CompatibilityLabStageId::RuntimeUpdate,
+        ] {
+            set_stage(
+                &mut updated,
+                stage_id,
+                CompatibilityLabStageStatus::NotRequired,
+                reason.to_owned(),
+                now,
+            )?;
         }
-        append_automated_observation(&mut updated, CompatibilityLabAutomatedSignal::RuntimeChecked, CompatibilityLabStageStatus::NotRequired, reason, now)?;
+        append_automated_observation(
+            &mut updated,
+            CompatibilityLabAutomatedSignal::RuntimeChecked,
+            CompatibilityLabStageStatus::NotRequired,
+            reason,
+            now,
+        )?;
         updated.updated_at = now;
         self.store.save_run(&updated)?;
         Ok(updated)
@@ -1158,15 +1464,31 @@ impl CompatibilityLabService {
         status: CompatibilityLabStageStatus,
         detail: &str,
     ) -> CompatibilityLabResult<CompatibilityLabRun> {
-        if matches!(signal, CompatibilityLabAutomatedSignal::LaunchDispatched | CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified) {
-            return Err(CompatibilityLabError::InvalidInput(format!("{} 信号只能由真实启动派发流程记录", signal.as_str())));
+        if matches!(
+            signal,
+            CompatibilityLabAutomatedSignal::LaunchDispatched
+                | CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified
+        ) {
+            return Err(CompatibilityLabError::InvalidInput(format!(
+                "{} 信号只能由真实启动派发流程记录",
+                signal.as_str()
+            )));
         }
-        if !matches!(status, CompatibilityLabStageStatus::Satisfied | CompatibilityLabStageStatus::Failed | CompatibilityLabStageStatus::NotRequired) {
-            return Err(CompatibilityLabError::InvalidInput("运行组件信号只能记录为 satisfied、failed 或 notRequired".into()));
+        if !matches!(
+            status,
+            CompatibilityLabStageStatus::Satisfied
+                | CompatibilityLabStageStatus::Failed
+                | CompatibilityLabStageStatus::NotRequired
+        ) {
+            return Err(CompatibilityLabError::InvalidInput(
+                "运行组件信号只能记录为 satisfied、failed 或 notRequired".into(),
+            ));
         }
         let detail = detail.trim();
         if detail.is_empty() {
-            return Err(CompatibilityLabError::InvalidInput("运行组件信号必须填写真实来源或失败说明".into()));
+            return Err(CompatibilityLabError::InvalidInput(
+                "运行组件信号必须填写真实来源或失败说明".into(),
+            ));
         }
         let now = self.now();
         let mut updated = run.clone();
@@ -1179,7 +1501,11 @@ impl CompatibilityLabService {
     /// Executes the injected production launch callback and records exactly
     /// what it returned. A returned callback satisfies dispatch only; it never
     /// satisfies first-frame, input, audio, normal-exit or second-launch.
-    pub fn dispatch_launch<F>(&self, run: &CompatibilityLabRun, launch: F) -> CompatibilityLabResult<CompatibilityLabRun>
+    pub fn dispatch_launch<F>(
+        &self,
+        run: &CompatibilityLabRun,
+        launch: F,
+    ) -> CompatibilityLabResult<CompatibilityLabRun>
     where
         F: FnOnce() -> Result<LaunchOutcome, String>,
     {
@@ -1189,19 +1515,31 @@ impl CompatibilityLabService {
                 let elapsed_ms = started.elapsed().as_millis();
                 let now = self.now();
                 let mut updated = run.clone();
-                set_stage(&mut updated, CompatibilityLabStageId::Dispatch, CompatibilityLabStageStatus::Satisfied, format!("生产启动调用已返回（{elapsed_ms} ms）"), now)?;
+                set_stage(
+                    &mut updated,
+                    CompatibilityLabStageId::Dispatch,
+                    CompatibilityLabStageStatus::Satisfied,
+                    format!("生产启动调用已返回（{elapsed_ms} ms）"),
+                    now,
+                )?;
                 append_automated_observation(
                     &mut updated,
                     CompatibilityLabAutomatedSignal::LaunchDispatched,
                     CompatibilityLabStageStatus::Satisfied,
-                    &format!("生产路径已派发并返回（{elapsed_ms} ms）；派发成功或进程创建不是首帧证据，也不构成通过。"),
+                    &format!(
+                        "生产路径已派发并返回（{elapsed_ms} ms）；派发成功或进程创建不是首帧证据，也不构成通过。"
+                    ),
                     now,
                 )?;
                 match outcome.first_frame_verified_by_runtime {
                     Some(true) => {
                         let detail = format!(
                             "生产运行时返回真实首帧证据{}；仍需人工首帧观察记录才能通过。",
-                            outcome.detail.as_deref().map(|detail| format!("（{detail}）")).unwrap_or_default()
+                            outcome
+                                .detail
+                                .as_deref()
+                                .map(|detail| format!("（{detail}）"))
+                                .unwrap_or_default()
                         );
                         append_automated_observation(
                             &mut updated,
@@ -1213,12 +1551,27 @@ impl CompatibilityLabService {
                     }
                     Some(false) => {
                         let detail = "生产运行时明确未取得真实首帧证据";
-                        append_automated_observation(&mut updated, CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified, CompatibilityLabStageStatus::Failed, detail, now)?;
-                        set_stage(&mut updated, CompatibilityLabStageId::FirstFrame, CompatibilityLabStageStatus::Failed, detail, now)?;
+                        append_automated_observation(
+                            &mut updated,
+                            CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified,
+                            CompatibilityLabStageStatus::Failed,
+                            detail,
+                            now,
+                        )?;
+                        set_stage(
+                            &mut updated,
+                            CompatibilityLabStageId::FirstFrame,
+                            CompatibilityLabStageStatus::Failed,
+                            detail,
+                            now,
+                        )?;
                     }
                     None => {}
                 }
-                updated.dispatch_count = updated.dispatch_count.checked_add(1).ok_or_else(|| CompatibilityLabError::InvalidInput("派发次数溢出".into()))?;
+                updated.dispatch_count = updated
+                    .dispatch_count
+                    .checked_add(1)
+                    .ok_or_else(|| CompatibilityLabError::InvalidInput("派发次数溢出".into()))?;
                 updated.updated_at = now;
                 self.store.save_run(&updated)?;
                 Ok(updated)
@@ -1228,8 +1581,20 @@ impl CompatibilityLabService {
                 let detail = format!("生产启动调用失败：{}", diagnostic(error, elapsed_ms));
                 let now = self.now();
                 let mut updated = run.clone();
-                set_stage(&mut updated, CompatibilityLabStageId::Dispatch, CompatibilityLabStageStatus::Failed, &detail, now)?;
-                append_automated_observation(&mut updated, CompatibilityLabAutomatedSignal::LaunchDispatched, CompatibilityLabStageStatus::Failed, &detail, now)?;
+                set_stage(
+                    &mut updated,
+                    CompatibilityLabStageId::Dispatch,
+                    CompatibilityLabStageStatus::Failed,
+                    &detail,
+                    now,
+                )?;
+                append_automated_observation(
+                    &mut updated,
+                    CompatibilityLabAutomatedSignal::LaunchDispatched,
+                    CompatibilityLabStageStatus::Failed,
+                    &detail,
+                    now,
+                )?;
                 updated.updated_at = now;
                 self.store.save_run(&updated)?;
                 Err(CompatibilityLabError::Launch(detail))
@@ -1247,14 +1612,24 @@ impl CompatibilityLabService {
         audio_heard: bool,
     ) -> CompatibilityLabResult<CompatibilityLabRun> {
         if !stage_id.requires_manual_observation() {
-            return Err(CompatibilityLabError::Evidence(format!("{} 不是人工观察阶段，自动化信号不能作为人工观察记录", stage_id.label())));
+            return Err(CompatibilityLabError::Evidence(format!(
+                "{} 不是人工观察阶段，自动化信号不能作为人工观察记录",
+                stage_id.label()
+            )));
         }
-        if !matches!(status, CompatibilityLabStageStatus::Satisfied | CompatibilityLabStageStatus::Failed) {
-            return Err(CompatibilityLabError::Evidence("人工观察只能记录为通过或失败".into()));
+        if !matches!(
+            status,
+            CompatibilityLabStageStatus::Satisfied | CompatibilityLabStageStatus::Failed
+        ) {
+            return Err(CompatibilityLabError::Evidence(
+                "人工观察只能记录为通过或失败".into(),
+            ));
         }
         let detail = detail.trim();
         if detail.is_empty() {
-            return Err(CompatibilityLabError::Evidence("人工观察必须填写观察说明".into()));
+            return Err(CompatibilityLabError::Evidence(
+                "人工观察必须填写观察说明".into(),
+            ));
         }
         let mut normalized_evidence_path = None;
         let mut evidence_bytes = None;
@@ -1262,20 +1637,34 @@ impl CompatibilityLabService {
         if status == CompatibilityLabStageStatus::Satisfied {
             let raw_path = evidence_path.unwrap_or_default().trim();
             if raw_path.is_empty() {
-                return Err(CompatibilityLabError::Evidence("通过的人工观察必须提供真实证据文件路径".into()));
+                return Err(CompatibilityLabError::Evidence(
+                    "通过的人工观察必须提供真实证据文件路径".into(),
+                ));
             }
             let report = probe_evidence_artifact(raw_path);
             if !report.is_valid {
                 return Err(CompatibilityLabError::Evidence(report.reason));
             }
-            let absolute = normalize_absolute(Path::new(raw_path)).ok_or_else(|| CompatibilityLabError::Evidence("无法解析证据文件的绝对路径".into()))?;
+            let absolute = normalize_absolute(Path::new(raw_path)).ok_or_else(|| {
+                CompatibilityLabError::Evidence("无法解析证据文件的绝对路径".into())
+            })?;
             normalized_evidence_path = Some(absolute.to_string_lossy().into_owned());
             evidence_bytes = Some(report.bytes);
             evidence_report = Some(report);
         }
-        let minimum_dispatches = if stage_id == CompatibilityLabStageId::SecondLaunch { 2 } else { 1 };
-        if status == CompatibilityLabStageStatus::Satisfied && run.dispatch_count < minimum_dispatches {
-            return Err(CompatibilityLabError::Evidence(format!("{} 需要先完成 {minimum_dispatches} 次生产路径派发，当前 {} 次", stage_id.label(), run.dispatch_count)));
+        let minimum_dispatches = if stage_id == CompatibilityLabStageId::SecondLaunch {
+            2
+        } else {
+            1
+        };
+        if status == CompatibilityLabStageStatus::Satisfied
+            && run.dispatch_count < minimum_dispatches
+        {
+            return Err(CompatibilityLabError::Evidence(format!(
+                "{} 需要先完成 {minimum_dispatches} 次生产路径派发，当前 {} 次",
+                stage_id.label(),
+                run.dispatch_count
+            )));
         }
         let now = self.now();
         let observation = CompatibilityLabObservation {
@@ -1298,8 +1687,13 @@ impl CompatibilityLabService {
         updated.observations.push(observation);
         updated.updated_at = now;
         let stage_detail = if status == CompatibilityLabStageStatus::Satisfied {
-            let report = evidence_report.as_ref().expect("validated evidence report exists for satisfied observation");
-            let basename = Path::new(normalized_evidence_path.as_deref().unwrap_or_default()).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let report = evidence_report
+                .as_ref()
+                .expect("validated evidence report exists for satisfied observation");
+            let basename = Path::new(normalized_evidence_path.as_deref().unwrap_or_default())
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
             format!("{detail} · 证据 {basename}（{}）", report.summary())
         } else {
             detail.to_owned()
@@ -1307,8 +1701,10 @@ impl CompatibilityLabService {
         set_stage(&mut updated, stage_id, status, stage_detail, now)?;
         updated.updated_at = now;
         if status == CompatibilityLabStageStatus::Satisfied {
-            let audit =
-                evidence_audit(&updated).into_iter().find(|entry| entry.stage_id == stage_id).ok_or_else(|| CompatibilityLabError::Evidence("无法复核刚记录的证据".into()))?;
+            let audit = evidence_audit(&updated)
+                .into_iter()
+                .find(|entry| entry.stage_id == stage_id)
+                .ok_or_else(|| CompatibilityLabError::Evidence("无法复核刚记录的证据".into()))?;
             if !audit.report.is_valid {
                 return Err(CompatibilityLabError::Evidence(audit.report.reason));
             }
@@ -1317,35 +1713,75 @@ impl CompatibilityLabService {
         Ok(updated)
     }
 
-    pub fn export_run(&self, run: &CompatibilityLabRun) -> CompatibilityLabResult<CompatibilityLabRun> {
+    pub fn export_run(
+        &self,
+        run: &CompatibilityLabRun,
+    ) -> CompatibilityLabResult<CompatibilityLabRun> {
         let problems = evidence_problems(run);
         let now = self.now();
         if !problems.is_empty() {
             let detail = format!("证据导出被拒绝：{}", problems.join("；"));
             let mut failed = run.clone();
-            set_stage(&mut failed, CompatibilityLabStageId::EvidenceExport, CompatibilityLabStageStatus::Failed, &detail, now)?;
+            set_stage(
+                &mut failed,
+                CompatibilityLabStageId::EvidenceExport,
+                CompatibilityLabStageStatus::Failed,
+                &detail,
+                now,
+            )?;
             failed.updated_at = now;
             self.store.save_run(&failed)?;
             return Err(CompatibilityLabError::Evidence(detail));
         }
         if !is_safe_identifier(&run.id) {
-            return Err(CompatibilityLabError::InvalidInput("run.id 不是可安全导出的标识符".into()));
+            return Err(CompatibilityLabError::InvalidInput(
+                "run.id 不是可安全导出的标识符".into(),
+            ));
         }
-        let base = self.store.path().parent().filter(|parent| !parent.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
-        let export_path = normalize_absolute(&base.join(COMPATIBILITY_LAB_EVIDENCE_DIRECTORY).join(&run.id).join("run.json"))
-            .ok_or_else(|| CompatibilityLabError::Persistence("无法解析证据导出目录".into()))?;
+        let base = self
+            .store
+            .path()
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let export_path = normalize_absolute(
+            &base
+                .join(COMPATIBILITY_LAB_EVIDENCE_DIRECTORY)
+                .join(&run.id)
+                .join("run.json"),
+        )
+        .ok_or_else(|| CompatibilityLabError::Persistence("无法解析证据导出目录".into()))?;
         let export_path_text = export_path.to_string_lossy().into_owned();
         let mut exported = run.clone();
-        set_stage(&mut exported, CompatibilityLabStageId::EvidenceExport, CompatibilityLabStageStatus::Satisfied, format!("证据已导出：{export_path_text}"), now)?;
+        set_stage(
+            &mut exported,
+            CompatibilityLabStageId::EvidenceExport,
+            CompatibilityLabStageStatus::Satisfied,
+            format!("证据已导出：{export_path_text}"),
+            now,
+        )?;
         exported.evidence_path = Some(export_path_text);
         exported.updated_at = now;
         let document = build_evidence_export_document(&exported, now)?;
         if let Some(parent) = export_path.parent() {
-            fs::create_dir_all(parent).map_err(|error| CompatibilityLabError::Persistence(format!("无法创建证据导出目录 {}：{error}", parent.display())))?;
+            fs::create_dir_all(parent).map_err(|error| {
+                CompatibilityLabError::Persistence(format!(
+                    "无法创建证据导出目录 {}：{error}",
+                    parent.display()
+                ))
+            })?;
         }
-        let mut bytes = serde_json::to_vec_pretty(&document).map_err(|error| CompatibilityLabError::Persistence(format!("无法序列化证据导出文档：{error}")))?;
+        let mut bytes = serde_json::to_vec_pretty(&document).map_err(|error| {
+            CompatibilityLabError::Persistence(format!("无法序列化证据导出文档：{error}"))
+        })?;
         bytes.push(b'\n');
-        fs::write(&export_path, bytes).map_err(|error| CompatibilityLabError::Persistence(format!("无法写入证据导出文件 {}：{error}", export_path.display())))?;
+        fs::write(&export_path, bytes).map_err(|error| {
+            CompatibilityLabError::Persistence(format!(
+                "无法写入证据导出文件 {}：{error}",
+                export_path.display()
+            ))
+        })?;
         self.store.save_run(&exported)?;
         Ok(exported)
     }
@@ -1353,7 +1789,11 @@ impl CompatibilityLabService {
 
 fn diagnostic(error: String, elapsed_ms: u128) -> String {
     let normalized = error.trim();
-    let base = if normalized.is_empty() { "未知错误".to_owned() } else { normalized.to_owned() };
+    let base = if normalized.is_empty() {
+        "未知错误".to_owned()
+    } else {
+        normalized.to_owned()
+    };
     let combined = format!("{base}（耗时 {elapsed_ms} ms）");
     combined.chars().take(MAXIMUM_DIAGNOSTIC_LENGTH).collect()
 }
@@ -1366,9 +1806,18 @@ fn set_stage(
     now: OffsetDateTime,
 ) -> CompatibilityLabResult<()> {
     if status == CompatibilityLabStageStatus::NotRequired && !id.allows_not_required() {
-        return Err(CompatibilityLabError::Evidence(format!("{} 不能标记为无需执行；只有能力驱动的运行组件阶段可以", id.label())));
+        return Err(CompatibilityLabError::Evidence(format!(
+            "{} 不能标记为无需执行；只有能力驱动的运行组件阶段可以",
+            id.label()
+        )));
     }
-    let stage = run.stages.iter_mut().find(|stage| stage.id == id).ok_or_else(|| CompatibilityLabError::InvalidInput(format!("运行缺少阶段：{}", id.as_str())))?;
+    let stage = run
+        .stages
+        .iter_mut()
+        .find(|stage| stage.id == id)
+        .ok_or_else(|| {
+            CompatibilityLabError::InvalidInput(format!("运行缺少阶段：{}", id.as_str()))
+        })?;
     stage.status = status;
     stage.detail = detail.into();
     stage.updated_at = Some(now);
@@ -1409,7 +1858,11 @@ fn append_automated_observation(
 }
 
 pub fn normalize_absolute(path: &Path) -> Option<PathBuf> {
-    let absolute = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().ok()?.join(path) };
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(path)
+    };
     let mut normalized = PathBuf::new();
     for component in absolute.components() {
         use std::path::Component;
@@ -1431,7 +1884,11 @@ pub fn normalize_absolute(path: &Path) -> Option<PathBuf> {
 fn normalized_path_key(path: &Path) -> Option<String> {
     let normalized = normalize_absolute(path)?;
     let text = normalized.to_string_lossy().replace('\\', "/");
-    if cfg!(windows) { Some(text.to_lowercase()) } else { Some(text) }
+    if cfg!(windows) {
+        Some(text.to_lowercase())
+    } else {
+        Some(text)
+    }
 }
 
 pub fn is_lab_owned_evidence_path(path: &str, run: &CompatibilityLabRun) -> bool {
@@ -1447,38 +1904,63 @@ pub fn is_lab_owned_evidence_path(path: &str, run: &CompatibilityLabRun) -> bool
     path_key == exported_key
 }
 
-const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "jfif", "gif", "bmp", "webp", "tif", "tiff"];
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "jfif", "gif", "bmp", "webp", "tif", "tiff",
+];
 const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "webm", "mkv", "avi"];
 const AUDIO_EXTENSIONS: &[&str] = &["wav", "mp3", "ogg", "oga", "opus", "flac", "m4a", "aac"];
 
-pub const fn accepted_evidence_kinds(stage_id: CompatibilityLabStageId) -> &'static [CompatibilityLabEvidenceKind] {
+pub const fn accepted_evidence_kinds(
+    stage_id: CompatibilityLabStageId,
+) -> &'static [CompatibilityLabEvidenceKind] {
     match stage_id {
-        CompatibilityLabStageId::FirstFrame | CompatibilityLabStageId::NormalExit | CompatibilityLabStageId::SecondLaunch => {
-            &[CompatibilityLabEvidenceKind::Image, CompatibilityLabEvidenceKind::Video]
-        }
+        CompatibilityLabStageId::FirstFrame
+        | CompatibilityLabStageId::NormalExit
+        | CompatibilityLabStageId::SecondLaunch => &[
+            CompatibilityLabEvidenceKind::Image,
+            CompatibilityLabEvidenceKind::Video,
+        ],
         CompatibilityLabStageId::Input => &[CompatibilityLabEvidenceKind::Video],
-        CompatibilityLabStageId::Audio => &[CompatibilityLabEvidenceKind::Audio, CompatibilityLabEvidenceKind::Video],
+        CompatibilityLabStageId::Audio => &[
+            CompatibilityLabEvidenceKind::Audio,
+            CompatibilityLabEvidenceKind::Video,
+        ],
         _ => &[],
     }
 }
 
 pub const fn evidence_requirement_label(stage_id: CompatibilityLabStageId) -> &'static str {
     match stage_id {
-        CompatibilityLabStageId::FirstFrame => "游戏画面截图（PNG/JPG/WebP，至少 320×240）或同一段录屏（MP4/MOV/WebM/MKV/AVI）",
-        CompatibilityLabStageId::Input => "能证明操作响应的录屏（MP4/MOV/WebM/MKV/AVI），静态截图无法证明输入响应",
-        CompatibilityLabStageId::Audio => "真实录音（WAV/MP3/OGG/FLAC/M4A/AAC）或带声音的录屏，并勾选“确实听到声音”的人工确认；观察说明只是补充，不能代替该确认",
-        CompatibilityLabStageId::NormalExit => "退出后的截图或覆盖退出过程的录屏，且必须晚于对应的一次生产派发",
+        CompatibilityLabStageId::FirstFrame => {
+            "游戏画面截图（PNG/JPG/WebP，至少 320×240）或同一段录屏（MP4/MOV/WebM/MKV/AVI）"
+        }
+        CompatibilityLabStageId::Input => {
+            "能证明操作响应的录屏（MP4/MOV/WebM/MKV/AVI），静态截图无法证明输入响应"
+        }
+        CompatibilityLabStageId::Audio => {
+            "真实录音（WAV/MP3/OGG/FLAC/M4A/AAC）或带声音的录屏，并勾选“确实听到声音”的人工确认；观察说明只是补充，不能代替该确认"
+        }
+        CompatibilityLabStageId::NormalExit => {
+            "退出后的截图或覆盖退出过程的录屏，且必须晚于对应的一次生产派发"
+        }
         CompatibilityLabStageId::SecondLaunch => "第二次启动的截图或录屏，且必须晚于第二次生产派发",
         _ => "该阶段不需要人工证据",
     }
 }
 
 fn accepted_kind_label(stage_id: CompatibilityLabStageId) -> String {
-    accepted_evidence_kinds(stage_id).iter().map(|kind| kind.as_str()).collect::<Vec<_>>().join(" / ")
+    accepted_evidence_kinds(stage_id)
+        .iter()
+        .map(|kind| kind.as_str())
+        .collect::<Vec<_>>()
+        .join(" / ")
 }
 
 fn extension_for(path: &str) -> String {
-    Path::new(path.trim()).extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default()
+    Path::new(path.trim())
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 pub fn probe_evidence_artifact(path: &str) -> CompatibilityLabEvidenceReport {
@@ -1500,26 +1982,38 @@ pub fn probe_evidence_artifact(path: &str) -> CompatibilityLabEvidenceReport {
     if length < MINIMUM_ARTIFACT_BYTES {
         return CompatibilityLabEvidenceReport::rejected(format!(
             "证据文件过小，无法作为真实画面或录音：{}（{length} 字节）",
-            file_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+            file_path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
     }
     let mut file = match File::open(file_path) {
         Ok(file) => file,
         Err(error) => {
-            return CompatibilityLabEvidenceReport::rejected(format!("无法读取证据文件 {}：{error}", file_path.display()));
+            return CompatibilityLabEvidenceReport::rejected(format!(
+                "无法读取证据文件 {}：{error}",
+                file_path.display()
+            ));
         }
     };
     let mut head = [0_u8; 64];
     let head_length = match file.read(&mut head) {
         Ok(read) => read,
         Err(error) => {
-            return CompatibilityLabEvidenceReport::rejected(format!("无法读取证据文件头 {}：{error}", file_path.display()));
+            return CompatibilityLabEvidenceReport::rejected(format!(
+                "无法读取证据文件头 {}：{error}",
+                file_path.display()
+            ));
         }
     };
     let Some(report) = probe_artifact(&mut file, file_path, length, &head[..head_length]) else {
         return CompatibilityLabEvidenceReport::rejected(format!(
             "证据文件不是可校验的图片、视频或音频容器：{}",
-            file_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+            file_path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
     };
     report
@@ -1529,14 +2023,21 @@ fn dispatch_times(run: &CompatibilityLabRun) -> Vec<OffsetDateTime> {
     let mut times = run
         .observations
         .iter()
-        .filter(|observation| observation.signal == Some(CompatibilityLabAutomatedSignal::LaunchDispatched) && observation.status == CompatibilityLabStageStatus::Satisfied)
+        .filter(|observation| {
+            observation.signal == Some(CompatibilityLabAutomatedSignal::LaunchDispatched)
+                && observation.status == CompatibilityLabStageStatus::Satisfied
+        })
         .map(|observation| observation.recorded_at)
         .collect::<Vec<_>>();
     times.sort();
     times
 }
 
-pub fn validate_manual_evidence(stage_id: CompatibilityLabStageId, observation: &CompatibilityLabObservation, run: &CompatibilityLabRun) -> CompatibilityLabEvidenceReport {
+pub fn validate_manual_evidence(
+    stage_id: CompatibilityLabStageId,
+    observation: &CompatibilityLabObservation,
+    run: &CompatibilityLabRun,
+) -> CompatibilityLabEvidenceReport {
     if !stage_id.requires_manual_observation() {
         return CompatibilityLabEvidenceReport::rejected("不是人工观察阶段");
     }
@@ -1550,11 +2051,22 @@ pub fn validate_manual_evidence(stage_id: CompatibilityLabStageId, observation: 
         return CompatibilityLabEvidenceReport::rejected("观察记录时间早于本次运行开始时间");
     }
     let dispatch_times = dispatch_times(run);
-    let dispatch_index = if stage_id == CompatibilityLabStageId::SecondLaunch { 1 } else { 0 };
-    let Some(anchor) = dispatch_times.get(dispatch_index).copied() else {
-        return CompatibilityLabEvidenceReport::rejected(format!("缺少第 {} 次生产路径派发的真实记录", dispatch_index + 1));
+    let dispatch_index = if stage_id == CompatibilityLabStageId::SecondLaunch {
+        1
+    } else {
+        0
     };
-    let floor = if anchor > run.started_at { anchor } else { run.started_at };
+    let Some(anchor) = dispatch_times.get(dispatch_index).copied() else {
+        return CompatibilityLabEvidenceReport::rejected(format!(
+            "缺少第 {} 次生产路径派发的真实记录",
+            dispatch_index + 1
+        ));
+    };
+    let floor = if anchor > run.started_at {
+        anchor
+    } else {
+        run.started_at
+    };
     if observation.recorded_at < floor {
         return CompatibilityLabEvidenceReport::rejected("观察记录早于对应的生产派发时间");
     }
@@ -1573,19 +2085,32 @@ pub fn validate_manual_evidence(stage_id: CompatibilityLabStageId, observation: 
         return report;
     }
     if Some(report.bytes) != observation.evidence_bytes {
-        return CompatibilityLabEvidenceReport::rejected(format!("证据文件在记录后被替换：记录 {} 字节，当前 {} 字节", observation.evidence_bytes.unwrap_or(0), report.bytes));
+        return CompatibilityLabEvidenceReport::rejected(format!(
+            "证据文件在记录后被替换：记录 {} 字节，当前 {} 字节",
+            observation.evidence_bytes.unwrap_or(0),
+            report.bytes
+        ));
     }
-    let modified_at = fs::metadata(path).ok().and_then(|metadata| metadata.modified().ok()).map(OffsetDateTime::from);
+    let modified_at = fs::metadata(path)
+        .ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .map(OffsetDateTime::from);
     let Some(modified_at) = modified_at else {
         return CompatibilityLabEvidenceReport::rejected(format!(
             "无法读取证据文件时间戳：{}",
-            Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+            Path::new(path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
     };
     if modified_at < earliest {
         return CompatibilityLabEvidenceReport::rejected(format!(
             "证据文件早于本次运行或对应的生产派发，属于旧证据：{}",
-            Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+            Path::new(path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
     }
     let accepted = accepted_evidence_kinds(stage_id);
@@ -1598,11 +2123,16 @@ pub fn validate_manual_evidence(stage_id: CompatibilityLabStageId, observation: 
             stage_id.label(),
             accepted_kind_label(stage_id),
             kind.as_str(),
-            Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+            Path::new(path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
     }
     if stage_id == CompatibilityLabStageId::Audio && !observation.audio_heard {
-        return CompatibilityLabEvidenceReport::rejected("音频阶段需要人工明确勾选“确实听到声音”，观察说明不能代替该确认");
+        return CompatibilityLabEvidenceReport::rejected(
+            "音频阶段需要人工明确勾选“确实听到声音”，观察说明不能代替该确认",
+        );
     }
     report
 }
@@ -1619,9 +2149,15 @@ pub fn evidence_audit(run: &CompatibilityLabRun) -> Vec<CompatibilityLabEvidence
         }
         let report = validate_manual_evidence(stage_id, observation, run);
         let index = audits.len();
-        audits.push(CompatibilityLabEvidenceAudit { stage_id, observation: observation.clone(), report });
+        audits.push(CompatibilityLabEvidenceAudit {
+            stage_id,
+            observation: observation.clone(),
+            report,
+        });
         let current = &audits[index];
-        if !current.report.is_valid || current.report.kind == Some(CompatibilityLabEvidenceKind::Video) {
+        if !current.report.is_valid
+            || current.report.kind == Some(CompatibilityLabEvidenceKind::Video)
+        {
             continue;
         }
         let Some(path) = current.observation.evidence_path.as_deref() else {
@@ -1630,35 +2166,54 @@ pub fn evidence_audit(run: &CompatibilityLabRun) -> Vec<CompatibilityLabEvidence
         let Some(path_key) = normalized_path_key(Path::new(path)) else {
             continue;
         };
-        let key = format!("{path_key}|{}", current.observation.evidence_bytes.unwrap_or(0));
+        let key = format!(
+            "{path_key}|{}",
+            current.observation.evidence_bytes.unwrap_or(0)
+        );
         owners.entry(key).or_default().push(index);
     }
     for indexes in owners.values() {
         if indexes.len() < 2 {
             continue;
         }
-        let labels = indexes.iter().map(|index| audits[*index].stage_id.label()).collect::<Vec<_>>().join("、");
+        let labels = indexes
+            .iter()
+            .map(|index| audits[*index].stage_id.label())
+            .collect::<Vec<_>>()
+            .join("、");
         for index in indexes.iter().skip(1) {
             let audit = &mut audits[*index];
-            audit.report = CompatibilityLabEvidenceReport::rejected(format!("同一份静态证据被复用于多个阶段：{labels}；静态截图或录音只能证明一个阶段，除了一整段录屏"));
+            audit.report = CompatibilityLabEvidenceReport::rejected(format!(
+                "同一份静态证据被复用于多个阶段：{labels}；静态截图或录音只能证明一个阶段，除了一整段录屏"
+            ));
         }
     }
     audits
 }
 
 pub fn evidence_problems(run: &CompatibilityLabRun) -> Vec<String> {
-    evidence_audit(run).into_iter().filter(|audit| !audit.report.is_valid).map(|audit| format!("{}：{}", audit.stage_id.label(), audit.report.reason)).collect()
+    evidence_audit(run)
+        .into_iter()
+        .filter(|audit| !audit.report.is_valid)
+        .map(|audit| format!("{}：{}", audit.stage_id.label(), audit.report.reason))
+        .collect()
 }
 
 pub fn evaluate_outcome(run: &CompatibilityLabRun) -> CompatibilityLabOutcome {
-    if run.stages.iter().any(|stage| stage.status == CompatibilityLabStageStatus::Failed) {
+    if run
+        .stages
+        .iter()
+        .any(|stage| stage.status == CompatibilityLabStageStatus::Failed)
+    {
         return CompatibilityLabOutcome::Failed;
     }
     for stage in &run.stages {
         if stage.status == CompatibilityLabStageStatus::Satisfied {
             continue;
         }
-        if stage.status == CompatibilityLabStageStatus::NotRequired && stage.id.allows_not_required() {
+        if stage.status == CompatibilityLabStageStatus::NotRequired
+            && stage.id.allows_not_required()
+        {
             continue;
         }
         return CompatibilityLabOutcome::Incomplete;
@@ -1705,7 +2260,10 @@ struct EvidenceExportDocument {
     manual_observations: Vec<Value>,
 }
 
-fn evidence_validation_json(run: &CompatibilityLabRun, observation: &CompatibilityLabObservation) -> Value {
+fn evidence_validation_json(
+    run: &CompatibilityLabRun,
+    observation: &CompatibilityLabObservation,
+) -> Value {
     let Some(stage_id) = observation.stage_id else {
         return json!({"validated": false});
     };
@@ -1724,14 +2282,22 @@ fn evidence_validation_json(run: &CompatibilityLabRun, observation: &Compatibili
     })
 }
 
-fn build_evidence_export_document(run: &CompatibilityLabRun, exported_at: OffsetDateTime) -> CompatibilityLabResult<EvidenceExportDocument> {
+fn build_evidence_export_document(
+    run: &CompatibilityLabRun,
+    exported_at: OffsetDateTime,
+) -> CompatibilityLabResult<EvidenceExportDocument> {
     let automated_signals = run
         .automated_observations()
         .into_iter()
         .map(|observation| {
-            let mut value = serde_json::to_value(observation).map_err(|error| CompatibilityLabError::Persistence(format!("无法序列化自动信号：{error}")))?;
+            let mut value = serde_json::to_value(observation).map_err(|error| {
+                CompatibilityLabError::Persistence(format!("无法序列化自动信号：{error}"))
+            })?;
             if let Some(object) = value.as_object_mut() {
-                object.insert("observationSource".into(), Value::String("automatedSignal".into()));
+                object.insert(
+                    "observationSource".into(),
+                    Value::String("automatedSignal".into()),
+                );
             }
             Ok(value)
         })
@@ -1740,10 +2306,18 @@ fn build_evidence_export_document(run: &CompatibilityLabRun, exported_at: Offset
         .manual_observations()
         .into_iter()
         .map(|observation| {
-            let mut value = serde_json::to_value(observation).map_err(|error| CompatibilityLabError::Persistence(format!("无法序列化人工观察：{error}")))?;
+            let mut value = serde_json::to_value(observation).map_err(|error| {
+                CompatibilityLabError::Persistence(format!("无法序列化人工观察：{error}"))
+            })?;
             if let Some(object) = value.as_object_mut() {
-                object.insert("observationSource".into(), Value::String("manualObserved".into()));
-                object.insert("evidenceValidation".into(), evidence_validation_json(run, observation));
+                object.insert(
+                    "observationSource".into(),
+                    Value::String("manualObserved".into()),
+                );
+                object.insert(
+                    "evidenceValidation".into(),
+                    evidence_validation_json(run, observation),
+                );
             }
             Ok(value)
         })
@@ -1785,23 +2359,33 @@ fn ascii(data: &[u8], offset: usize, length: usize) -> &str {
 }
 
 fn read_u16_le(data: &[u8], offset: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(data.get(offset..offset + 2)?.try_into().ok()?))
+    Some(u16::from_le_bytes(
+        data.get(offset..offset + 2)?.try_into().ok()?,
+    ))
 }
 
 fn read_u32_le(data: &[u8], offset: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(data.get(offset..offset + 4)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        data.get(offset..offset + 4)?.try_into().ok()?,
+    ))
 }
 
 fn read_u16_be(data: &[u8], offset: usize) -> Option<u16> {
-    Some(u16::from_be_bytes(data.get(offset..offset + 2)?.try_into().ok()?))
+    Some(u16::from_be_bytes(
+        data.get(offset..offset + 2)?.try_into().ok()?,
+    ))
 }
 
 fn read_u32_be(data: &[u8], offset: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(data.get(offset..offset + 4)?.try_into().ok()?))
+    Some(u32::from_be_bytes(
+        data.get(offset..offset + 4)?.try_into().ok()?,
+    ))
 }
 
 fn read_u64_be(data: &[u8], offset: usize) -> Option<u64> {
-    Some(u64::from_be_bytes(data.get(offset..offset + 8)?.try_into().ok()?))
+    Some(u64::from_be_bytes(
+        data.get(offset..offset + 8)?.try_into().ok()?,
+    ))
 }
 
 fn read_slice_at(file: &mut File, offset: u64, length: usize, file_length: u64) -> Option<Vec<u8>> {
@@ -1815,7 +2399,12 @@ fn read_slice_at(file: &mut File, offset: u64, length: usize, file_length: u64) 
     Some(buffer)
 }
 
-fn probe_artifact(file: &mut File, path: &Path, length: u64, head: &[u8]) -> Option<CompatibilityLabEvidenceReport> {
+fn probe_artifact(
+    file: &mut File,
+    path: &Path,
+    length: u64,
+    head: &[u8],
+) -> Option<CompatibilityLabEvidenceReport> {
     if head.len() < 12 {
         return None;
     }
@@ -1851,7 +2440,11 @@ fn probe_artifact(file: &mut File, path: &Path, length: u64, head: &[u8]) -> Opt
         return Some(audio_report(length, &extension, validate_ogg(file, length)));
     }
     if &head[..4] == b"fLaC" {
-        return Some(audio_report(length, &extension, validate_flac(file, length)));
+        return Some(audio_report(
+            length,
+            &extension,
+            validate_flac(file, length),
+        ));
     }
     if starts_with(head, b"ID3") {
         return Some(audio_report(length, &extension, validate_mp3(file, length)));
@@ -1867,39 +2460,72 @@ fn probe_artifact(file: &mut File, path: &Path, length: u64, head: &[u8]) -> Opt
 
 fn image_report(file: &mut File, length: u64, extension: &str) -> CompatibilityLabEvidenceReport {
     match image_dimensions(file) {
-        Ok((width, height)) => validated_report(CompatibilityLabEvidenceKind::Image, extension, length, IMAGE_EXTENSIONS, Some(width), Some(height), 0),
+        Ok((width, height)) => validated_report(
+            CompatibilityLabEvidenceKind::Image,
+            extension,
+            length,
+            IMAGE_EXTENSIONS,
+            Some(width),
+            Some(height),
+            0,
+        ),
         Err(_) => CompatibilityLabEvidenceReport::rejected("图片容器无法解码，不是真实截图"),
     }
 }
 
 fn image_dimensions(file: &mut File) -> Result<(u32, u32), String> {
-    let header = read_slice_at(file, 0, 8, u64::MAX).ok_or_else(|| "unreadable image".to_owned())?;
+    let header =
+        read_slice_at(file, 0, 8, u64::MAX).ok_or_else(|| "unreadable image".to_owned())?;
     if header.starts_with(&[0x49, 0x49, 0x2A, 0x00]) {
         return tiff_dimensions(file, false);
     }
     if header.starts_with(&[0x4D, 0x4D, 0x00, 0x2A]) {
         return tiff_dimensions(file, true);
     }
-    file.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
-    let reader = ImageReader::new(BufReader::new(&mut *file)).with_guessed_format().map_err(|error| error.to_string())?;
+    file.seek(SeekFrom::Start(0))
+        .map_err(|error| error.to_string())?;
+    let reader = ImageReader::new(BufReader::new(&mut *file))
+        .with_guessed_format()
+        .map_err(|error| error.to_string())?;
     reader.into_dimensions().map_err(|error| error.to_string())
 }
 
 fn tiff_dimensions(file: &mut File, big_endian: bool) -> Result<(u32, u32), String> {
     let length = file.metadata().map_err(|error| error.to_string())?.len();
-    let header = read_slice_at(file, 0, 8, length).ok_or_else(|| "TIFF header truncated".to_owned())?;
-    let ifd_offset = if big_endian { read_u32_be(&header, 4) } else { read_u32_le(&header, 4) }.ok_or_else(|| "TIFF IFD offset missing".to_owned())? as u64;
-    let count_bytes = read_slice_at(file, ifd_offset, 2, length).ok_or_else(|| "TIFF IFD truncated".to_owned())?;
-    let entry_count = if big_endian { read_u16_be(&count_bytes, 0) } else { read_u16_le(&count_bytes, 0) }.ok_or_else(|| "TIFF IFD count missing".to_owned())? as usize;
+    let header =
+        read_slice_at(file, 0, 8, length).ok_or_else(|| "TIFF header truncated".to_owned())?;
+    let ifd_offset = if big_endian {
+        read_u32_be(&header, 4)
+    } else {
+        read_u32_le(&header, 4)
+    }
+    .ok_or_else(|| "TIFF IFD offset missing".to_owned())? as u64;
+    let count_bytes = read_slice_at(file, ifd_offset, 2, length)
+        .ok_or_else(|| "TIFF IFD truncated".to_owned())?;
+    let entry_count = if big_endian {
+        read_u16_be(&count_bytes, 0)
+    } else {
+        read_u16_le(&count_bytes, 0)
+    }
+    .ok_or_else(|| "TIFF IFD count missing".to_owned())? as usize;
     if entry_count == 0 || entry_count > 4096 {
         return Err("TIFF IFD entry count invalid".into());
     }
-    let entries = read_slice_at(file, ifd_offset + 2, entry_count.saturating_mul(12), length).ok_or_else(|| "TIFF entries truncated".to_owned())?;
+    let entries = read_slice_at(file, ifd_offset + 2, entry_count.saturating_mul(12), length)
+        .ok_or_else(|| "TIFF entries truncated".to_owned())?;
     let mut width = None;
     let mut height = None;
     for entry in entries.chunks_exact(12) {
-        let tag = if big_endian { read_u16_be(entry, 0) } else { read_u16_le(entry, 0) };
-        let field_type = if big_endian { read_u16_be(entry, 2) } else { read_u16_le(entry, 2) };
+        let tag = if big_endian {
+            read_u16_be(entry, 0)
+        } else {
+            read_u16_le(entry, 0)
+        };
+        let field_type = if big_endian {
+            read_u16_be(entry, 2)
+        } else {
+            read_u16_le(entry, 2)
+        };
         let value = match (field_type, big_endian) {
             (Some(3), true) => read_u16_be(entry, 8).map(u32::from),
             (Some(3), false) => read_u16_le(entry, 8).map(u32::from),
@@ -1919,17 +2545,31 @@ fn tiff_dimensions(file: &mut File, big_endian: bool) -> Result<(u32, u32), Stri
     }
 }
 
-fn audio_report(length: u64, extension: &str, validation: Result<(), String>) -> CompatibilityLabEvidenceReport {
+fn audio_report(
+    length: u64,
+    extension: &str,
+    validation: Result<(), String>,
+) -> CompatibilityLabEvidenceReport {
     if let Err(reason) = validation {
         return CompatibilityLabEvidenceReport::rejected(reason);
     }
-    validated_report(CompatibilityLabEvidenceKind::Audio, extension, length, AUDIO_EXTENSIONS, None, None, 0)
+    validated_report(
+        CompatibilityLabEvidenceKind::Audio,
+        extension,
+        length,
+        AUDIO_EXTENSIONS,
+        None,
+        None,
+        0,
+    )
 }
 
 fn validate_wav(file: &mut File, length: u64) -> Result<(), String> {
     let header = read_slice_at(file, 0, 12, length).ok_or_else(|| "WAV 文件头不完整".to_owned())?;
     let riff_size = read_u32_le(&header, 4).ok_or_else(|| "WAV RIFF 长度缺失".to_owned())? as u64;
-    let riff_end = riff_size.checked_add(8).ok_or_else(|| "WAV RIFF 长度溢出".to_owned())?;
+    let riff_end = riff_size
+        .checked_add(8)
+        .ok_or_else(|| "WAV RIFF 长度溢出".to_owned())?;
     if riff_end < 12 || riff_end > length {
         return Err("WAV RIFF 长度超出文件".into());
     }
@@ -1939,10 +2579,13 @@ fn validate_wav(file: &mut File, length: u64) -> Result<(), String> {
     let mut chunks = 0;
     while offset + 8 <= riff_end && chunks < 4096 {
         chunks += 1;
-        let chunk_header = read_slice_at(file, offset, 8, length).ok_or_else(|| "WAV 块头不完整".to_owned())?;
+        let chunk_header =
+            read_slice_at(file, offset, 8, length).ok_or_else(|| "WAV 块头不完整".to_owned())?;
         let chunk_size = read_u32_le(&chunk_header, 4).unwrap_or(0) as u64;
         let payload = offset + 8;
-        let end = payload.checked_add(chunk_size).ok_or_else(|| "WAV 块长度溢出".to_owned())?;
+        let end = payload
+            .checked_add(chunk_size)
+            .ok_or_else(|| "WAV 块长度溢出".to_owned())?;
         if end > riff_end || end > length {
             return Err("WAV 块长度超出文件".into());
         }
@@ -1950,7 +2593,8 @@ fn validate_wav(file: &mut File, length: u64) -> Result<(), String> {
             if chunk_size < 16 {
                 return Err("WAV fmt 块过短".into());
             }
-            let format = read_slice_at(file, payload, 16, length).ok_or_else(|| "WAV fmt 块不完整".to_owned())?;
+            let format = read_slice_at(file, payload, 16, length)
+                .ok_or_else(|| "WAV fmt 块不完整".to_owned())?;
             let audio_format = read_u16_le(&format, 0).unwrap_or(0);
             let channels = read_u16_le(&format, 2).unwrap_or(0);
             let sample_rate = read_u32_le(&format, 4).unwrap_or(0);
@@ -1967,7 +2611,11 @@ fn validate_wav(file: &mut File, length: u64) -> Result<(), String> {
         }
         offset = end + (chunk_size & 1);
     }
-    if found_format && found_data { Ok(()) } else { Err("WAV 缺少有效的 fmt 或 data 块".into()) }
+    if found_format && found_data {
+        Ok(())
+    } else {
+        Err("WAV 缺少有效的 fmt 或 data 块".into())
+    }
 }
 
 fn validate_flac(file: &mut File, length: u64) -> Result<(), String> {
@@ -1979,12 +2627,17 @@ fn validate_flac(file: &mut File, length: u64) -> Result<(), String> {
     let mut saw_stream_info = false;
     let mut terminated = false;
     for _ in 0..128 {
-        let block_header = read_slice_at(file, offset, 4, length).ok_or_else(|| "FLAC 元数据块不完整".to_owned())?;
+        let block_header = read_slice_at(file, offset, 4, length)
+            .ok_or_else(|| "FLAC 元数据块不完整".to_owned())?;
         let last = block_header[0] & 0x80 != 0;
         let block_type = block_header[0] & 0x7F;
-        let block_length = ((block_header[1] as u64) << 16) | ((block_header[2] as u64) << 8) | block_header[3] as u64;
+        let block_length = ((block_header[1] as u64) << 16)
+            | ((block_header[2] as u64) << 8)
+            | block_header[3] as u64;
         let payload = offset + 4;
-        let end = payload.checked_add(block_length).ok_or_else(|| "FLAC 元数据长度溢出".to_owned())?;
+        let end = payload
+            .checked_add(block_length)
+            .ok_or_else(|| "FLAC 元数据长度溢出".to_owned())?;
         if end > length {
             return Err("FLAC 元数据块超出文件".into());
         }
@@ -1992,8 +2645,11 @@ fn validate_flac(file: &mut File, length: u64) -> Result<(), String> {
             if block_length != 34 {
                 return Err("FLAC STREAMINFO 长度无效".into());
             }
-            let info = read_slice_at(file, payload, 34, length).ok_or_else(|| "FLAC STREAMINFO 不完整".to_owned())?;
-            let sample_rate = (u32::from(info[10]) << 12) | (u32::from(info[11]) << 4) | (u32::from(info[12]) >> 4);
+            let info = read_slice_at(file, payload, 34, length)
+                .ok_or_else(|| "FLAC STREAMINFO 不完整".to_owned())?;
+            let sample_rate = (u32::from(info[10]) << 12)
+                | (u32::from(info[11]) << 4)
+                | (u32::from(info[12]) >> 4);
             let channels = ((info[12] >> 1) & 0x07) + 1;
             let bits_per_sample = ((u32::from(info[12] & 1) << 4) | u32::from(info[13] >> 4)) + 1;
             if sample_rate == 0 || channels == 0 || bits_per_sample < 4 {
@@ -2007,7 +2663,11 @@ fn validate_flac(file: &mut File, length: u64) -> Result<(), String> {
             break;
         }
     }
-    if !saw_stream_info || !terminated || offset >= length { Err("FLAC 缺少 STREAMINFO 或音频帧".into()) } else { Ok(()) }
+    if !saw_stream_info || !terminated || offset >= length {
+        Err("FLAC 缺少 STREAMINFO 或音频帧".into())
+    } else {
+        Ok(())
+    }
 }
 
 fn validate_ogg(file: &mut File, length: u64) -> Result<(), String> {
@@ -2016,16 +2676,19 @@ fn validate_ogg(file: &mut File, length: u64) -> Result<(), String> {
         return Err("OGG 页头不合法".into());
     }
     let segments = header[26] as usize;
-    let table = read_slice_at(file, 27, segments, length).ok_or_else(|| "OGG 分段表不完整".to_owned())?;
+    let table =
+        read_slice_at(file, 27, segments, length).ok_or_else(|| "OGG 分段表不完整".to_owned())?;
     let payload_length: u64 = table.iter().map(|value| u64::from(*value)).sum();
     let payload_start = 27 + segments as u64;
     if payload_start + payload_length > length || payload_length == 0 {
         return Err("OGG 首包长度超出文件".into());
     }
     let probe_length = payload_length.min(8) as usize;
-    let probe = read_slice_at(file, payload_start, probe_length, length).ok_or_else(|| "OGG 首包不完整".to_owned())?;
-    let recognized =
-        starts_with(&probe, &[0x01]) && ascii(&probe, 1, 6) == "vorbis" || starts_with(&probe, b"OpusHead") || starts_with(&probe, &[0x7F]) && ascii(&probe, 1, 4) == "FLAC";
+    let probe = read_slice_at(file, payload_start, probe_length, length)
+        .ok_or_else(|| "OGG 首包不完整".to_owned())?;
+    let recognized = starts_with(&probe, &[0x01]) && ascii(&probe, 1, 6) == "vorbis"
+        || starts_with(&probe, b"OpusHead")
+        || starts_with(&probe, &[0x7F]) && ascii(&probe, 1, 4) == "FLAC";
     if !recognized {
         return Err("OGG 首包不是可识别的音频编码头".into());
     }
@@ -2050,16 +2713,27 @@ fn validate_mp3(file: &mut File, length: u64) -> Result<(), String> {
         if first[6..10].iter().any(|byte| byte & 0x80 != 0) {
             return Err("MP3 ID3 标签长度无效".into());
         }
-        let tag_size = ((first[6] as u64) << 21) | ((first[7] as u64) << 14) | ((first[8] as u64) << 7) | first[9] as u64;
+        let tag_size = ((first[6] as u64) << 21)
+            | ((first[7] as u64) << 14)
+            | ((first[8] as u64) << 7)
+            | first[9] as u64;
         let footer = if first[5] & 0x10 != 0 { 10 } else { 0 };
-        start = 10_u64.checked_add(tag_size).and_then(|value| value.checked_add(footer)).ok_or_else(|| "MP3 ID3 标签长度溢出".to_owned())?;
+        start = 10_u64
+            .checked_add(tag_size)
+            .and_then(|value| value.checked_add(footer))
+            .ok_or_else(|| "MP3 ID3 标签长度溢出".to_owned())?;
         if start >= length {
             return Err("MP3 仅有 ID3 标签，没有音频帧".into());
         }
     }
     let scan_length = (length - start).min(4096) as usize;
-    let scan = read_slice_at(file, start, scan_length.max(4), length).ok_or_else(|| "MP3 帧头不完整".to_owned())?;
-    if scan.windows(4).any(valid_mpeg_header) { Ok(()) } else { Err("MP3 没有有效的 MPEG 音频帧".into()) }
+    let scan = read_slice_at(file, start, scan_length.max(4), length)
+        .ok_or_else(|| "MP3 帧头不完整".to_owned())?;
+    if scan.windows(4).any(valid_mpeg_header) {
+        Ok(())
+    } else {
+        Err("MP3 没有有效的 MPEG 音频帧".into())
+    }
 }
 
 fn adts_frame_length(header: &[u8]) -> Option<usize> {
@@ -2075,7 +2749,9 @@ fn adts_frame_length(header: &[u8]) -> Option<usize> {
         return None;
     }
     let header_length = if header[1] & 0x01 == 0 { 7 } else { 9 };
-    let frame_length = ((usize::from(header[3] & 0x03)) << 11) | (usize::from(header[4]) << 3) | usize::from(header[5] >> 5);
+    let frame_length = ((usize::from(header[3] & 0x03)) << 11)
+        | (usize::from(header[4]) << 3)
+        | usize::from(header[5] >> 5);
     (frame_length >= header_length).then_some(frame_length)
 }
 
@@ -2091,15 +2767,22 @@ fn validate_aac(file: &mut File, length: u64) -> Result<(), String> {
             }
             return Err("AAC 帧尾字节不足".into());
         }
-        let header = read_slice_at(file, offset, 9, length).or_else(|| read_slice_at(file, offset, 7, length)).ok_or_else(|| "AAC 帧头不完整".to_owned())?;
-        let frame_length = adts_frame_length(&header).ok_or_else(|| "AAC 没有有效的 ADTS 音频帧".to_owned())?;
+        let header = read_slice_at(file, offset, 9, length)
+            .or_else(|| read_slice_at(file, offset, 7, length))
+            .ok_or_else(|| "AAC 帧头不完整".to_owned())?;
+        let frame_length =
+            adts_frame_length(&header).ok_or_else(|| "AAC 没有有效的 ADTS 音频帧".to_owned())?;
         if frame_length as u64 > remaining {
             return Err("AAC ADTS 帧长度超出文件".into());
         }
         offset += frame_length as u64;
         frames += 1;
     }
-    if frames == 0 { Err("AAC 没有有效的 ADTS 音频帧".into()) } else { Ok(()) }
+    if frames == 0 {
+        Err("AAC 没有有效的 ADTS 音频帧".into())
+    } else {
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2143,7 +2826,11 @@ fn boxes_in(file: &mut File, mut offset: u64, end: u64) -> Vec<IsoBox> {
         let Some(payload_start) = offset.checked_add(header_length) else {
             break;
         };
-        boxes.push(IsoBox { kind, payload_start, payload_end: box_end });
+        boxes.push(IsoBox {
+            kind,
+            payload_start,
+            payload_end: box_end,
+        });
         if box_end <= offset {
             break;
         }
@@ -2172,11 +2859,20 @@ fn iso_video_size(file: &mut File, moov: IsoBox) -> Option<(u32, u32)> {
     None
 }
 
-fn iso_bmff_report(file: &mut File, length: u64, extension: &str) -> CompatibilityLabEvidenceReport {
+fn iso_bmff_report(
+    file: &mut File,
+    length: u64,
+    extension: &str,
+) -> CompatibilityLabEvidenceReport {
     let top = boxes_in(file, 0, length);
     let has_ftyp = top.iter().any(|entry| &entry.kind == b"ftyp");
     let moov = top.iter().copied().find(|entry| &entry.kind == b"moov");
-    let media_bytes = top.iter().filter(|entry| &entry.kind == b"mdat").fold(0_u64, |total, entry| total.saturating_add(entry.payload_end.saturating_sub(entry.payload_start)));
+    let media_bytes = top
+        .iter()
+        .filter(|entry| &entry.kind == b"mdat")
+        .fold(0_u64, |total, entry| {
+            total.saturating_add(entry.payload_end.saturating_sub(entry.payload_start))
+        });
     let Some(moov) = moov else {
         return CompatibilityLabEvidenceReport::rejected("MP4/MOV 容器缺少 ftyp 或 moov 盒");
     };
@@ -2187,9 +2883,25 @@ fn iso_bmff_report(file: &mut File, length: u64, extension: &str) -> Compatibili
         return CompatibilityLabEvidenceReport::rejected("MP4/MOV 容器没有 mdat 媒体数据");
     }
     if let Some((width, height)) = iso_video_size(file, moov) {
-        validated_report(CompatibilityLabEvidenceKind::Video, extension, length, VIDEO_EXTENSIONS, Some(width), Some(height), media_bytes)
+        validated_report(
+            CompatibilityLabEvidenceKind::Video,
+            extension,
+            length,
+            VIDEO_EXTENSIONS,
+            Some(width),
+            Some(height),
+            media_bytes,
+        )
     } else {
-        validated_report(CompatibilityLabEvidenceKind::Audio, extension, length, AUDIO_EXTENSIONS, None, None, 0)
+        validated_report(
+            CompatibilityLabEvidenceKind::Audio,
+            extension,
+            length,
+            AUDIO_EXTENSIONS,
+            None,
+            None,
+            0,
+        )
     }
 }
 
@@ -2230,7 +2942,8 @@ fn avi_report(file: &mut File, length: u64, extension: &str) -> CompatibilityLab
             }
             if &data[payload..payload + 4] == b"hdrl" {
                 let inner_start = payload + 4;
-                let inner_end = usize::try_from(chunk_end.min(data.len() as u64)).unwrap_or(data.len());
+                let inner_end =
+                    usize::try_from(chunk_end.min(data.len() as u64)).unwrap_or(data.len());
                 let mut inner = inner_start;
                 let mut inner_chunks = 0;
                 while inner + 8 <= inner_end && inner_chunks < 128 {
@@ -2264,7 +2977,8 @@ fn avi_report(file: &mut File, length: u64, extension: &str) -> CompatibilityLab
                 media_bytes = media_bytes.saturating_add(chunk_size.saturating_sub(4));
             }
         }
-        let Some(next) = (payload as u64).checked_add(chunk_size.saturating_add(chunk_size & 1)) else {
+        let Some(next) = (payload as u64).checked_add(chunk_size.saturating_add(chunk_size & 1))
+        else {
             break;
         };
         let Ok(next) = usize::try_from(next) else {
@@ -2278,7 +2992,15 @@ fn avi_report(file: &mut File, length: u64, extension: &str) -> CompatibilityLab
     if !found_movi {
         return CompatibilityLabEvidenceReport::rejected("AVI 容器缺少 movi 媒体列表");
     }
-    validated_report(CompatibilityLabEvidenceKind::Video, extension, length, VIDEO_EXTENSIONS, width, height, media_bytes)
+    validated_report(
+        CompatibilityLabEvidenceKind::Video,
+        extension,
+        length,
+        VIDEO_EXTENSIONS,
+        width,
+        height,
+        media_bytes,
+    )
 }
 
 fn ebml_vint_length(first_byte: u8) -> Option<usize> {
@@ -2315,7 +3037,11 @@ fn ebml_read_size(data: &[u8], offset: usize) -> Option<(Option<u64>, usize)> {
         value = (value << 8) | u64::from(*byte);
     }
     let unknown_marker = (1_u64 << (7 * length)) - 1;
-    let size = if value == unknown_marker { None } else { Some(value) };
+    let size = if value == unknown_marker {
+        None
+    } else {
+        Some(value)
+    };
     Some((size, offset + length))
 }
 
@@ -2347,7 +3073,11 @@ fn ebml_doc_type(data: &[u8]) -> Option<String> {
                     return None;
                 }
                 if child_id == 0x4282 {
-                    return Some(ascii(data, after_child_size, child_size as usize).trim().to_owned());
+                    return Some(
+                        ascii(data, after_child_size, child_size as usize)
+                            .trim()
+                            .to_owned(),
+                    );
                 }
                 inner = child_end;
             }
@@ -2393,9 +3123,11 @@ fn ebml_video_dims(data: &[u8], start: usize, end: usize) -> Option<(u32, u32)> 
             return None;
         }
         if id == 0xB0 {
-            width = ebml_unsigned(data, after_size, payload_end).and_then(|value| u32::try_from(value).ok());
+            width = ebml_unsigned(data, after_size, payload_end)
+                .and_then(|value| u32::try_from(value).ok());
         } else if id == 0xBA {
-            height = ebml_unsigned(data, after_size, payload_end).and_then(|value| u32::try_from(value).ok());
+            height = ebml_unsigned(data, after_size, payload_end)
+                .and_then(|value| u32::try_from(value).ok());
         }
         if let (Some(width), Some(height)) = (width, height) {
             return Some((width, height));
@@ -2426,7 +3158,10 @@ fn ebml_scan(data: &[u8], start: usize, end: usize, depth: usize, scan: &mut Ebm
         }
         let unknown = size.is_none();
         let payload_end = match size {
-            Some(size) => match usize::try_from(size).ok().and_then(|size| payload_start.checked_add(size)) {
+            Some(size) => match usize::try_from(size)
+                .ok()
+                .and_then(|size| payload_start.checked_add(size))
+            {
                 Some(value) => value.min(end).min(data.len()),
                 None => return,
             },
@@ -2436,7 +3171,9 @@ fn ebml_scan(data: &[u8], start: usize, end: usize, depth: usize, scan: &mut Ebm
             return;
         }
         if id == 0x1F43_B675 {
-            scan.media_bytes = scan.media_bytes.saturating_add((payload_end - payload_start) as u64);
+            scan.media_bytes = scan
+                .media_bytes
+                .saturating_add((payload_end - payload_start) as u64);
             if unknown {
                 return;
             }
@@ -2472,7 +3209,15 @@ fn ebml_report(file: &mut File, length: u64, extension: &str) -> CompatibilityLa
     }
     let mut scan = EbmlScan::default();
     ebml_scan(&data, 0, data.len(), 0, &mut scan);
-    validated_report(CompatibilityLabEvidenceKind::Video, extension, length, VIDEO_EXTENSIONS, scan.width, scan.height, scan.media_bytes)
+    validated_report(
+        CompatibilityLabEvidenceKind::Video,
+        extension,
+        length,
+        VIDEO_EXTENSIONS,
+        scan.width,
+        scan.height,
+        scan.media_bytes,
+    )
 }
 
 fn validated_report(
@@ -2485,24 +3230,46 @@ fn validated_report(
     media_bytes: u64,
 ) -> CompatibilityLabEvidenceReport {
     if !extensions.contains(&extension) {
-        return CompatibilityLabEvidenceReport::rejected(format!("文件扩展名 .{} 与内容（{}）不符", if extension.is_empty() { "(无)" } else { extension }, kind.as_str()));
+        return CompatibilityLabEvidenceReport::rejected(format!(
+            "文件扩展名 .{} 与内容（{}）不符",
+            if extension.is_empty() {
+                "(无)"
+            } else {
+                extension
+            },
+            kind.as_str()
+        ));
     }
     if length < MINIMUM_IMAGE_BYTES {
-        return CompatibilityLabEvidenceReport::rejected(format!("{} 证据文件过小：{length} 字节，至少需要 {MINIMUM_IMAGE_BYTES} 字节", kind.as_str()));
+        return CompatibilityLabEvidenceReport::rejected(format!(
+            "{} 证据文件过小：{length} 字节，至少需要 {MINIMUM_IMAGE_BYTES} 字节",
+            kind.as_str()
+        ));
     }
-    if matches!(kind, CompatibilityLabEvidenceKind::Image | CompatibilityLabEvidenceKind::Video) {
+    if matches!(
+        kind,
+        CompatibilityLabEvidenceKind::Image | CompatibilityLabEvidenceKind::Video
+    ) {
         let (Some(width), Some(height)) = (width, height) else {
-            return CompatibilityLabEvidenceReport::rejected(format!("画面尺寸不足：未知×未知，至少需要 {MINIMUM_CAPTURE_WIDTH}×{MINIMUM_CAPTURE_HEIGHT}"));
+            return CompatibilityLabEvidenceReport::rejected(format!(
+                "画面尺寸不足：未知×未知，至少需要 {MINIMUM_CAPTURE_WIDTH}×{MINIMUM_CAPTURE_HEIGHT}"
+            ));
         };
         if width < MINIMUM_CAPTURE_WIDTH || height < MINIMUM_CAPTURE_HEIGHT {
-            return CompatibilityLabEvidenceReport::rejected(format!("画面尺寸不足：{width}×{height}，至少需要 {MINIMUM_CAPTURE_WIDTH}×{MINIMUM_CAPTURE_HEIGHT}"));
+            return CompatibilityLabEvidenceReport::rejected(format!(
+                "画面尺寸不足：{width}×{height}，至少需要 {MINIMUM_CAPTURE_WIDTH}×{MINIMUM_CAPTURE_HEIGHT}"
+            ));
         }
     }
     if kind == CompatibilityLabEvidenceKind::Video && media_bytes < MINIMUM_VIDEO_MEDIA_BYTES {
-        return CompatibilityLabEvidenceReport::rejected(format!("视频容器没有实际媒体数据：{media_bytes} 字节，至少需要 {MINIMUM_VIDEO_MEDIA_BYTES} 字节"));
+        return CompatibilityLabEvidenceReport::rejected(format!(
+            "视频容器没有实际媒体数据：{media_bytes} 字节，至少需要 {MINIMUM_VIDEO_MEDIA_BYTES} 字节"
+        ));
     }
     if kind == CompatibilityLabEvidenceKind::Audio && length < MINIMUM_AUDIO_BYTES {
-        return CompatibilityLabEvidenceReport::rejected(format!("音频证据文件过小：{length} 字节，至少需要 {MINIMUM_AUDIO_BYTES} 字节"));
+        return CompatibilityLabEvidenceReport::rejected(format!(
+            "音频证据文件过小：{length} 字节，至少需要 {MINIMUM_AUDIO_BYTES} 字节"
+        ));
     }
     CompatibilityLabEvidenceReport::validated(kind, width, height, length)
 }
@@ -2526,14 +3293,19 @@ mod tests {
     impl Workspace {
         fn new(label: &str) -> Self {
             let sequence = TEST_SEQUENCE.fetch_add(1, TestOrdering::Relaxed);
-            let root = std::env::temp_dir().join(format!("must-you-compatibility-{label}-{}-{sequence}", std::process::id()));
+            let root = std::env::temp_dir().join(format!(
+                "must-you-compatibility-{label}-{}-{sequence}",
+                std::process::id()
+            ));
             let _ = fs::remove_dir_all(&root);
             fs::create_dir_all(&root).expect("create test workspace");
             Self { root }
         }
 
         fn store_path(&self) -> PathBuf {
-            self.root.join("app-data").join(COMPATIBILITY_LAB_RUNS_FILE_NAME)
+            self.root
+                .join("app-data")
+                .join(COMPATIBILITY_LAB_RUNS_FILE_NAME)
         }
 
         fn path(&self, name: &str) -> PathBuf {
@@ -2552,11 +3324,21 @@ mod tests {
     }
 
     fn service_at(workspace: &Workspace, now: OffsetDateTime) -> CompatibilityLabService {
-        CompatibilityLabService::with_clock(CompatibilityLabStore::at(workspace.store_path()), move || now)
+        CompatibilityLabService::with_clock(
+            CompatibilityLabStore::at(workspace.store_path()),
+            move || now,
+        )
     }
 
     fn request(engine: CompatibilityLabEngine) -> StartRunRequest {
-        StartRunRequest::new("C:/games/demo", "Demo Game", engine, "game.exe", "windows", "x64")
+        StartRunRequest::new(
+            "C:/games/demo",
+            "Demo Game",
+            engine,
+            "game.exe",
+            "windows",
+            "x64",
+        )
     }
 
     fn write_png(path: &Path, width: u32, height: u32) {
@@ -2609,14 +3391,24 @@ mod tests {
     }
 
     fn mark_old(path: &Path) {
-        let file = OpenOptions::new().write(true).open(path).expect("open evidence");
-        file.set_modified(SystemTime::now() - std::time::Duration::from_secs(10_800)).expect("set old modified time");
+        let file = OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open evidence");
+        file.set_modified(SystemTime::now() - std::time::Duration::from_secs(10_800))
+            .expect("set old modified time");
     }
 
     fn assert_persistence(result: CompatibilityLabResult<impl fmt::Debug>, expected: &str) {
         let error = result.expect_err("operation must fail");
-        assert!(matches!(error, CompatibilityLabError::Persistence(_)), "unexpected error: {error}");
-        assert!(error.to_string().contains(expected), "unexpected error text: {error}");
+        assert!(
+            matches!(error, CompatibilityLabError::Persistence(_)),
+            "unexpected error: {error}"
+        );
+        assert!(
+            error.to_string().contains(expected),
+            "unexpected error text: {error}"
+        );
     }
 
     #[test]
@@ -2629,27 +3421,69 @@ mod tests {
         let run = service.start_run(&spec).expect("start run");
         assert_eq!(run.stages.len(), 13);
         assert_eq!(run.runtime_component_id.as_deref(), Some("krkr"));
-        assert_eq!(run.stage(CompatibilityLabStageId::GameSelection).unwrap().status, CompatibilityLabStageStatus::Satisfied);
-        assert_eq!(run.stage(CompatibilityLabStageId::EngineSelection).unwrap().status, CompatibilityLabStageStatus::Satisfied);
-        assert_eq!(run.stage(CompatibilityLabStageId::StartFileSelection).unwrap().status, CompatibilityLabStageStatus::Pending);
+        assert_eq!(
+            run.stage(CompatibilityLabStageId::GameSelection)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Satisfied
+        );
+        assert_eq!(
+            run.stage(CompatibilityLabStageId::EngineSelection)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Satisfied
+        );
+        assert_eq!(
+            run.stage(CompatibilityLabStageId::StartFileSelection)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Pending
+        );
         assert_eq!(run.outcome(), CompatibilityLabOutcome::Incomplete);
 
-        let selected = service.select_engine_and_start_file(&run, CompatibilityLabEngine::Windows, "launch.exe", true, true).expect("select engine and entry");
+        let selected = service
+            .select_engine_and_start_file(
+                &run,
+                CompatibilityLabEngine::Windows,
+                "launch.exe",
+                true,
+                true,
+            )
+            .expect("select engine and entry");
         assert_eq!(selected.engine_id, "windows");
         assert_eq!(selected.engine_label, "Wine");
         assert_eq!(selected.runtime_component_id.as_deref(), Some("wine"));
         assert_eq!(selected.start_file, "launch.exe");
-        assert_eq!(selected.stage(CompatibilityLabStageId::StartFileSelection).unwrap().status, CompatibilityLabStageStatus::Satisfied);
+        assert_eq!(
+            selected
+                .stage(CompatibilityLabStageId::StartFileSelection)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Satisfied
+        );
         assert_eq!(service.restore_runs().expect("restore").len(), 1);
 
-        let raw: Value = serde_json::from_slice(&fs::read(workspace.store_path()).unwrap()).unwrap();
+        let raw: Value =
+            serde_json::from_slice(&fs::read(workspace.store_path()).unwrap()).unwrap();
         assert_eq!(raw["schemaVersion"], 2);
-        assert_eq!(raw["runs"][0]["startedAt"].as_str().unwrap().ends_with('Z'), true);
+        assert_eq!(
+            raw["runs"][0]["startedAt"].as_str().unwrap().ends_with('Z'),
+            true
+        );
         assert!(raw["runs"][0].get("dispatchCount").is_some());
-        assert_eq!(runtime_component_supported_on_host("wine", "windows"), false);
+        assert_eq!(
+            runtime_component_supported_on_host("wine", "windows"),
+            false
+        );
         assert_eq!(runtime_component_supported_on_host("wine", "android"), true);
-        assert_eq!(runtime_component_supported_on_host("easyrpg", "windows"), true);
-        assert_eq!(runtime_component_supported_on_host("easyrpg", "android"), false);
+        assert_eq!(
+            runtime_component_supported_on_host("easyrpg", "windows"),
+            true
+        );
+        assert_eq!(
+            runtime_component_supported_on_host("easyrpg", "android"),
+            false
+        );
     }
 
     #[test]
@@ -2664,24 +3498,39 @@ mod tests {
         fs::write(workspace.store_path(), br#"{"schemaVersion":1,"runs":[]}"#).unwrap();
         assert_persistence(store.restore_runs(), "版本不受支持：1");
 
-        fs::write(workspace.store_path(), br#"{"schemaVersion":2,"runs":[],"extra":true}"#).unwrap();
+        fs::write(
+            workspace.store_path(),
+            br#"{"schemaVersion":2,"runs":[],"extra":true}"#,
+        )
+        .unwrap();
         assert_persistence(store.restore_runs(), "未知字段：extra");
 
-        fs::write(workspace.store_path(), br#"{"schemaVersion":2,"runs":[],"runs":[]}"#).unwrap();
+        fs::write(
+            workspace.store_path(),
+            br#"{"schemaVersion":2,"runs":[],"runs":[]}"#,
+        )
+        .unwrap();
         assert_persistence(store.restore_runs(), "重复字段：runs");
         fs::remove_file(workspace.store_path()).unwrap();
 
         let now = fixed_past_time();
         let service = service_at(&workspace, now);
-        let run = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
-        let mut raw: Value = serde_json::from_slice(&fs::read(workspace.store_path()).unwrap()).unwrap();
+        let run = service
+            .start_run(&request(CompatibilityLabEngine::Kr2))
+            .unwrap();
+        let mut raw: Value =
+            serde_json::from_slice(&fs::read(workspace.store_path()).unwrap()).unwrap();
         raw["runs"][0]["unexpected"] = json!(1);
         fs::write(workspace.store_path(), serde_json::to_vec(&raw).unwrap()).unwrap();
         assert_persistence(store.restore_runs(), "未知字段：unexpected");
 
         let mut raw: Value = serde_json::to_value(run).unwrap();
         raw.as_object_mut().unwrap().remove("dispatchCount");
-        fs::write(workspace.store_path(), serde_json::to_vec(&json!({"schemaVersion":2,"runs":[raw]})).unwrap()).unwrap();
+        fs::write(
+            workspace.store_path(),
+            serde_json::to_vec(&json!({"schemaVersion":2,"runs":[raw]})).unwrap(),
+        )
+        .unwrap();
         assert_persistence(store.restore_runs(), "缺少字段：dispatchCount");
     }
 
@@ -2690,7 +3539,9 @@ mod tests {
         let workspace = Workspace::new("bounded");
         let now = fixed_past_time();
         let service = service_at(&workspace, now);
-        let base = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
+        let base = service
+            .start_run(&request(CompatibilityLabEngine::Kr2))
+            .unwrap();
         let mut runs = Vec::new();
         for index in 0..45 {
             let mut run = base.clone();
@@ -2703,7 +3554,11 @@ mod tests {
         assert_eq!(saved.len(), 40);
         let restored = service.restore_runs().expect("restore bounded runs");
         assert_eq!(restored.len(), 40);
-        assert!(restored.windows(2).all(|pair| pair[0].started_at >= pair[1].started_at));
+        assert!(
+            restored
+                .windows(2)
+                .all(|pair| pair[0].started_at >= pair[1].started_at)
+        );
         assert_eq!(restored.first().unwrap().id, "lab-sort-0");
         assert_eq!(restored.last().unwrap().id, "lab-sort-39");
     }
@@ -2712,7 +3567,9 @@ mod tests {
     fn dispatch_records_exact_counts_failures_and_seals_engine_selection() {
         let workspace = Workspace::new("dispatch");
         let service = service_at(&workspace, fixed_past_time());
-        let run = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
+        let run = service
+            .start_run(&request(CompatibilityLabEngine::Kr2))
+            .unwrap();
         let calls = Cell::new(0_u32);
         let dispatched = service
             .dispatch_launch(&run, || {
@@ -2722,23 +3579,72 @@ mod tests {
             .expect("dispatch");
         assert_eq!(calls.get(), 1);
         assert_eq!(dispatched.dispatch_count, 1);
-        assert_eq!(dispatched.stage(CompatibilityLabStageId::Dispatch).unwrap().status, CompatibilityLabStageStatus::Satisfied);
-        assert_eq!(dispatched.stage(CompatibilityLabStageId::FirstFrame).unwrap().status, CompatibilityLabStageStatus::Pending);
-        assert_eq!(dispatched.automated_observations_for(CompatibilityLabAutomatedSignal::LaunchDispatched).len(), 1);
-        assert!(dispatched.automated_observations_for(CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified).is_empty());
+        assert_eq!(
+            dispatched
+                .stage(CompatibilityLabStageId::Dispatch)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Satisfied
+        );
+        assert_eq!(
+            dispatched
+                .stage(CompatibilityLabStageId::FirstFrame)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Pending
+        );
+        assert_eq!(
+            dispatched
+                .automated_observations_for(CompatibilityLabAutomatedSignal::LaunchDispatched)
+                .len(),
+            1
+        );
+        assert!(
+            dispatched
+                .automated_observations_for(
+                    CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified
+                )
+                .is_empty()
+        );
 
-        let error = service.dispatch_launch(&dispatched, || Err("cannot spawn".into())).expect_err("failed dispatch must error");
+        let error = service
+            .dispatch_launch(&dispatched, || Err("cannot spawn".into()))
+            .expect_err("failed dispatch must error");
         assert!(matches!(error, CompatibilityLabError::Launch(_)));
         let persisted = service.restore_runs().unwrap().remove(0);
         assert_eq!(persisted.dispatch_count, 1);
-        assert_eq!(persisted.stage(CompatibilityLabStageId::Dispatch).unwrap().status, CompatibilityLabStageStatus::Failed);
-        assert_eq!(persisted.automated_observations_for(CompatibilityLabAutomatedSignal::LaunchDispatched).len(), 2);
+        assert_eq!(
+            persisted
+                .stage(CompatibilityLabStageId::Dispatch)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Failed
+        );
+        assert_eq!(
+            persisted
+                .automated_observations_for(CompatibilityLabAutomatedSignal::LaunchDispatched)
+                .len(),
+            2
+        );
 
-        let sealed = service.select_engine_and_start_file(&persisted, CompatibilityLabEngine::Ons, "other.exe", true, true).expect_err("dispatched run is sealed");
+        let sealed = service
+            .select_engine_and_start_file(
+                &persisted,
+                CompatibilityLabEngine::Ons,
+                "other.exe",
+                true,
+                true,
+            )
+            .expect_err("dispatched run is sealed");
         assert!(matches!(sealed, CompatibilityLabError::Evidence(_)));
 
         let forbidden = service
-            .record_runtime_signal(&run, CompatibilityLabAutomatedSignal::LaunchDispatched, CompatibilityLabStageStatus::Satisfied, "forged")
+            .record_runtime_signal(
+                &run,
+                CompatibilityLabAutomatedSignal::LaunchDispatched,
+                CompatibilityLabStageStatus::Satisfied,
+                "forged",
+            )
             .expect_err("dispatch signal is reserved for dispatch_launch");
         assert!(matches!(forbidden, CompatibilityLabError::InvalidInput(_)));
     }
@@ -2747,18 +3653,51 @@ mod tests {
     fn automated_first_frame_signal_is_audit_only_and_never_replaces_manual_observation() {
         let workspace = Workspace::new("audit-signal");
         let service = service_at(&workspace, fixed_past_time());
-        let run = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
-        let runtime_true = service.dispatch_launch(&run, || Ok(LaunchOutcome { first_frame_verified_by_runtime: Some(true), detail: Some("test runtime".into()) })).unwrap();
-        let audit = runtime_true.automated_observations_for(CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified);
+        let run = service
+            .start_run(&request(CompatibilityLabEngine::Kr2))
+            .unwrap();
+        let runtime_true = service
+            .dispatch_launch(&run, || {
+                Ok(LaunchOutcome {
+                    first_frame_verified_by_runtime: Some(true),
+                    detail: Some("test runtime".into()),
+                })
+            })
+            .unwrap();
+        let audit = runtime_true
+            .automated_observations_for(CompatibilityLabAutomatedSignal::RuntimeFirstFrameVerified);
         assert_eq!(audit.len(), 1);
         assert_eq!(audit[0].stage_id, None);
         assert_eq!(audit[0].status, CompatibilityLabStageStatus::Satisfied);
-        assert_eq!(runtime_true.stage(CompatibilityLabStageId::FirstFrame).unwrap().status, CompatibilityLabStageStatus::Pending);
-        assert!(runtime_true.manual_observation_for(CompatibilityLabStageId::FirstFrame).is_none());
+        assert_eq!(
+            runtime_true
+                .stage(CompatibilityLabStageId::FirstFrame)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Pending
+        );
+        assert!(
+            runtime_true
+                .manual_observation_for(CompatibilityLabStageId::FirstFrame)
+                .is_none()
+        );
         assert_eq!(runtime_true.outcome(), CompatibilityLabOutcome::Incomplete);
 
-        let runtime_false = service.dispatch_launch(&runtime_true, || Ok(LaunchOutcome { first_frame_verified_by_runtime: Some(false), detail: None })).unwrap();
-        assert_eq!(runtime_false.stage(CompatibilityLabStageId::FirstFrame).unwrap().status, CompatibilityLabStageStatus::Failed);
+        let runtime_false = service
+            .dispatch_launch(&runtime_true, || {
+                Ok(LaunchOutcome {
+                    first_frame_verified_by_runtime: Some(false),
+                    detail: None,
+                })
+            })
+            .unwrap();
+        assert_eq!(
+            runtime_false
+                .stage(CompatibilityLabStageId::FirstFrame)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Failed
+        );
         assert_eq!(runtime_false.outcome(), CompatibilityLabOutcome::Failed);
     }
 
@@ -2785,16 +3724,39 @@ mod tests {
         let image_report = probe_evidence_artifact(png.to_str().unwrap());
         assert!(image_report.is_valid, "{image_report:?}");
         assert_eq!(image_report.kind, Some(CompatibilityLabEvidenceKind::Image));
-        assert_eq!((image_report.width, image_report.height), (Some(320), Some(240)));
-        assert!(probe_evidence_artifact(fake_png.to_str().unwrap()).reason.contains("不是可校验"));
-        assert!(probe_evidence_artifact(tiny_png.to_str().unwrap()).reason.contains("画面尺寸不足"));
-        assert!(probe_evidence_artifact(renamed_png.to_str().unwrap()).reason.contains("扩展名"));
+        assert_eq!(
+            (image_report.width, image_report.height),
+            (Some(320), Some(240))
+        );
+        assert!(
+            probe_evidence_artifact(fake_png.to_str().unwrap())
+                .reason
+                .contains("不是可校验")
+        );
+        assert!(
+            probe_evidence_artifact(tiny_png.to_str().unwrap())
+                .reason
+                .contains("画面尺寸不足")
+        );
+        assert!(
+            probe_evidence_artifact(renamed_png.to_str().unwrap())
+                .reason
+                .contains("扩展名")
+        );
         assert!(probe_evidence_artifact(wav.to_str().unwrap()).is_valid);
-        assert!(probe_evidence_artifact(small_wav.to_str().unwrap()).reason.contains("音频证据文件过小"));
+        assert!(
+            probe_evidence_artifact(small_wav.to_str().unwrap())
+                .reason
+                .contains("音频证据文件过小")
+        );
         let video_report = probe_evidence_artifact(mp4.to_str().unwrap());
         assert!(video_report.is_valid, "{video_report:?}");
         assert_eq!(video_report.kind, Some(CompatibilityLabEvidenceKind::Video));
-        assert!(probe_evidence_artifact(small_mp4.to_str().unwrap()).reason.contains("媒体数据"));
+        assert!(
+            probe_evidence_artifact(small_mp4.to_str().unwrap())
+                .reason
+                .contains("媒体数据")
+        );
     }
 
     #[test]
@@ -2815,59 +3777,149 @@ mod tests {
         write_mp4(&mp4, 320, 240, 8200);
 
         let service = service_at(&workspace, fixed_past_time());
-        let mut run = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
-        run = service.mark_runtime_not_required(&run, "测试运行链无需下载运行组件").unwrap();
+        let mut run = service
+            .start_run(&request(CompatibilityLabEngine::Kr2))
+            .unwrap();
+        run = service
+            .mark_runtime_not_required(&run, "测试运行链无需下载运行组件")
+            .unwrap();
 
         let too_early = service
-            .record_manual_observation(&run, CompatibilityLabStageId::FirstFrame, CompatibilityLabStageStatus::Satisfied, "看到画面", Some(png1.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::FirstFrame,
+                CompatibilityLabStageStatus::Satisfied,
+                "看到画面",
+                Some(png1.to_str().unwrap()),
+                false,
+            )
             .expect_err("dispatch is required first");
         assert!(too_early.to_string().contains("需要先完成 1 次"));
 
-        run = service.dispatch_launch(&run, || Ok(LaunchOutcome::default())).unwrap();
+        run = service
+            .dispatch_launch(&run, || Ok(LaunchOutcome::default()))
+            .unwrap();
         let empty_detail = service
-            .record_manual_observation(&run, CompatibilityLabStageId::FirstFrame, CompatibilityLabStageStatus::Satisfied, " ", Some(png1.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::FirstFrame,
+                CompatibilityLabStageStatus::Satisfied,
+                " ",
+                Some(png1.to_str().unwrap()),
+                false,
+            )
             .expect_err("detail is required");
         assert!(empty_detail.to_string().contains("观察说明"));
 
         run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::FirstFrame, CompatibilityLabStageStatus::Satisfied, "看到首个有效画面", Some(png1.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::FirstFrame,
+                CompatibilityLabStageStatus::Satisfied,
+                "看到首个有效画面",
+                Some(png1.to_str().unwrap()),
+                false,
+            )
             .unwrap();
 
         let wrong_kind = service
-            .record_manual_observation(&run, CompatibilityLabStageId::Input, CompatibilityLabStageStatus::Satisfied, "按钮响应", Some(png2.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::Input,
+                CompatibilityLabStageStatus::Satisfied,
+                "按钮响应",
+                Some(png2.to_str().unwrap()),
+                false,
+            )
             .expect_err("input requires video");
         assert!(wrong_kind.to_string().contains("需要 video"));
 
         let missing_hearing = service
-            .record_manual_observation(&run, CompatibilityLabStageId::Audio, CompatibilityLabStageStatus::Satisfied, "听到声音", Some(wav.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::Audio,
+                CompatibilityLabStageStatus::Satisfied,
+                "听到声音",
+                Some(wav.to_str().unwrap()),
+                false,
+            )
             .expect_err("audio requires explicit declaration");
         assert!(missing_hearing.to_string().contains("确实听到声音"));
 
-        run =
-            service.record_manual_observation(&run, CompatibilityLabStageId::Audio, CompatibilityLabStageStatus::Satisfied, "听到声音", Some(wav.to_str().unwrap()), true).unwrap();
         run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::Input, CompatibilityLabStageStatus::Satisfied, "按键有响应", Some(mp4.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::Audio,
+                CompatibilityLabStageStatus::Satisfied,
+                "听到声音",
+                Some(wav.to_str().unwrap()),
+                true,
+            )
+            .unwrap();
+        run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::Input,
+                CompatibilityLabStageStatus::Satisfied,
+                "按键有响应",
+                Some(mp4.to_str().unwrap()),
+                false,
+            )
             .unwrap();
 
         let stale = service
-            .record_manual_observation(&run, CompatibilityLabStageId::NormalExit, CompatibilityLabStageStatus::Satisfied, "退出", Some(stale_png.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::NormalExit,
+                CompatibilityLabStageStatus::Satisfied,
+                "退出",
+                Some(stale_png.to_str().unwrap()),
+                false,
+            )
             .expect_err("old evidence must fail");
         assert!(stale.to_string().contains("旧证据"));
 
         let reused = service
-            .record_manual_observation(&run, CompatibilityLabStageId::NormalExit, CompatibilityLabStageStatus::Satisfied, "退出", Some(png1.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::NormalExit,
+                CompatibilityLabStageStatus::Satisfied,
+                "退出",
+                Some(png1.to_str().unwrap()),
+                false,
+            )
             .expect_err("static evidence cannot be reused");
         assert!(reused.to_string().contains("复用于多个阶段"));
 
         run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::NormalExit, CompatibilityLabStageStatus::Satisfied, "正常退出", Some(png2.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::NormalExit,
+                CompatibilityLabStageStatus::Satisfied,
+                "正常退出",
+                Some(png2.to_str().unwrap()),
+                false,
+            )
             .unwrap();
         let needs_second_dispatch = service
-            .record_manual_observation(&run, CompatibilityLabStageId::SecondLaunch, CompatibilityLabStageStatus::Satisfied, "第二次启动", Some(png3.to_str().unwrap()), false)
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::SecondLaunch,
+                CompatibilityLabStageStatus::Satisfied,
+                "第二次启动",
+                Some(png3.to_str().unwrap()),
+                false,
+            )
             .expect_err("second launch needs two dispatches");
-        assert!(needs_second_dispatch.to_string().contains("需要先完成 2 次"));
+        assert!(
+            needs_second_dispatch
+                .to_string()
+                .contains("需要先完成 2 次")
+        );
 
-        run = service.dispatch_launch(&run, || Ok(LaunchOutcome::default())).unwrap();
+        run = service
+            .dispatch_launch(&run, || Ok(LaunchOutcome::default()))
+            .unwrap();
         run = service
             .record_manual_observation(
                 &run,
@@ -2889,11 +3941,24 @@ mod tests {
         let png = workspace.path("first.png");
         write_png(&png, 320, 240);
         let service = service_at(&workspace, fixed_past_time());
-        let run = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
-        let run = service.mark_runtime_not_required(&run, "测试内置运行链").unwrap();
-        let run = service.dispatch_launch(&run, || Ok(LaunchOutcome::default())).unwrap();
         let run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::FirstFrame, CompatibilityLabStageStatus::Satisfied, "首帧", Some(png.to_str().unwrap()), false)
+            .start_run(&request(CompatibilityLabEngine::Kr2))
+            .unwrap();
+        let run = service
+            .mark_runtime_not_required(&run, "测试内置运行链")
+            .unwrap();
+        let run = service
+            .dispatch_launch(&run, || Ok(LaunchOutcome::default()))
+            .unwrap();
+        let run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::FirstFrame,
+                CompatibilityLabStageStatus::Satisfied,
+                "首帧",
+                Some(png.to_str().unwrap()),
+                false,
+            )
             .unwrap();
         let mut bytes = fs::read(&png).unwrap();
         bytes.push(0);
@@ -2901,13 +3966,26 @@ mod tests {
         assert!(run.outcome() == CompatibilityLabOutcome::Incomplete);
         assert!(!evidence_problems(&run).is_empty());
 
-        let error = service.export_run(&run).expect_err("tampered evidence blocks export");
+        let error = service
+            .export_run(&run)
+            .expect_err("tampered evidence blocks export");
         assert!(matches!(error, CompatibilityLabError::Evidence(_)));
         assert!(error.to_string().contains("证据导出被拒绝"));
         let persisted = service.restore_runs().unwrap().remove(0);
-        assert_eq!(persisted.stage(CompatibilityLabStageId::EvidenceExport).unwrap().status, CompatibilityLabStageStatus::Failed);
+        assert_eq!(
+            persisted
+                .stage(CompatibilityLabStageId::EvidenceExport)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Failed
+        );
         assert!(persisted.evidence_path.is_none());
-        let export_path = workspace.root.join("app-data").join(COMPATIBILITY_LAB_EVIDENCE_DIRECTORY).join(&run.id).join("run.json");
+        let export_path = workspace
+            .root
+            .join("app-data")
+            .join(COMPATIBILITY_LAB_EVIDENCE_DIRECTORY)
+            .join(&run.id)
+            .join("run.json");
         assert!(!export_path.exists());
     }
 
@@ -2926,31 +4004,100 @@ mod tests {
         write_mp4(&mp4, 640, 360, 9000);
 
         let service = service_at(&workspace, fixed_past_time());
-        let mut run = service.start_run(&request(CompatibilityLabEngine::Kr2)).unwrap();
-        run = service.record_runtime_signal(&run, CompatibilityLabAutomatedSignal::RuntimeChecked, CompatibilityLabStageStatus::Satisfied, "真实组件检查成功").unwrap();
-        run = service.record_runtime_signal(&run, CompatibilityLabAutomatedSignal::RuntimeInstalled, CompatibilityLabStageStatus::Satisfied, "真实组件安装成功").unwrap();
-        run = service.record_runtime_signal(&run, CompatibilityLabAutomatedSignal::RuntimeUpdated, CompatibilityLabStageStatus::NotRequired, "本地与远端版本一致").unwrap();
-        run = service.dispatch_launch(&run, || Ok(LaunchOutcome::unknown("desktop dispatch"))).unwrap();
-        run = service.dispatch_launch(&run, || Ok(LaunchOutcome::default())).unwrap();
-        run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::FirstFrame, CompatibilityLabStageStatus::Satisfied, "首帧可见", Some(png1.to_str().unwrap()), false)
+        let mut run = service
+            .start_run(&request(CompatibilityLabEngine::Kr2))
             .unwrap();
         run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::Input, CompatibilityLabStageStatus::Satisfied, "输入有响应", Some(mp4.to_str().unwrap()), false)
+            .record_runtime_signal(
+                &run,
+                CompatibilityLabAutomatedSignal::RuntimeChecked,
+                CompatibilityLabStageStatus::Satisfied,
+                "真实组件检查成功",
+            )
             .unwrap();
-        run =
-            service.record_manual_observation(&run, CompatibilityLabStageId::Audio, CompatibilityLabStageStatus::Satisfied, "听到 BGM", Some(wav.to_str().unwrap()), true).unwrap();
         run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::NormalExit, CompatibilityLabStageStatus::Satisfied, "正常退出", Some(png2.to_str().unwrap()), false)
+            .record_runtime_signal(
+                &run,
+                CompatibilityLabAutomatedSignal::RuntimeInstalled,
+                CompatibilityLabStageStatus::Satisfied,
+                "真实组件安装成功",
+            )
             .unwrap();
         run = service
-            .record_manual_observation(&run, CompatibilityLabStageId::SecondLaunch, CompatibilityLabStageStatus::Satisfied, "二次启动成功", Some(png3.to_str().unwrap()), false)
+            .record_runtime_signal(
+                &run,
+                CompatibilityLabAutomatedSignal::RuntimeUpdated,
+                CompatibilityLabStageStatus::NotRequired,
+                "本地与远端版本一致",
+            )
+            .unwrap();
+        run = service
+            .dispatch_launch(&run, || Ok(LaunchOutcome::unknown("desktop dispatch")))
+            .unwrap();
+        run = service
+            .dispatch_launch(&run, || Ok(LaunchOutcome::default()))
+            .unwrap();
+        run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::FirstFrame,
+                CompatibilityLabStageStatus::Satisfied,
+                "首帧可见",
+                Some(png1.to_str().unwrap()),
+                false,
+            )
+            .unwrap();
+        run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::Input,
+                CompatibilityLabStageStatus::Satisfied,
+                "输入有响应",
+                Some(mp4.to_str().unwrap()),
+                false,
+            )
+            .unwrap();
+        run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::Audio,
+                CompatibilityLabStageStatus::Satisfied,
+                "听到 BGM",
+                Some(wav.to_str().unwrap()),
+                true,
+            )
+            .unwrap();
+        run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::NormalExit,
+                CompatibilityLabStageStatus::Satisfied,
+                "正常退出",
+                Some(png2.to_str().unwrap()),
+                false,
+            )
+            .unwrap();
+        run = service
+            .record_manual_observation(
+                &run,
+                CompatibilityLabStageId::SecondLaunch,
+                CompatibilityLabStageStatus::Satisfied,
+                "二次启动成功",
+                Some(png3.to_str().unwrap()),
+                false,
+            )
             .unwrap();
         assert_eq!(run.outcome(), CompatibilityLabOutcome::Incomplete);
         assert!(evidence_problems(&run).is_empty());
 
         let exported = service.export_run(&run).expect("export complete run");
-        assert_eq!(exported.stage(CompatibilityLabStageId::EvidenceExport).unwrap().status, CompatibilityLabStageStatus::Satisfied);
+        assert_eq!(
+            exported
+                .stage(CompatibilityLabStageId::EvidenceExport)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Satisfied
+        );
         assert_eq!(exported.outcome(), CompatibilityLabOutcome::Passed);
         let export_path = PathBuf::from(exported.evidence_path.as_deref().unwrap());
         let normalized = export_path.to_string_lossy().replace('\\', "/");
@@ -2967,25 +4114,50 @@ mod tests {
         assert_eq!(document["stages"].as_array().unwrap().len(), 13);
         let automated = document["automatedSignals"].as_array().unwrap();
         assert!(automated.len() >= 4);
-        assert!(automated.iter().all(|entry| entry["observationSource"] == "automatedSignal"));
+        assert!(
+            automated
+                .iter()
+                .all(|entry| entry["observationSource"] == "automatedSignal")
+        );
         let manual = document["manualObservations"].as_array().unwrap();
         assert_eq!(manual.len(), 5);
-        assert!(manual.iter().all(|entry| entry["observationSource"] == "manualObserved"));
-        assert!(manual.iter().all(|entry| entry["evidenceValidation"]["validated"] == true));
-        let first = manual.iter().find(|entry| entry["stageId"] == "firstFrame").unwrap();
+        assert!(
+            manual
+                .iter()
+                .all(|entry| entry["observationSource"] == "manualObserved")
+        );
+        assert!(
+            manual
+                .iter()
+                .all(|entry| entry["evidenceValidation"]["validated"] == true)
+        );
+        let first = manual
+            .iter()
+            .find(|entry| entry["stageId"] == "firstFrame")
+            .unwrap();
         assert_eq!(first["evidenceValidation"]["kind"], "image");
         assert_eq!(first["evidenceValidation"]["width"], 320);
         assert_eq!(first["evidenceValidation"]["height"], 240);
 
         let restored = service.restore_runs().unwrap().remove(0);
         assert_eq!(restored.evidence_path, exported.evidence_path);
-        assert_eq!(restored.stage(CompatibilityLabStageId::EvidenceExport).unwrap().status, CompatibilityLabStageStatus::Satisfied);
+        assert_eq!(
+            restored
+                .stage(CompatibilityLabStageId::EvidenceExport)
+                .unwrap()
+                .status,
+            CompatibilityLabStageStatus::Satisfied
+        );
         assert_eq!(restored.outcome(), CompatibilityLabOutcome::Passed);
 
-        let mut forged = restored.manual_observation_for(CompatibilityLabStageId::FirstFrame).unwrap().clone();
+        let mut forged = restored
+            .manual_observation_for(CompatibilityLabStageId::FirstFrame)
+            .unwrap()
+            .clone();
         forged.evidence_path = Some(export_path.to_string_lossy().into_owned());
         forged.evidence_bytes = Some(fs::metadata(&export_path).unwrap().len());
-        let audit = validate_manual_evidence(CompatibilityLabStageId::FirstFrame, &forged, &restored);
+        let audit =
+            validate_manual_evidence(CompatibilityLabStageId::FirstFrame, &forged, &restored);
         assert!(!audit.is_valid);
         assert!(audit.reason.contains("审计文件"));
     }

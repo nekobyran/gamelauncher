@@ -106,12 +106,7 @@ pub(crate) fn tile_spacer(key: &str, width: f32) -> View {
         .with_semantics_excluded()
 }
 
-pub(crate) fn tile_title(
-    key: &str,
-    text: &str,
-    color: ColorRole,
-    grow: f32,
-) -> View {
+pub(crate) fn tile_title(key: &str, text: &str, color: ColorRole, grow: f32) -> View {
     View::new(
         key.to_owned(),
         Widget::Text {
@@ -362,15 +357,12 @@ pub(crate) fn graphics_pipeline_evidence_tile(
         state.source_checksum_hex(),
         state.output_checksum_hex(),
     );
-    let top_pad = View::new(
-        "windows-overlay-graphics-evidence.pad-top",
-        Widget::Group,
-    )
-    .with_layout(Layout {
-        height: Some(4.0),
-        ..Layout::default()
-    })
-    .with_semantics_excluded();
+    let top_pad = View::new("windows-overlay-graphics-evidence.pad-top", Widget::Group)
+        .with_layout(Layout {
+            height: Some(4.0),
+            ..Layout::default()
+        })
+        .with_semantics_excluded();
     let bottom_pad = View::new(
         "windows-overlay-graphics-evidence.pad-bottom",
         Widget::Group,
@@ -419,11 +411,7 @@ pub(crate) fn graphics_pipeline_evidence_tile(
         "windows-overlay-graphics-evidence",
         [
             tile_spacer("windows-overlay-graphics-evidence.start", 10.0),
-            list_tile_icon(
-                "windows-overlay-graphics-evidence.icon",
-                icon,
-                icon_color,
-            ),
+            list_tile_icon("windows-overlay-graphics-evidence.icon", icon, icon_color),
             tile_spacer("windows-overlay-graphics-evidence.gap", 10.0),
             labels,
             tile_spacer("windows-overlay-graphics-evidence.end", 10.0),
@@ -530,35 +518,40 @@ pub(crate) fn action_tile(
     } else {
         ColorRole::OnSurfaceVariant
     };
-    let mut row = View::new(key.to_owned(), Widget::HitTarget { label: label.to_owned() })
-        .with_layout(Layout {
-            width: Some(width),
-            height: Some(32.0),
-            direction: Direction::Row,
-            gap: 0.0,
-            ..Layout::default()
-        })
-        .with_hit_target_style(HitTargetStyle::new(
-            ColorRole::OnSurface,
-            0.0,
-            0.08,
-            0.10,
-            0.10,
-        ))
-        .disabled(disabled)
-        .with_children([
-            tile_spacer(&format!("{key}.start"), 10.0),
-            list_tile_icon(&format!("{key}.icon"), icon, icon_color),
-            tile_spacer(&format!("{key}.icon-gap"), 10.0),
-            tile_title(&format!("{key}.label"), label, title_color, 1.0),
-            tile_spacer(&format!("{key}.trailing-gap"), 10.0),
-            list_tile_icon(
-                &format!("{key}.trailing"),
-                MaterialIcon::ChevronRight,
-                icon_color,
-            ),
-            tile_spacer(&format!("{key}.end"), 10.0),
-        ]);
+    let mut row = View::new(
+        key.to_owned(),
+        Widget::HitTarget {
+            label: label.to_owned(),
+        },
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        height: Some(32.0),
+        direction: Direction::Row,
+        gap: 0.0,
+        ..Layout::default()
+    })
+    .with_hit_target_style(HitTargetStyle::new(
+        ColorRole::OnSurface,
+        0.0,
+        0.08,
+        0.10,
+        0.10,
+    ))
+    .disabled(disabled)
+    .with_children([
+        tile_spacer(&format!("{key}.start"), 10.0),
+        list_tile_icon(&format!("{key}.icon"), icon, icon_color),
+        tile_spacer(&format!("{key}.icon-gap"), 10.0),
+        tile_title(&format!("{key}.label"), label, title_color, 1.0),
+        tile_spacer(&format!("{key}.trailing-gap"), 10.0),
+        list_tile_icon(
+            &format!("{key}.trailing"),
+            MaterialIcon::ChevronRight,
+            icon_color,
+        ),
+        tile_spacer(&format!("{key}.end"), 10.0),
+    ]);
     row.semantic_role = Some(rustui::core::Role::Button);
     row
 }
@@ -575,11 +568,7 @@ pub(crate) fn media_tile(
         key,
         [
             tile_spacer(&format!("{key}.start"), 10.0),
-            list_tile_icon(
-                &format!("{key}.icon"),
-                icon,
-                ColorRole::OnSurfaceVariant,
-            ),
+            list_tile_icon(&format!("{key}.icon"), icon, ColorRole::OnSurfaceVariant),
             tile_spacer(&format!("{key}.icon-gap"), 10.0),
             list_tile_labels(
                 key,
@@ -644,12 +633,7 @@ pub(crate) fn media_action_tile(
         tile_spacer(&format!("{key}.start"), 10.0),
         list_tile_icon(&format!("{key}.icon"), icon, icon_color),
         tile_spacer(&format!("{key}.icon-gap"), 10.0),
-        list_tile_labels(
-            key,
-            title,
-            title_color,
-            Some((subtitle, icon_color)),
-        ),
+        list_tile_labels(key, title, title_color, Some((subtitle, icon_color))),
         tile_spacer(&format!("{key}.trailing-gap"), 10.0),
         if disabled {
             media_loading_indicator(&format!("{key}.trailing"))
@@ -743,14 +727,12 @@ pub(crate) fn virtual_button_surface(
     content: Vec<View>,
 ) -> View {
     let radius = (size * corner_radius_ratio.clamp(0.0, 1.0) * 0.5).max(0.0);
-    let mut children = vec![View::new(
-        format!("{key_name}.start"),
-        Widget::Group,
-    )
-    .with_layout(Layout {
-        grow: 1.0,
-        ..Layout::default()
-    })];
+    let mut children = vec![
+        View::new(format!("{key_name}.start"), Widget::Group).with_layout(Layout {
+            grow: 1.0,
+            ..Layout::default()
+        }),
+    ];
     children.extend(content);
     children.push(
         View::new(format!("{key_name}.end"), Widget::Group).with_layout(Layout {
@@ -758,26 +740,23 @@ pub(crate) fn virtual_button_surface(
             ..Layout::default()
         }),
     );
-    let target = View::new(
-        key_name.clone(),
-        Widget::HitTarget { label },
-    )
-    .with_layout(Layout {
-        width: Some(size),
-        height: Some(size),
-        direction: Direction::Row,
-        gap: 0.0,
-        ..Layout::default()
-    })
-    .with_hit_target_style(HitTargetStyle::new(
-        ColorRole::Primary,
-        radius,
-        0.08,
-        0.10,
-        0.10,
-    ))
-    .disabled(!enabled)
-    .with_children(children);
+    let target = View::new(key_name.clone(), Widget::HitTarget { label })
+        .with_layout(Layout {
+            width: Some(size),
+            height: Some(size),
+            direction: Direction::Row,
+            gap: 0.0,
+            ..Layout::default()
+        })
+        .with_hit_target_style(HitTargetStyle::new(
+            ColorRole::Primary,
+            radius,
+            0.08,
+            0.10,
+            0.10,
+        ))
+        .disabled(!enabled)
+        .with_children(children);
     let surface = View::new(
         format!("{key_name}.surface"),
         Widget::Surface {
@@ -868,9 +847,7 @@ pub(crate) fn virtual_action_button(
         ColorRole::PrimaryContainer
     };
     let content = if running {
-        vec![
-            media_loading_indicator(&format!("{key_name}.progress")),
-        ]
+        vec![media_loading_indicator(&format!("{key_name}.progress"))]
     } else {
         let icon = if macro_present {
             MaterialIcon::PlaylistPlayRounded
@@ -910,11 +887,7 @@ pub(crate) fn virtual_action_button(
         });
         let text = centered(&format!("{key_name}.label-center"), text, label_width);
         vec![
-            View::group(
-                format!("{key_name}.content"),
-                [icon, text],
-            )
-            .with_layout(Layout {
+            View::group(format!("{key_name}.content"), [icon, text]).with_layout(Layout {
                 width: Some(label_width),
                 gap: 0.0,
                 ..Layout::default()
@@ -923,7 +896,14 @@ pub(crate) fn virtual_action_button(
     };
     virtual_button_surface(
         key_name,
-        format!("{label}，{}", if macro_present { "一键宏" } else { "虚拟按键" }),
+        format!(
+            "{label}，{}",
+            if macro_present {
+                "一键宏"
+            } else {
+                "虚拟按键"
+            }
+        ),
         size,
         corner_radius_ratio,
         background,
@@ -1013,11 +993,15 @@ pub(crate) fn centered(key: &str, child: View, width: f32) -> View {
     View::group(
         key,
         [
-            View::new(format!("{key}-leading"), Widget::Group)
-                .with_layout(Layout { grow: 1.0, ..Layout::default() }),
+            View::new(format!("{key}-leading"), Widget::Group).with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
             child,
-            View::new(format!("{key}-trailing"), Widget::Group)
-                .with_layout(Layout { grow: 1.0, ..Layout::default() }),
+            View::new(format!("{key}-trailing"), Widget::Group).with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
         ],
     )
     .with_layout(Layout {
@@ -1072,8 +1056,9 @@ pub(crate) fn install_fab_game_icon(
         let edge_width = ((56.0 - size) * 0.5).max(0.0);
         for child in &mut view.children {
             match child.key.as_str() {
-                value if value == format!("{action_key}.start")
-                    || value == format!("{action_key}.end") =>
+                value
+                    if value == format!("{action_key}.start")
+                        || value == format!("{action_key}.end") =>
                 {
                     child.layout.width = Some(edge_width);
                 }

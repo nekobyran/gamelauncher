@@ -42,8 +42,8 @@ pub fn prepare_screen_rgba(
     if width == 0 || height == 0 {
         return Err("截图为空。".into());
     }
-    let image = RgbaImage::from_raw(width, height, rgba)
-        .ok_or_else(|| "无法读取游戏截图。".to_owned())?;
+    let image =
+        RgbaImage::from_raw(width, height, rgba).ok_or_else(|| "无法读取游戏截图。".to_owned())?;
     let longest = width.max(height);
     let image = if longest > MAX_DIMENSION {
         let scale = f64::from(MAX_DIMENSION) / f64::from(longest);
@@ -178,8 +178,8 @@ fn translate_with_openai(
         Some(&format!("Bearer {key}")),
         Some(&body.to_string()),
     )?;
-    let decoded: Value = serde_json::from_str(&response)
-        .map_err(|_| "翻译服务返回了无法解析的数据。".to_owned())?;
+    let decoded: Value =
+        serde_json::from_str(&response).map_err(|_| "翻译服务返回了无法解析的数据。".to_owned())?;
     let content = openai_content(&decoded)?;
     parse_translation_result(&content, prepared)
 }
@@ -196,12 +196,7 @@ fn translate_with_luna(
             .append_pair("id", profile.luna_ocr_id.trim());
     }
     let ocr_body = json!({"image": base64_encode(&prepared.jpeg_bytes)});
-    let ocr_response = send_http(
-        "POST",
-        ocr_url.as_str(),
-        None,
-        Some(&ocr_body.to_string()),
-    )?;
+    let ocr_response = send_http("POST", ocr_url.as_str(), None, Some(&ocr_body.to_string()))?;
     let ocr_json: Value = parse_json_or_text(&ocr_response)?;
     let source = extract_text(&ocr_json).trim().to_owned();
     if source.is_empty() {
@@ -295,8 +290,8 @@ fn translate_text_with_openai(
         Some(&format!("Bearer {key}")),
         Some(&body.to_string()),
     )?;
-    let decoded: Value = serde_json::from_str(&response)
-        .map_err(|_| "翻译服务返回了无法解析的数据。".to_owned())?;
+    let decoded: Value =
+        serde_json::from_str(&response).map_err(|_| "翻译服务返回了无法解析的数据。".to_owned())?;
     let translated = openai_content(&decoded)?.trim().to_owned();
     if translated.is_empty() {
         Err("翻译服务未返回逐区域译文。".into())
@@ -365,11 +360,13 @@ fn send_http(
         }
         Err(ureq::Error::Transport(error)) => {
             let message = error.to_string().to_ascii_lowercase();
-            return Err(if message.contains("timed out") || message.contains("timeout") {
-                "翻译服务请求超时。".into()
-            } else {
-                "无法连接翻译服务。".into()
-            });
+            return Err(
+                if message.contains("timed out") || message.contains("timeout") {
+                    "翻译服务请求超时。".into()
+                } else {
+                    "无法连接翻译服务。".into()
+                },
+            );
         }
     };
     let mut bytes = Vec::new();
@@ -528,7 +525,10 @@ pub fn parse_translation_result(
     })
 }
 
-fn parse_regions(raw: Option<&Value>, prepared: &PreparedScreenImage) -> Vec<RuntimeTranslationRegion> {
+fn parse_regions(
+    raw: Option<&Value>,
+    prepared: &PreparedScreenImage,
+) -> Vec<RuntimeTranslationRegion> {
     let mut value = raw;
     if let Some(Value::Object(map)) = value {
         value = map
@@ -579,7 +579,10 @@ fn parse_regions(raw: Option<&Value>, prepared: &PreparedScreenImage) -> Vec<Run
     result
 }
 
-fn parse_bounds(map: &Map<String, Value>, prepared: &PreparedScreenImage) -> Option<(f64, f64, f64, f64)> {
+fn parse_bounds(
+    map: &Map<String, Value>,
+    prepared: &PreparedScreenImage,
+) -> Option<(f64, f64, f64, f64)> {
     let mut x = first_number(map, &["x", "left"]);
     let mut y = first_number(map, &["y", "top"]);
     let mut width = first_number(map, &["width", "w"]);
@@ -670,7 +673,12 @@ fn parse_bounds(map: &Map<String, Value>, prepared: &PreparedScreenImage) -> Opt
         1.0 / f64::from(prepared.height).max(1.0),
         (1.0 - normalized_y).max(1.0 / f64::from(prepared.height).max(1.0)),
     );
-    Some((normalized_x, normalized_y, normalized_width, normalized_height))
+    Some((
+        normalized_x,
+        normalized_y,
+        normalized_width,
+        normalized_height,
+    ))
 }
 
 fn collect_numbers(value: &Value, output: &mut Vec<f64>) {
@@ -727,8 +735,7 @@ fn limited_text(text: &str, limit: usize) -> String {
 }
 
 fn base64_encode(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let a = u32::from(chunk[0]);
@@ -795,13 +802,10 @@ mod local_ocr {
         result
     }
 
-    fn recognize_inner(
-        jpeg_bytes: &[u8],
-        source_language: &str,
-    ) -> Result<LocalOcrResult, String> {
+    fn recognize_inner(jpeg_bytes: &[u8], source_language: &str) -> Result<LocalOcrResult, String> {
         let engine = create_engine(source_language)?;
-        let stream = InMemoryRandomAccessStream::new()
-            .map_err(|_| "本机 OCR 模型不可用。".to_owned())?;
+        let stream =
+            InMemoryRandomAccessStream::new().map_err(|_| "本机 OCR 模型不可用。".to_owned())?;
         let writer = DataWriter::CreateDataWriter(&stream)
             .map_err(|_| "本机 OCR 模型不可用。".to_owned())?;
         writer
@@ -852,9 +856,7 @@ mod local_ocr {
         let lines = recognized
             .Lines()
             .map_err(|_| "本机 OCR 执行失败。".to_owned())?;
-        let line_count = lines
-            .Size()
-            .map_err(|_| "本机 OCR 执行失败。".to_owned())?;
+        let line_count = lines.Size().map_err(|_| "本机 OCR 执行失败。".to_owned())?;
         let mut regions = Vec::new();
         for index in 0..line_count.min(32) {
             let line = lines
@@ -872,12 +874,8 @@ mod local_ocr {
             let mut top = f64::INFINITY;
             let mut right = 0.0_f64;
             let mut bottom = 0.0_f64;
-            let words = line
-                .Words()
-                .map_err(|_| "本机 OCR 执行失败。".to_owned())?;
-            let word_count = words
-                .Size()
-                .map_err(|_| "本机 OCR 执行失败。".to_owned())?;
+            let words = line.Words().map_err(|_| "本机 OCR 执行失败。".to_owned())?;
+            let word_count = words.Size().map_err(|_| "本机 OCR 执行失败。".to_owned())?;
             for word_index in 0..word_count {
                 let word = words
                     .GetAt(word_index)
@@ -894,11 +892,7 @@ mod local_ocr {
                 right = right.max(x + width);
                 bottom = bottom.max(y + height);
             }
-            if !left.is_finite()
-                || !top.is_finite()
-                || right <= left
-                || bottom <= top
-            {
+            if !left.is_finite() || !top.is_finite() || right <= left || bottom <= top {
                 continue;
             }
             let x = (left / f64::from(image_width)).clamp(0.0, 0.99);
@@ -954,7 +948,9 @@ mod local_ocr {
         if let Some(tag) = aliases.get(normalized.as_str()) {
             return (*tag).into();
         }
-        if normalized.contains("japanese") || source_language.contains("日语") || source_language.contains("日文")
+        if normalized.contains("japanese")
+            || source_language.contains("日语")
+            || source_language.contains("日文")
         {
             return "ja".into();
         }
@@ -973,11 +969,15 @@ mod local_ocr {
         {
             return "zh-Hans".into();
         }
-        if normalized.contains("korean") || source_language.contains("韩语") || source_language.contains("韓語")
+        if normalized.contains("korean")
+            || source_language.contains("韩语")
+            || source_language.contains("韓語")
         {
             return "ko".into();
         }
-        if normalized.contains("english") || source_language.contains("英语") || source_language.contains("英語")
+        if normalized.contains("english")
+            || source_language.contains("英语")
+            || source_language.contains("英語")
         {
             return "en".into();
         }

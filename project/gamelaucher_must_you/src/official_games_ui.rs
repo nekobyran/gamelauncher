@@ -17,15 +17,14 @@ use std::{
 
 use rustui::{
     core::{
-        ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot, TextFormat, View, Widget,
-        model::TextOverflow,
+        ColorRole, Command, Direction, Layout, MaterialIcon, Size, Snapshot, TextFormat, View,
+        Widget, model::TextOverflow,
     },
     flutterdesign::{
         controls::{
             AppAnchoredDropdown, AppDropdownItem, DropdownOutput, DropdownUiContent,
             DropdownUiOptions,
         },
-        feedback::AppEmptyState,
         layouts::{
             AppAdaptiveMasterDetailController, AppAdaptiveMasterDetailLayout,
             AppMasterDetailSurfaces, AppMasterDetailViewport, GridPadding,
@@ -35,10 +34,13 @@ use rustui::{
             AppMasterDetailSelectionTransition, AppPageHeader,
         },
     },
-    material::{AppExpressiveButton, Theme},
+    material::Theme,
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
 };
 
+use crate::game_launcher_layout::{
+    GameLauncherStateView, MaterialButton, MaterialIconButton, circular_progress,
+};
 use crate::{
     game_scanner::ScannedStartFile,
     official_game_catalog::{
@@ -201,7 +203,10 @@ impl OfficialGamesUi {
             || self.debounce.is_some()
             || self.controller.is_animating()
             || self.selections.values().any(|motion| motion.is_animating())
-            || self.dropdowns.values().any(|state| state.menu.is_animating())
+            || self
+                .dropdowns
+                .values()
+                .any(|state| state.menu.is_animating())
             || self
                 .downloads
                 .tasks()
@@ -216,9 +221,7 @@ impl OfficialGamesUi {
             active |= motion.is_animating();
         }
         for state in self.dropdowns.values_mut() {
-            state
-                .menu
-                .advance(elapsed.as_secs_f64(), reduce_motion);
+            state.menu.advance(elapsed.as_secs_f64(), reduce_motion);
             active |= state.menu.is_animating();
         }
         if let Some(mut remaining) = self.debounce {
@@ -240,16 +243,12 @@ impl OfficialGamesUi {
         loop {
             let reply = match self.receiver.try_recv() {
                 Ok(reply) => reply,
-                Err(mpsc::TryRecvError::Empty)
-                | Err(mpsc::TryRecvError::Disconnected) => break,
+                Err(mpsc::TryRecvError::Empty) | Err(mpsc::TryRecvError::Disconnected) => break,
             };
             self.pending = self.pending.saturating_sub(1);
             changed = true;
             match reply {
-                Reply::Search {
-                    generation,
-                    result,
-                } => {
+                Reply::Search { generation, result } => {
                     if generation != self.search_generation {
                         continue;
                     }
@@ -284,10 +283,8 @@ impl OfficialGamesUi {
                         }
                         Err(error) => {
                             self.detail = None;
-                            self.detail_error = Some(format!(
-                                "读取官方版本信息失败：{}",
-                                catalog_error(&error)
-                            ));
+                            self.detail_error =
+                                Some(format!("读取官方版本信息失败：{}", catalog_error(&error)));
                         }
                     }
                 }
@@ -296,18 +293,17 @@ impl OfficialGamesUi {
                     match result {
                         Ok(result) => {
                             state.upsert_official_game(&result.game);
-                            self.start_candidates
-                                .insert(task_id.clone(), self.downloads.start_file_candidates(&task_id));
+                            self.start_candidates.insert(
+                                task_id.clone(),
+                                self.downloads.start_file_candidates(&task_id),
+                            );
                             self.messages.insert(
                                 task_id,
                                 format!(
                                     "已导入游戏库：{} · 引擎 {} · 启动入口 {} · 启动验证状态：{}",
                                     result.game.title,
                                     result.game.engine_label,
-                                    result
-                                        .launch_target
-                                        .as_deref()
-                                        .unwrap_or("未确定"),
+                                    result.launch_target.as_deref().unwrap_or("未确定"),
                                     LAUNCH_VERIFICATION_STATE
                                 ),
                             );
@@ -321,8 +317,10 @@ impl OfficialGamesUi {
         }
         for task in self.downloads.tasks() {
             if task.imported() && !self.start_candidates.contains_key(&task.id) {
-                self.start_candidates
-                    .insert(task.id.clone(), self.downloads.start_file_candidates(&task.id));
+                self.start_candidates.insert(
+                    task.id.clone(),
+                    self.downloads.start_file_candidates(&task.id),
+                );
             }
         }
         changed
@@ -373,7 +371,11 @@ impl OfficialGamesUi {
             }
             Command::Click { key } if key.starts_with(SOURCE_PREFIX) => {
                 let source_id = key.trim_start_matches(SOURCE_PREFIX);
-                if self.entries.iter().any(|entry| entry.source.id == source_id) {
+                if self
+                    .entries
+                    .iter()
+                    .any(|entry| entry.source.id == source_id)
+                {
                     self.select_source(source_id.to_owned());
                     return OfficialGamesOutcome::Changed;
                 }
@@ -406,8 +408,7 @@ impl OfficialGamesUi {
                 self.launch_task(key.trim_start_matches(LAUNCH_PREFIX))
             }
             Command::Click { key }
-                if key.starts_with(DOWNLOAD_PREFIX)
-                    || key.starts_with(DOWNLOAD_ONLY_PREFIX) =>
+                if key.starts_with(DOWNLOAD_PREFIX) || key.starts_with(DOWNLOAD_ONLY_PREFIX) =>
             {
                 let installable = key.starts_with(DOWNLOAD_PREFIX);
                 let asset_name = if installable {
@@ -484,17 +485,15 @@ impl OfficialGamesUi {
             reduce_motion,
             route_visible,
         );
-        let controller_view = self
-            .controller
-            .view(MASTER_DETAIL_KEY, master, detail, AppMasterDetailSurfaces::default());
+        let controller_view = self.controller.view(
+            MASTER_DETAIL_KEY,
+            master,
+            detail,
+            AppMasterDetailSurfaces::default(),
+        );
         let mut children = Vec::new();
         if !route_visible {
-            let header = AppPageHeader::new("官方游戏").view(
-                PAGE_HEADER_KEY,
-                true,
-                0.0,
-                false,
-            );
+            let header = AppPageHeader::new("官方游戏").view(PAGE_HEADER_KEY, true, 0.0, false);
             children.push(header);
         }
         children.push(controller_view);
@@ -529,8 +528,7 @@ impl OfficialGamesUi {
             if !state.menu.overlay_visible() {
                 continue;
             }
-            let mut options =
-                DropdownUiOptions::new(&state.base, state.trigger, viewport);
+            let mut options = DropdownUiOptions::new(&state.base, state.trigger, viewport);
             options.reduced_motion = reduce_motion;
             options.item_ids = &state.item_ids;
             options.text_format = Some(dropdown_text_format());
@@ -539,11 +537,11 @@ impl OfficialGamesUi {
                 let metrics = font.measure_styled_text(label, style);
                 DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
             };
-            if let Some(overlay) = state.menu.overlay_view_styled(
-                options,
-                &DropdownUiContent::default(),
-                &mut measure,
-            ) {
+            if let Some(overlay) =
+                state
+                    .menu
+                    .overlay_view_styled(options, &DropdownUiContent::default(), &mut measure)
+            {
                 overlays.push(overlay);
             }
         }
@@ -601,7 +599,10 @@ impl OfficialGamesUi {
         let subtitle = if active_count == 0 {
             format!("共 {} 个来源", self.entries.len())
         } else {
-            format!("共 {} 个来源 · {active_count} 个任务进行中", self.entries.len())
+            format!(
+                "共 {} 个来源 · {active_count} 个任务进行中",
+                self.entries.len()
+            )
         };
         let header = AppMasterDetailPaneHeader {
             title: "官方来源".into(),
@@ -610,7 +611,7 @@ impl OfficialGamesUi {
             actions: vec![],
         }
         .view("official-games.master.header", 0.0);
-        let search = View::new(
+        let mut search_children = vec![View::new(
             SEARCH_FIELD,
             Widget::Input {
                 label: String::new(),
@@ -619,9 +620,21 @@ impl OfficialGamesUi {
                 multiline: false,
             },
         )
+        .with_input_prefix_icon(MaterialIcon::Search)
         .with_layout(Layout {
+            height: Some(48.0),
+            grow: 1.0,
+            ..Layout::default()
+        })];
+        if !self.query.is_empty() {
+            search_children.push(
+                MaterialIconButton::new(CLEAR_SEARCH, "清空搜索", MaterialIcon::Close).view(),
+            );
+        }
+        let search = View::group("official-games.search-row", search_children).with_layout(Layout {
             width: Some((width - 24.0).max(1.0)),
-            height: Some(56.0),
+            height: Some(48.0),
+            direction: Direction::Row,
             ..Layout::default()
         });
         let hint_text = if self.query.is_empty() {
@@ -647,33 +660,44 @@ impl OfficialGamesUi {
             grow: 1.0,
             ..Layout::default()
         });
-        let mut controls = vec![hint];
-        if !self.query.is_empty() {
-            controls.push(
-                AppExpressiveButton::new("清空", rustui::core::ButtonStyle::Text)
-                    .icon(MaterialIcon::CloseRounded)
-                    .size(rustui::material::AppButtonSize::Small)
-                    .view(CLEAR_SEARCH),
-            );
-        }
-        controls.push(
-            AppExpressiveButton::new("刷新", rustui::core::ButtonStyle::Text)
-                .icon(MaterialIcon::RefreshRounded)
-                .size(rustui::material::AppButtonSize::Small)
+        let controls = vec![
+            hint,
+            MaterialIconButton::new(REFRESH, "重新获取官方版本信息", MaterialIcon::Refresh)
                 .disabled(self.loading)
-                .view(REFRESH),
-        );
-        let controls = View::group("official-games.master.controls", controls).with_layout(Layout {
-            width: Some((width - 24.0).max(1.0)),
-            direction: Direction::Row,
-            gap: 4.0,
-            ..Layout::default()
-        });
+                .view(),
+        ];
+        let controls =
+            View::group("official-games.master.controls", controls).with_layout(Layout {
+                width: Some((width - 24.0).max(1.0)),
+                direction: Direction::Row,
+                height: Some(48.0),
+                gap: 0.0,
+                ..Layout::default()
+            });
         let mut body_children = vec![
             header,
-            View::group("official-games.search-wrap", [search]).with_layout(Layout {
+            View::group(
+                "official-games.search-wrap",
+                [
+                    spacer("official-games.search-padding-top", 0.0, 8.0),
+                    View::group(
+                        "official-games.search-padding",
+                        [
+                            spacer("official-games.search-padding-start", 12.0, 0.0),
+                            search,
+                            spacer("official-games.search-padding-end", 12.0, 0.0),
+                        ],
+                    )
+                    .with_layout(Layout {
+                        width: Some(width),
+                        direction: Direction::Row,
+                        ..Layout::default()
+                    }),
+                    spacer("official-games.search-padding-bottom", 0.0, 8.0),
+                ],
+            )
+            .with_layout(Layout {
                 width: Some(width),
-                padding: 12.0,
                 ..Layout::default()
             }),
             controls,
@@ -697,32 +721,39 @@ impl OfficialGamesUi {
             );
         }
         let list: View = if self.loading {
-            View::new(
+            View::group(
                 "official-games.loading",
-                Widget::ProgressBar {
-                    label: "正在获取官方来源".into(),
-                    value: None,
-                    track: ColorRole::SurfaceContainerHighest,
-                    thickness: 4.0,
-                },
+                [
+                    flex_spacer("official-games.loading.top"),
+                    View::group(
+                        "official-games.loading.center",
+                        [
+                            flex_spacer("official-games.loading.leading"),
+                            circular_progress("official-games.loading.indicator", 40.0),
+                            flex_spacer("official-games.loading.trailing"),
+                        ],
+                    )
+                    .with_layout(Layout {
+                        width: Some(width),
+                        direction: Direction::Row,
+                        ..Layout::default()
+                    }),
+                    flex_spacer("official-games.loading.bottom"),
+                ],
             )
-            .with_layout(Layout {
-                width: Some((width - 16.0).max(1.0)),
-                height: Some(4.0),
-                ..Layout::default()
-            })
-        } else if self.entries.is_empty() {
-            AppEmptyState::new(
-                "没有匹配的官方来源",
-                "请调整搜索关键字，或清空搜索查看全部官方来源。",
-            )
-            .icon(MaterialIcon::SearchRounded)
-            .view("official-games-empty")
             .with_layout(Layout {
                 width: Some(width),
                 grow: 1.0,
                 ..Layout::default()
             })
+        } else if self.entries.is_empty() {
+            GameLauncherStateView::new(
+                "official-games-empty",
+                MaterialIcon::SearchOff,
+                "没有匹配的官方来源",
+                "请调整搜索关键字，或清空搜索查看全部官方来源。",
+            )
+            .view(width, (height - 160.0).max(200.0), theme, font)
         } else {
             let mut tiles = Vec::with_capacity(self.entries.len());
             let entries = self.entries.clone();
@@ -757,11 +788,11 @@ impl OfficialGamesUi {
                     },
                 );
                 let trailing_icon = if entry.release_error.is_some() {
-                    MaterialIcon::ErrorOutlineRounded
+                    MaterialIcon::ErrorOutline
                 } else if entry.release.is_none() {
-                    MaterialIcon::HourglassEmptyRounded
+                    MaterialIcon::HourglassEmpty
                 } else {
-                    MaterialIcon::ChevronRightRounded
+                    MaterialIcon::ChevronRight
                 };
                 let trailing = View::new(
                     format!("{SOURCE_PREFIX}{}.trailing", entry.source.id),
@@ -779,11 +810,7 @@ impl OfficialGamesUi {
                     .subtitle(subtitle)
                     .leading(icon)
                     .trailing(trailing)
-                    .view(
-                        &format!("{SOURCE_PREFIX}{}", entry.source.id),
-                        motion,
-                        true,
-                    );
+                    .view(&format!("{SOURCE_PREFIX}{}", entry.source.id), motion, true);
                 tiles.push(tile);
             }
             let list = View::group("official-games.master.list", tiles).with_layout(Layout {
@@ -825,10 +852,7 @@ impl OfficialGamesUi {
             .as_ref()
             .map(|detail| detail.source.title.clone())
             .unwrap_or_else(|| "官方来源详情".into());
-        let subtitle = self
-            .detail
-            .as_ref()
-            .map(|detail| detail.source.slug());
+        let subtitle = self.detail.as_ref().map(|detail| detail.source.slug());
         let header = if route_mode {
             let mut header = AppPageHeader::new(title);
             header.subtitle = subtitle;
@@ -844,50 +868,55 @@ impl OfficialGamesUi {
             .view("official-games.detail.header", 0.0)
         };
         let body = if self.detail_loading {
-            View::new(
+            View::group(
                 "official-games.detail.loading",
-                Widget::ProgressBar {
-                    label: "正在读取官方版本信息".into(),
-                    value: None,
-                    track: ColorRole::SurfaceContainerHighest,
-                    thickness: 4.0,
-                },
+                [
+                    flex_spacer("official-games.detail.loading.top"),
+                    View::group(
+                        "official-games.detail.loading.center",
+                        [
+                            flex_spacer("official-games.detail.loading.leading"),
+                            circular_progress("official-games.detail.loading.indicator", 40.0),
+                            flex_spacer("official-games.detail.loading.trailing"),
+                        ],
+                    )
+                    .with_layout(Layout {
+                        width: Some(width),
+                        direction: Direction::Row,
+                        ..Layout::default()
+                    }),
+                    flex_spacer("official-games.detail.loading.bottom"),
+                ],
             )
-            .with_layout(Layout {
-                width: Some((width - 32.0).max(1.0)),
-                height: Some(4.0),
-                grow: 1.0,
-                ..Layout::default()
-            })
-        } else if let Some(error) = self.detail_error.as_ref() {
-            AppEmptyState::new("官方版本信息不可用", error.clone())
-                .icon(MaterialIcon::ErrorOutlineRounded)
-                .action(
-                    AppExpressiveButton::new("重试", rustui::core::ButtonStyle::Filled)
-                        .icon(MaterialIcon::RefreshRounded)
-                        .disabled(self.selected_source_id.is_none())
-                        .view(DETAIL_RETRY),
-                )
-                .view("official-games.detail-error")
-                .with_layout(Layout {
-                    width: Some(width),
-                    grow: 1.0,
-                    ..Layout::default()
-                })
-        } else if let Some(detail) = self.detail.clone() {
-            self.detail_content(&detail, width, theme, font, reduce_motion)
-        } else {
-            AppEmptyState::new(
-                "选择一个官方来源",
-                "左侧列出的是官方开源项目；选择后可查看真实版本、平台与架构构件并开始下载。",
-            )
-            .icon(MaterialIcon::TravelExploreRounded)
-            .view("official-games.detail-empty")
             .with_layout(Layout {
                 width: Some(width),
                 grow: 1.0,
                 ..Layout::default()
             })
+        } else if let Some(error) = self.detail_error.as_ref() {
+            GameLauncherStateView::new(
+                "official-games.detail-error",
+                MaterialIcon::CloudOff,
+                "官方版本信息不可用",
+                error.clone(),
+            )
+                .action(
+                    MaterialButton::new(DETAIL_RETRY, "重试", rustui::core::ButtonStyle::Filled)
+                        .icon(MaterialIcon::Refresh)
+                        .disabled(self.selected_source_id.is_none())
+                        .view(),
+                )
+                .view(width, (height - 80.0).max(200.0), theme, font)
+        } else if let Some(detail) = self.detail.clone() {
+            self.detail_content(&detail, width, theme, font, reduce_motion)
+        } else {
+            GameLauncherStateView::new(
+                "official-games.detail-empty",
+                MaterialIcon::TravelExplore,
+                "选择一个官方来源",
+                "左侧列出的是官方开源项目；选择后可查看真实版本、平台与架构构件并开始下载。",
+            )
+            .view(width, (height - 80.0).max(200.0), theme, font)
         };
         View::group("official-games.detail.surface", [header, body]).with_layout(Layout {
             width: Some(width),
@@ -967,7 +996,11 @@ impl OfficialGamesUi {
                 .map(|(index, asset)| {
                     View::group(
                         format!("official-games.assets.gap-{index}"),
-                        [asset_card(asset, self.messages.get(&asset.name), self.busy.contains(&asset.name))],
+                        [asset_card(
+                            asset,
+                            self.messages.get(&asset.name),
+                            self.busy.contains(&asset.name),
+                        )],
                     )
                 })
                 .collect::<Vec<_>>();
@@ -1031,12 +1064,7 @@ impl OfficialGamesUi {
                 .messages
                 .get(&task.id)
                 .cloned()
-                .or_else(|| {
-                    self.messages
-                        .get("restore")
-                        .filter(|_| index == 0)
-                        .cloned()
-                });
+                .or_else(|| self.messages.get("restore").filter(|_| index == 0).cloned());
             let busy = self.busy.contains(&task.id);
             let trigger_width = (detail_width - 64.0).max(220.0);
             let dropdown = self.ensure_start_dropdown(
@@ -1080,10 +1108,7 @@ impl OfficialGamesUi {
                 let label = format!(
                     "{} · {}",
                     candidate.relative_path,
-                    candidate
-                        .engine_label
-                        .as_deref()
-                        .unwrap_or(&candidate.kind)
+                    candidate.engine_label.as_deref().unwrap_or(&candidate.kind)
                 );
                 AppDropdownItem::new(candidate.relative_path.clone(), label)
             })
@@ -1109,12 +1134,7 @@ impl OfficialGamesUi {
         state.menu.label = Some("启动入口".into());
         state.menu.placeholder = "选择启动入口".into();
         state.menu.enabled = !self.busy.contains(&task.id);
-        let local_trigger = Rect::new(
-            0.0,
-            0.0,
-            f64::from(trigger_width),
-            48.0,
-        );
+        let local_trigger = Rect::new(0.0, 0.0, f64::from(trigger_width), 48.0);
         let mut options = DropdownUiOptions::new(&state.base, local_trigger, viewport);
         options.reduced_motion = reduce_motion;
         options.item_ids = &state.item_ids;
@@ -1124,11 +1144,11 @@ impl OfficialGamesUi {
             let metrics = font.measure_styled_text(label, style);
             DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
         };
-        Some(state.menu.trigger_view_styled(
-            options,
-            &DropdownUiContent::default(),
-            &mut measure,
-        ))
+        Some(
+            state
+                .menu
+                .trigger_view_styled(options, &DropdownUiContent::default(), &mut measure),
+        )
     }
 
     fn dispatch_dropdown_command(
@@ -1260,10 +1280,7 @@ impl OfficialGamesUi {
     }
 
     fn apply_launch_target(&mut self, task_id: &str, relative_path: &str, state: &mut AppState) {
-        match self
-            .downloads
-            .select_launch_target(task_id, relative_path)
-        {
+        match self.downloads.select_launch_target(task_id, relative_path) {
             Ok(game) => {
                 let path = game.path.to_string_lossy().into_owned();
                 state.update_launch_target(&path, relative_path);
@@ -1280,8 +1297,10 @@ impl OfficialGamesUi {
 
     fn launch_task(&mut self, task_id: &str) -> OfficialGamesOutcome {
         let Some(game) = self.downloads.imported_game(task_id) else {
-            self.messages
-                .insert(task_id.to_owned(), "游戏库条目不可用，请重新导入后再启动。".into());
+            self.messages.insert(
+                task_id.to_owned(),
+                "游戏库条目不可用，请重新导入后再启动。".into(),
+            );
             return OfficialGamesOutcome::Changed;
         };
         let path = game.path.to_string_lossy().into_owned();
@@ -1311,21 +1330,21 @@ fn source_summary(detail: &OfficialGameDetail) -> View {
         ),
         list_tile(
             "official-games.source.repo",
-            MaterialIcon::CodeRounded,
+            MaterialIcon::Code,
             "官方仓库",
             source.slug(),
             true,
         ),
         list_tile(
             "official-games.source.homepage",
-            MaterialIcon::TravelExploreRounded,
+            MaterialIcon::Public,
             "项目主页",
             source.homepage.clone(),
             true,
         ),
         list_tile(
             "official-games.source.license",
-            MaterialIcon::DescriptionOutlined,
+            MaterialIcon::GavelOutlined,
             "许可证",
             info.and_then(|info| info.license_spdx_id.clone())
                 .unwrap_or_else(|| "上游未在 GitHub 标注 SPDX 许可证".into()),
@@ -1336,13 +1355,17 @@ fn source_summary(detail: &OfficialGameDetail) -> View {
         let branch = info.default_branch.as_deref().unwrap_or("未知");
         rows.push(list_tile(
             "official-games.source.repo-status",
-            MaterialIcon::InfoOutlineRounded,
+            MaterialIcon::StarOutline,
             "上游仓库状态",
             format!(
                 "{} stars · 默认分支 {}{}",
                 info.stars,
                 branch,
-                if info.archived { " · 仓库已归档" } else { "" }
+                if info.archived {
+                    " · 仓库已归档"
+                } else {
+                    ""
+                }
             ),
             false,
         ));
@@ -1369,7 +1392,7 @@ fn host_requirements(requirements: &[OfficialHostRequirement]) -> View {
         .map(|(index, requirement)| {
             list_tile(
                 &format!("official-games.host-requirement-{index}"),
-                MaterialIcon::InfoOutlineRounded,
+                MaterialIcon::InfoOutline,
                 requirement.platform.label(),
                 requirement.detail.clone(),
                 false,
@@ -1432,14 +1455,14 @@ fn release_section(detail: &OfficialGameDetail) -> View {
     let mut rows = vec![
         list_tile(
             "official-games.release.version",
-            MaterialIcon::InfoOutlineRounded,
+            MaterialIcon::SellOutlined,
             "版本",
             release.display_version(),
             false,
         ),
         list_tile(
             "official-games.release.published",
-            MaterialIcon::HourglassEmptyRounded,
+            MaterialIcon::Schedule,
             "发布时间",
             release.published_label(),
             false,
@@ -1448,7 +1471,7 @@ fn release_section(detail: &OfficialGameDetail) -> View {
     if release.prerelease {
         rows.push(list_tile(
             "official-games.release.prerelease",
-            MaterialIcon::WarningAmberRounded,
+            MaterialIcon::ScienceOutlined,
             "预发布",
             "该发布被上游标记为 pre-release。".into(),
             false,
@@ -1469,7 +1492,7 @@ fn release_section(detail: &OfficialGameDetail) -> View {
     if !release.notes_summary.is_empty() {
         rows.push(list_tile(
             "official-games.release.notes",
-            MaterialIcon::DescriptionOutlined,
+            MaterialIcon::Notes,
             "发布说明摘要",
             release.notes_summary.clone(),
             true,
@@ -1496,10 +1519,22 @@ fn asset_card(asset: &OfficialGameAsset, message: Option<&String>, busy: bool) -
         View::group(
             format!("official-games-asset-{}-tags", asset.name),
             [
-                tag(&format!("official-games-asset-{}-platform-tag", asset.name), asset.platform.label()),
-                tag(&format!("official-games-asset-{}-architecture-tag", asset.name), asset.architecture.label()),
-                tag(&format!("official-games-asset-{}-kind-tag", asset.name), asset.kind.label()),
-                tag(&format!("official-games-asset-{}-size-tag", asset.name), &asset.size_label()),
+                tag(
+                    &format!("official-games-asset-{}-platform-tag", asset.name),
+                    asset.platform.label(),
+                ),
+                tag(
+                    &format!("official-games-asset-{}-architecture-tag", asset.name),
+                    asset.architecture.label(),
+                ),
+                tag(
+                    &format!("official-games-asset-{}-kind-tag", asset.name),
+                    asset.kind.label(),
+                ),
+                tag(
+                    &format!("official-games-asset-{}-size-tag", asset.name),
+                    &asset.size_label(),
+                ),
             ],
         )
         .with_layout(Layout {
@@ -1511,7 +1546,10 @@ fn asset_card(asset: &OfficialGameAsset, message: Option<&String>, busy: bool) -
     if !asset.usable {
         children.push(text_view(
             &format!("official-games-asset-{}-reason", asset.name),
-            asset.unusable_reason.as_deref().unwrap_or("该构件当前不可用。"),
+            asset
+                .unusable_reason
+                .as_deref()
+                .unwrap_or("该构件当前不可用。"),
             12.0,
             ColorRole::Error,
             false,
@@ -1539,10 +1577,14 @@ fn asset_card(asset: &OfficialGameAsset, message: Option<&String>, busy: bool) -
     }
     let action = if asset.installable_by_launcher() {
         Some(
-            AppExpressiveButton::new("下载并导入", rustui::core::ButtonStyle::Filled)
+            MaterialButton::new(
+                format!("{DOWNLOAD_PREFIX}{}", asset.name),
+                "下载并导入",
+                rustui::core::ButtonStyle::Filled,
+            )
                 .icon(MaterialIcon::DownloadOutlined)
                 .disabled(busy)
-                .view(format!("{DOWNLOAD_PREFIX}{}", asset.name)),
+                .view(),
         )
     } else if asset.usable && asset.kind.is_game_payload() {
         children.push(text_view(
@@ -1554,10 +1596,14 @@ fn asset_card(asset: &OfficialGameAsset, message: Option<&String>, busy: bool) -
             true,
         ));
         Some(
-            AppExpressiveButton::new("仅下载", rustui::core::ButtonStyle::Filled)
+            MaterialButton::new(
+                format!("{DOWNLOAD_ONLY_PREFIX}{}", asset.name),
+                "仅下载",
+                rustui::core::ButtonStyle::Filled,
+            )
                 .icon(MaterialIcon::DownloadOutlined)
                 .disabled(busy)
-                .view(format!("{DOWNLOAD_ONLY_PREFIX}{}", asset.name)),
+                .view(),
         )
     } else {
         children.push(text_view(
@@ -1734,55 +1780,73 @@ fn task_card(
     let mut actions = Vec::new();
     if task.can_pause() {
         actions.push(
-            AppExpressiveButton::new("暂停", rustui::core::ButtonStyle::Text)
-                .icon(MaterialIcon::PauseCircleOutlineRounded)
+            MaterialButton::new(
+                format!("{PAUSE_PREFIX}{}", task.id),
+                "暂停",
+                rustui::core::ButtonStyle::Text,
+            )
+                .icon(MaterialIcon::Pause)
                 .disabled(busy)
-                .view(format!("{PAUSE_PREFIX}{}", task.id)),
+                .view(),
         );
     }
     if task.can_resume() {
         actions.push(
-            AppExpressiveButton::new("继续", rustui::core::ButtonStyle::Text)
-                .icon(MaterialIcon::PlayArrowRounded)
+            MaterialButton::new(
+                format!("{RESUME_PREFIX}{}", task.id),
+                "继续",
+                rustui::core::ButtonStyle::Text,
+            )
+                .icon(MaterialIcon::PlayArrow)
                 .disabled(busy)
-                .view(format!("{RESUME_PREFIX}{}", task.id)),
+                .view(),
         );
     }
     if task.can_cancel() {
         actions.push(
-            AppExpressiveButton::new("取消", rustui::core::ButtonStyle::Text)
-                .icon(MaterialIcon::CloseRounded)
+            MaterialButton::new(
+                format!("{CANCEL_PREFIX}{}", task.id),
+                "取消",
+                rustui::core::ButtonStyle::Text,
+            )
+                .icon(MaterialIcon::Close)
                 .disabled(busy)
-                .view(format!("{CANCEL_PREFIX}{}", task.id)),
+                .view(),
         );
     }
     if task.can_restart() {
         actions.push(
-            AppExpressiveButton::new("重新下载", rustui::core::ButtonStyle::Text)
-                .icon(MaterialIcon::RefreshRounded)
+            MaterialButton::new(
+                format!("{RESTART_PREFIX}{}", task.id),
+                "重新下载",
+                rustui::core::ButtonStyle::Text,
+            )
+                .icon(MaterialIcon::Refresh)
                 .disabled(busy)
-                .view(format!("{RESTART_PREFIX}{}", task.id)),
+                .view(),
         );
     }
     if task.can_import() {
         actions.push(
-            AppExpressiveButton::new("解压并导入", rustui::core::ButtonStyle::Filled)
+            MaterialButton::new(
+                format!("{IMPORT_PREFIX}{}", task.id),
+                "解压并导入",
+                rustui::core::ButtonStyle::Filled,
+            )
                 .icon(MaterialIcon::Inventory2Outlined)
                 .disabled(busy)
-                .view(format!("{IMPORT_PREFIX}{}", task.id)),
+                .view(),
         );
     }
     if !actions.is_empty() {
         children.push(
-            View::group(
-                format!("official-games-task-{}-actions", task.id),
-                actions,
-            )
-            .with_layout(Layout {
-                direction: Direction::Wrap,
-                gap: 8.0,
-                ..Layout::default()
-            }),
+            View::group(format!("official-games-task-{}-actions", task.id), actions).with_layout(
+                Layout {
+                    direction: Direction::Wrap,
+                    gap: 8.0,
+                    ..Layout::default()
+                },
+            ),
         );
     }
     if let Some(trigger) = start_dropdown {
@@ -1813,17 +1877,15 @@ fn task_card(
             View::group(
                 format!("official-games-task-{}-launch-row", task.id),
                 [
-                    flex_spacer(&format!(
-                        "official-games-task-{}-launch-start",
-                        task.id
-                    )),
-                    AppExpressiveButton::new(
+                    flex_spacer(&format!("official-games-task-{}-launch-start", task.id)),
+                    MaterialButton::new(
+                        format!("{LAUNCH_PREFIX}{}", task.id),
                         "启动并验证",
                         rustui::core::ButtonStyle::Filled,
                     )
-                    .icon(MaterialIcon::PlayCircleOutlineRounded)
-                    .disabled(busy)
-                    .view(format!("{LAUNCH_PREFIX}{}", task.id)),
+                        .icon(MaterialIcon::PlayCircleOutline)
+                        .disabled(busy)
+                        .view(),
                 ],
             )
             .with_layout(Layout {
@@ -1834,25 +1896,18 @@ fn task_card(
     }
     surface_view(
         &format!("official-games-task-{}", task.id),
-        View::group(
-            format!("official-games-task-{}-content", task.id),
-            children,
-        )
-        .with_layout(Layout {
-            gap: 4.0,
-            stretch_children: true,
-            ..Layout::default()
-        }),
+        View::group(format!("official-games-task-{}-content", task.id), children).with_layout(
+            Layout {
+                gap: 4.0,
+                stretch_children: true,
+                ..Layout::default()
+            },
+        ),
         16.0,
     )
 }
 
-fn section_view(
-    key: &str,
-    title: &str,
-    description: Option<&str>,
-    child: View,
-) -> View {
+fn section_view(key: &str, title: &str, description: Option<&str>, child: View) -> View {
     let mut children = vec![text_view(
         &format!("{key}.title"),
         title,
@@ -1964,11 +2019,7 @@ fn list_tile(
         key,
         [
             icon_view,
-            View::group(
-                format!("{key}.labels"),
-                [title, subtitle],
-            )
-            .with_layout(Layout {
+            View::group(format!("{key}.labels"), [title, subtitle]).with_layout(Layout {
                 grow: 1.0,
                 gap: 0.0,
                 ..Layout::default()
@@ -2052,12 +2103,12 @@ fn flex_spacer(key: &str) -> View {
 
 fn category_icon(category: OfficialGameCategory) -> MaterialIcon {
     match category {
-        OfficialGameCategory::Platformer => MaterialIcon::ArrowForwardRounded,
-        OfficialGameCategory::Roguelike => MaterialIcon::GridViewRounded,
-        OfficialGameCategory::Sandbox => MaterialIcon::WidgetsOutlined,
-        OfficialGameCategory::Strategy => MaterialIcon::ViewQuiltOutlined,
+        OfficialGameCategory::Platformer => MaterialIcon::DirectionsRun,
+        OfficialGameCategory::Roguelike => MaterialIcon::CasinoOutlined,
+        OfficialGameCategory::Sandbox => MaterialIcon::ViewInArOutlined,
+        OfficialGameCategory::Strategy => MaterialIcon::AccountTreeOutlined,
         OfficialGameCategory::Simulation => MaterialIcon::RocketLaunchOutlined,
-        OfficialGameCategory::Survival => MaterialIcon::WarningAmberRounded,
+        OfficialGameCategory::Survival => MaterialIcon::LocalFireDepartmentOutlined,
     }
 }
 
@@ -2208,7 +2259,9 @@ mod tests {
             Arc::new(TestTransport),
             sources,
         ));
-        let downloads = Arc::new(OfficialGameDownloadService::with_root(root.join("official")));
+        let downloads = Arc::new(OfficialGameDownloadService::with_root(
+            root.join("official"),
+        ));
         let mut ui = OfficialGamesUi::with_services(catalog, downloads, true);
         wait_for_idle(&mut ui, &mut app_state);
         let theme = Theme::new(ThemeConfig {
@@ -2216,11 +2269,15 @@ mod tests {
             ..ThemeConfig::default()
         });
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
-        let first = snapshot(ui.view(1280.0, 820.0, &theme, &mut font, true), 1280.0, 820.0);
+        let first = snapshot(
+            ui.view(1280.0, 820.0, &theme, &mut font, true),
+            1280.0,
+            820.0,
+        );
         assert_has(&first, "official-games.page");
         assert_has(&first, "official-games.master-detail");
         assert_has(&first, "official-games-source-supertux");
-        assert_has(&first, "official-games.detail-empty.title");
+        assert_has(&first, "official-games.detail-empty.title.text");
 
         let outcome = ui.handle_command(
             &Command::Click {
@@ -2231,19 +2288,22 @@ mod tests {
         );
         assert!(matches!(outcome, OfficialGamesOutcome::Changed));
         wait_for_idle(&mut ui, &mut app_state);
-        let second = snapshot(ui.view(1280.0, 820.0, &theme, &mut font, true), 1280.0, 820.0);
+        let second = snapshot(
+            ui.view(1280.0, 820.0, &theme, &mut font, true),
+            1280.0,
+            820.0,
+        );
         assert_has(&second, "official-games.detail");
         assert_has(&second, "official-games-asset-demo-Windows-x64.zip");
         assert_has(&second, "official-games-download-demo-Windows-x64.zip");
-        assert_has(
-            &second,
-            "official-games-download-only-demo-Android.apk",
-        );
+        assert_has(&second, "official-games-download-only-demo-Android.apk");
         assert_has(&second, "official-games.source.license.subtitle");
-        assert!(!second
-            .nodes
-            .iter()
-            .any(|node| node.key == "official-games.detail-error.title"));
+        assert!(
+            !second
+                .nodes
+                .iter()
+                .any(|node| node.key == "official-games.detail-error.title.text")
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -2257,7 +2317,9 @@ mod tests {
             Arc::new(TestTransport),
             sources,
         ));
-        let downloads = Arc::new(OfficialGameDownloadService::with_root(root.join("official")));
+        let downloads = Arc::new(OfficialGameDownloadService::with_root(
+            root.join("official"),
+        ));
         let mut ui = OfficialGamesUi::with_services(catalog, downloads, true);
         wait_for_idle(&mut ui, &mut app_state);
         let _ = ui.handle_command(
@@ -2290,10 +2352,12 @@ mod tests {
         );
         let after = snapshot(ui.view(640.0, 760.0, &theme, &mut font, true), 640.0, 760.0);
         assert_has(&after, "official-games-source-supertux");
-        assert!(!after
-            .nodes
-            .iter()
-            .any(|node| node.key == "official-games-detail.header"));
+        assert!(
+            !after
+                .nodes
+                .iter()
+                .any(|node| node.key == "official-games-detail.header")
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -2352,7 +2416,11 @@ mod tests {
         });
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let base = "official-games-start-file-official-dropdown";
-        let before = snapshot(ui.view(1280.0, 820.0, &theme, &mut font, true), 1280.0, 820.0);
+        let before = snapshot(
+            ui.view(1280.0, 820.0, &theme, &mut font, true),
+            1280.0,
+            820.0,
+        );
         assert_has(&before, &format!("{base}/trigger"));
         assert!(ui.sync_overlay_snapshot(&before));
 
@@ -2370,11 +2438,7 @@ mod tests {
         assert_has(&overlay, &format!("{base}/menu"));
         let item_key = format!("{base}/item/id/Game/launcher.exe");
         assert_has(&overlay, &item_key);
-        let selected = ui.handle_command(
-            &Command::Click { key: item_key },
-            &mut app_state,
-            true,
-        );
+        let selected = ui.handle_command(&Command::Click { key: item_key }, &mut app_state, true);
         assert!(matches!(selected, OfficialGamesOutcome::Changed));
         let task = ui.downloads.task_by_id("official-dropdown").unwrap();
         assert_eq!(task.launch_target.as_deref(), Some("Game/launcher.exe"));

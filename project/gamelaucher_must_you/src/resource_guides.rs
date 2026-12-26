@@ -86,15 +86,10 @@ impl ResourceGuidesController {
         self.loading = true;
         self.error = None;
         self.pending_detail = None;
-        let cursor = if more {
-            self.cursor.clone()
-        } else {
-            None
-        };
+        let cursor = if more { self.cursor.clone() } else { None };
         self.pending_list = Some((
             more,
-            self.service
-                .guides(&self.work_id, None, cursor.as_deref()),
+            self.service.guides(&self.work_id, None, cursor.as_deref()),
         ));
     }
 
@@ -127,7 +122,11 @@ impl ResourceGuidesController {
         }
         if let Some((id, mut pending)) = self.pending_detail.take() {
             if let Some(result) = pending.try_take() {
-                if self.selected.as_ref().is_some_and(|selected| selected.id == id) {
+                if self
+                    .selected
+                    .as_ref()
+                    .is_some_and(|selected| selected.id == id)
+                {
                     match result {
                         Ok(detail) => {
                             self.selected = Some(detail);
@@ -147,11 +146,7 @@ impl ResourceGuidesController {
         changed
     }
 
-    fn finish_list(
-        &mut self,
-        more: bool,
-        result: Result<ResourceGuidePage, CatalogFailure>,
-    ) {
+    fn finish_list(&mut self, more: bool, result: Result<ResourceGuidePage, CatalogFailure>) {
         match result {
             Ok(page) => {
                 if !more {
@@ -245,7 +240,13 @@ mod tests {
             ["离开", "等待"]
         );
         let calls = requests.lock().expect("requests");
-        assert_eq!(calls.iter().filter(|request| request["method"] == "catalog.guides").count(), 2);
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|request| request["method"] == "catalog.guides")
+                .count(),
+            2
+        );
         assert!(calls.iter().any(|request| {
             request["method"] == "catalog.guide" && request["arguments"]["id"] == "g1"
         }));
@@ -267,7 +268,8 @@ mod tests {
                 } else if request["method"] == "catalog.guides" {
                     json!({"ok": true, "error": null, "result": {"items": [guide("g1", "来源", false)]}}).to_string()
                 } else {
-                    json!({"ok": true, "error": null, "result": guide("g1", "来源", true)}).to_string()
+                    json!({"ok": true, "error": null, "result": guide("g1", "来源", true)})
+                        .to_string()
                 }
             }
         });
@@ -286,6 +288,9 @@ mod tests {
         controller.retry();
         settle(&mut controller);
         assert!(controller.error().is_none());
-        assert_eq!(controller.selected().expect("retried detail").routes.len(), 1);
+        assert_eq!(
+            controller.selected().expect("retried detail").routes.len(),
+            1
+        );
     }
 }

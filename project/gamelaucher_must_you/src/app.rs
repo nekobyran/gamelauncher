@@ -21,12 +21,12 @@ use crate::{
     compatibility_lab_ui::{CompatibilityLabOutcome, CompatibilityLabUi},
     download_manager_ui::{DownloadManagerUi, DownloadsOutcome},
     engine_status_ui::{EngineStatusOutcome, EngineStatusUi},
-    game_source_picker_ui::{GameSourcePickerOutcome, GameSourcePickerUi},
     game_launch_ui::{GameLaunchOutcome, GameLaunchUi},
+    game_source_picker_ui::{GameSourcePickerOutcome, GameSourcePickerUi},
     home_ui::{HomeOutcome, HomeUi},
     official_games_ui::{OfficialGamesOutcome, OfficialGamesUi},
-    package_executor::{PackageJobSpec, failed_spawn_task, spawn_package_job},
     package_editor_ui::{PackageEditorOutcome, PackageEditorUi},
+    package_executor::{PackageJobSpec, failed_spawn_task, spawn_package_job},
     package_history_ui::{PackageHistoryOutcome, PackageHistoryUi, PackageTask},
     pc_engine_file_manager_ui::{PcEngineFileManagerUi, PcEngineFilesOutcome},
     pc_engine_file_service::PcEngineFileService,
@@ -210,8 +210,7 @@ impl LauncherApp {
             self.package_job_task_id = None;
         }
         if changed && self.package_history.is_some() {
-            self.package_history =
-                Some(PackageHistoryUi::with_tasks(self.package_tasks.clone()));
+            self.package_history = Some(PackageHistoryUi::with_tasks(self.package_tasks.clone()));
         }
         changed
     }
@@ -354,7 +353,12 @@ impl LauncherApp {
             );
         }
         if let Some(history) = self.package_history.as_ref() {
-            return history.view(self.viewport.width, self.viewport.height);
+            return history.view(
+                self.viewport.width,
+                self.viewport.height,
+                &theme,
+                &mut self.font,
+            );
         }
         if let Some(downloads) = self.downloads.as_mut() {
             return downloads.view(self.viewport.width, self.viewport.height);
@@ -394,9 +398,15 @@ impl LauncherApp {
         let selected = section_index(self.state.section);
         let icons = [
             (MaterialIcon::HomeOutlined, MaterialIcon::HomeRounded),
-            (MaterialIcon::Inventory2Outlined, MaterialIcon::Inventory2Outlined),
-            (MaterialIcon::DownloadOutlined, MaterialIcon::DownloadRounded),
-            (MaterialIcon::TuneRounded, MaterialIcon::TuneRounded),
+            (
+                MaterialIcon::Inventory2Outlined,
+                MaterialIcon::Inventory2Rounded,
+            ),
+            (
+                MaterialIcon::CloudDownloadOutlined,
+                MaterialIcon::CloudDownloadRounded,
+            ),
+            (MaterialIcon::TuneOutlined, MaterialIcon::TuneRounded),
         ];
         let mut label_height = 0.0_f64;
         let destinations: [AppNavigationDestination; 4] = std::array::from_fn(|index| {
@@ -413,32 +423,38 @@ impl LauncherApp {
             AppNavigationDestination {
                 key: DESTINATIONS[index].1.into(),
                 label: DESTINATIONS[index].0.into(),
-                icon: icon(
-                    &format!("nav.icon.{index}.normal"),
-                    icons[index].0,
-                ),
-                selected_icon: icon(
-                    &format!("nav.icon.{index}.selected"),
-                    icons[index].1,
-                ),
+                icon: icon(&format!("nav.icon.{index}.normal"), icons[index].0),
+                selected_icon: icon(&format!("nav.icon.{index}.selected"), icons[index].1),
                 label_width: f64::from(size.width),
             }
         });
         navigation.view.title = "Game Launcher".into();
         navigation.view.show_title = true;
-        navigation.view.app_icon = Some(icon("nav.app-icon", MaterialIcon::WidgetsOutlined).with_semantics_excluded());
+        navigation.view.app_icon = Some(
+            icon("nav.app-icon", MaterialIcon::SportsEsportsOutlined).with_semantics_excluded(),
+        );
+        let quick_format = AppAdaptiveNavigationView::desktop_label_format(false, false);
+        let quick_label_width = |font: &mut CpuRenderer, label: &str| {
+            let size = measure_styled(font, &theme, label, 13.0, None, Some(quick_format));
+            f64::from(size.width)
+        };
+        let add_width = quick_label_width(&mut self.font, "添加游戏");
+        let official_width = quick_label_width(&mut self.font, "开源游戏库");
         navigation.view.quick_actions = vec![
             rustui::flutterdesign::layouts::AppNavigationQuickAction {
                 key: "nav.quick.add-game".into(),
                 label: "添加游戏".into(),
-                label_width: 56.0,
-                icon: icon("nav.quick.add-game.icon", MaterialIcon::AddRounded),
+                label_width: add_width,
+                icon: icon("nav.quick.add-game.icon", MaterialIcon::Add),
             },
             rustui::flutterdesign::layouts::AppNavigationQuickAction {
                 key: "nav.quick.official-games".into(),
                 label: "开源游戏库".into(),
-                label_width: 68.0,
-                icon: icon("nav.quick.official-games.icon", MaterialIcon::AutoStoriesOutlined),
+                label_width: official_width,
+                icon: icon(
+                    "nav.quick.official-games.icon",
+                    MaterialIcon::CollectionsBookmarkOutlined,
+                ),
             },
         ];
         let viewport = AppNavigationViewport {
@@ -463,8 +479,11 @@ impl LauncherApp {
                 AppNavigationContent::Child(&placeholder),
             )
             .expect("valid navigation destinations");
-        let content_width = (width - f64::from(navigation.view.frame().sidebar_width)).max(1.0) as f32;
-        let content_height = (height - f64::from(navigation.view.frame().bottom_height)).max(1.0) as f32;
+        let content_width =
+            (width - f64::from(navigation.view.frame().sidebar_width)).max(1.0) as f32;
+        let content_height =
+            (height - f64::from(navigation.view.frame().bottom_height)).max(1.0) as f32;
+        self.home.set_packaging(self.package_job_receiver.is_some());
         self.home.set_scale_factor(self.scale);
         self.home
             .set_content_origin(navigation.view.frame().sidebar_width as f32, 0.0);
@@ -573,9 +592,13 @@ impl LauncherApp {
                 &mut self.font,
                 theme_config.reduce_motion,
             );
-            return self
-                .settings_ui
-                .mount_dialog(mounted, width as f32, height as f32, &theme, &mut self.font);
+            return self.settings_ui.mount_dialog(
+                mounted,
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+            );
         }
         if self.state.section == Section::Settings
             && self.settings_route == SettingsRoute::VirtualControls
@@ -612,13 +635,7 @@ impl LauncherApp {
             self.engine_status
                 .as_ref()
                 .expect("engine status presence checked")
-                .mount(
-                    base,
-                    width as f32,
-                    height as f32,
-                    &theme,
-                    &mut self.font,
-                )
+                .mount(base, width as f32, height as f32, &theme, &mut self.font)
         } else if self.state.section == Section::Settings
             && self.settings_route == SettingsRoute::Root
             && self.runtime_ui.has_dialog()
@@ -669,12 +686,18 @@ impl WindowApp for LauncherApp {
                     if let Some(ui) = self.game_launch.as_mut() {
                         ui.set_fullscreen_state(self.fullscreen);
                     }
+                    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
                     ctx.set_fullscreen(window, self.fullscreen);
                     Ok(Some(self.render()))
                 }
                 GameLaunchOutcome::Back => {
                     if self.fullscreen {
                         self.fullscreen = false;
+                        #[cfg(any(
+                            target_os = "windows",
+                            target_os = "linux",
+                            target_os = "macos"
+                        ))]
                         ctx.set_fullscreen(window, false);
                     }
                     if let Some(ui) = self.game_launch.take() {
@@ -722,11 +745,8 @@ impl WindowApp for LauncherApp {
                 GameSourcePickerOutcome::Selected { path, engine } => {
                     let added = self.state.add_game_from_source(&path, engine);
                     self.game_source_picker = None;
-                    if added
-                        && let Some(game_path) = self.state.selected_game_path.clone()
-                    {
-                        self.scrape_select =
-                            ScrapeSelectUi::open(&self.state, &game_path);
+                    if added && let Some(game_path) = self.state.selected_game_path.clone() {
+                        self.scrape_select = ScrapeSelectUi::open(&self.state, &game_path);
                     }
                     Ok(Some(self.render()))
                 }
@@ -970,12 +990,10 @@ impl WindowApp for LauncherApp {
             let scanned = crate::game_scanner::scan_common_game_directories();
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
-            if !self.home.open_scan_dialog(
-                scanned,
-                &self.state,
-                reduce_motion,
-                dialog_motion,
-            ) {
+            if !self
+                .home
+                .open_scan_dialog(scanned, &self.state, reduce_motion, dialog_motion)
+            {
                 self.state.status = "未发现尚未加入的游戏".into();
             }
             return Ok(Some(self.render()));
@@ -991,20 +1009,15 @@ impl WindowApp for LauncherApp {
         {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
-            self.game_source_picker =
-                Some(GameSourcePickerUi::open(reduce_motion, dialog_motion));
+            self.game_source_picker = Some(GameSourcePickerUi::open(reduce_motion, dialog_motion));
             return Ok(Some(self.render()));
         }
         if self.game_launch.is_none() && self.state.section == Section::Home {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
             if matches!(
-                self.home.handle_command(
-                    &command,
-                    &mut self.state,
-                    reduce_motion,
-                    dialog_motion,
-                ),
+                self.home
+                    .handle_command(&command, &mut self.state, reduce_motion, dialog_motion,),
                 HomeOutcome::Changed
             ) {
                 return Ok(Some(self.render()));
@@ -1055,9 +1068,7 @@ impl WindowApp for LauncherApp {
                 VirtualControlsOutcome::Unchanged => return Ok(None),
             }
         }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root
-        {
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
             if matches!(
@@ -1071,15 +1082,13 @@ impl WindowApp for LauncherApp {
                 &command,
                 Command::Click { key } if key == "settings.engine-status.open"
             ) {
-                self.engine_status =
-                    Some(EngineStatusUi::new(reduce_motion, dialog_motion));
+                self.engine_status = Some(EngineStatusUi::new(reduce_motion, dialog_motion));
                 return Ok(Some(self.render()));
             }
-            match self.runtime_ui.handle_command(
-                &command,
-                reduce_motion,
-                dialog_motion,
-            ) {
+            match self
+                .runtime_ui
+                .handle_command(&command, reduce_motion, dialog_motion)
+            {
                 RuntimeComponentsOutcome::Changed => return Ok(Some(self.render())),
                 RuntimeComponentsOutcome::Unchanged => {
                     if self.runtime_ui.has_dialog() {
@@ -1088,9 +1097,7 @@ impl WindowApp for LauncherApp {
                 }
             }
         }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Full
-        {
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Full {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
             let outcome = self.settings_ui.update(
@@ -1131,8 +1138,7 @@ impl WindowApp for LauncherApp {
                 return Ok(None);
             }
         }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::PcEngine
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::PcEngine
         {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
@@ -1178,15 +1184,12 @@ impl WindowApp for LauncherApp {
         {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
-            match self
-                .resource_ui
-                .update(
-                    &command,
-                    &mut self.state.resource_settings,
-                    reduce_motion,
-                    dialog_motion,
-                )
-            {
+            match self.resource_ui.update(
+                &command,
+                &mut self.state.resource_settings,
+                reduce_motion,
+                dialog_motion,
+            ) {
                 ResourceUiOutcome::Changed => return Ok(Some(self.render())),
                 ResourceUiOutcome::Back => {
                     self.settings_route = SettingsRoute::Root;
@@ -1209,11 +1212,10 @@ impl WindowApp for LauncherApp {
                 return Ok(Some(self.render()));
             }
             let reduce_motion = self.theme_config().reduce_motion;
-            if self.resources_ui.handle_command(
-                &command,
-                &mut self.resources,
-                reduce_motion,
-            ) {
+            if self
+                .resources_ui
+                .handle_command(&command, &mut self.resources, reduce_motion)
+            {
                 if let Some((record, query)) = self.resources_ui.take_open_request() {
                     let mut detail = ResourceDetailUi::new_with_context(
                         record,
@@ -1263,9 +1265,7 @@ impl WindowApp for LauncherApp {
                         .open_add_dialog(reduce_motion, self.dialog_motion.into());
                     changed = true;
                 }
-                AppNavigationEvent::QuickAction(key)
-                    if key == "nav.quick.official-games" =>
-                {
+                AppNavigationEvent::QuickAction(key) if key == "nav.quick.official-games" => {
                     let reduce_motion = self.theme_config().reduce_motion;
                     self.official_games = Some(OfficialGamesUi::new(reduce_motion));
                     changed = true;
@@ -1332,7 +1332,11 @@ impl WindowApp for LauncherApp {
             }
         }
         match event {
-            AppEvent::Opened { width, height, scale_factor } => {
+            AppEvent::Opened {
+                width,
+                height,
+                scale_factor,
+            } => {
                 self.viewport = Size::new(width as f32, height as f32);
                 self.scale = scale_factor;
                 Some(self.render())
@@ -1345,9 +1349,7 @@ impl WindowApp for LauncherApp {
                 self.scale = scale_factor;
                 None
             }
-            AppEvent::SystemThemeChanged { .. }
-                if self.state.settings.follow_system_theme =>
-            {
+            AppEvent::SystemThemeChanged { .. } if self.state.settings.follow_system_theme => {
                 Some(self.render())
             }
             AppEvent::KeyboardInput { key, .. }
@@ -1403,10 +1405,7 @@ impl WindowApp for LauncherApp {
 
         if self.browser.is_some() {
             let (changed, busy) = {
-                let browser = self
-                    .browser
-                    .as_mut()
-                    .expect("browser presence checked");
+                let browser = self.browser.as_mut().expect("browser presence checked");
                 (browser.poll(), browser.is_busy())
             };
             if let Some(detail) = self.resource_detail.as_mut() {
@@ -1508,10 +1507,7 @@ impl WindowApp for LauncherApp {
 
         if self.downloads.is_some() {
             let (changed, busy) = {
-                let downloads = self
-                    .downloads
-                    .as_mut()
-                    .expect("downloads presence checked");
+                let downloads = self.downloads.as_mut().expect("downloads presence checked");
                 (downloads.poll(timing.wall_elapsed), downloads.is_busy())
             };
             return FrameStep {
@@ -1545,7 +1541,10 @@ impl WindowApp for LauncherApp {
         }
 
         if self.resource_detail.is_some() {
-            let detail = self.resource_detail.as_mut().expect("detail presence checked");
+            let detail = self
+                .resource_detail
+                .as_mut()
+                .expect("detail presence checked");
             let changed = detail.poll(timing.wall_elapsed);
             let view = changed.then(|| self.render());
             let busy = self
@@ -1601,12 +1600,11 @@ impl WindowApp for LauncherApp {
         let resource_was_animating = resource_visible && self.resource_ui.is_animating();
         let resource_animating =
             resource_visible && self.resource_ui.advance(elapsed, reduce_motion);
-        let runtime_visible = self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root;
+        let runtime_visible =
+            self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root;
         let runtime_was_animating = runtime_visible && self.runtime_ui.is_animating();
         let runtime_changed = runtime_visible && self.runtime_ui.poll();
-        let runtime_animating =
-            runtime_visible && self.runtime_ui.advance(elapsed, reduce_motion);
+        let runtime_animating = runtime_visible && self.runtime_ui.advance(elapsed, reduce_motion);
         let runtime_busy = runtime_visible && self.runtime_ui.is_busy();
         let settings_visible = self.state.section == Section::Settings
             && matches!(
@@ -1637,11 +1635,9 @@ impl WindowApp for LauncherApp {
                 .is_some_and(VirtualControlsUi::is_animating);
 
         let resources_visible = self.state.section == Section::Resources;
-        let resources_changed =
-            resources_visible && self.resources.poll(timing.wall_elapsed);
+        let resources_changed = resources_visible && self.resources.poll(timing.wall_elapsed);
         let covers_changed = resources_visible && self.resources_ui.poll_covers();
-        let resources_was_animating =
-            resources_visible && self.resources_ui.is_animating();
+        let resources_was_animating = resources_visible && self.resources_ui.is_animating();
         let resources_animating =
             resources_visible && self.resources_ui.advance(elapsed, reduce_motion);
         let resources_busy = resources_visible && self.resources.is_busy();
@@ -1669,9 +1665,7 @@ impl WindowApp for LauncherApp {
             || settings_animating
             || settings_polled
             || (settings_visible && reduce_motion && self.settings_ui.has_dialog());
-        let active = active
-            || virtual_controls_was_animating
-            || virtual_controls_animating;
+        let active = active || virtual_controls_was_animating || virtual_controls_animating;
         let active = active
             || resources_changed
             || covers_changed
@@ -1679,17 +1673,16 @@ impl WindowApp for LauncherApp {
             || resources_animating;
         let view = active.then(|| self.render());
         let covers_busy = resources_visible && self.resources_ui.covers_busy();
-        let animation_frames =
-            (navigation_animating
-                || home_animating
-                || picker_animating
-                || engine_status_animating
-                || resource_animating
-                || resources_animating
-                || runtime_animating
-                || settings_animating
-                || virtual_controls_animating)
-                && !reduce_motion;
+        let animation_frames = (navigation_animating
+            || home_animating
+            || picker_animating
+            || engine_status_animating
+            || resource_animating
+            || resources_animating
+            || runtime_animating
+            || settings_animating
+            || virtual_controls_animating)
+            && !reduce_motion;
         let next_frame = if animation_frames
             || package_busy
             || resources_busy
@@ -1876,7 +1869,10 @@ mod tests {
             if !busy(app) && step.next_frame == FrameRequest::Wait {
                 return;
             }
-            assert!(Instant::now() < deadline, "{what} did not settle within 10s");
+            assert!(
+                Instant::now() < deadline,
+                "{what} did not settle within 10s"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -1885,9 +1881,7 @@ mod tests {
         if root.key == key {
             return Some(root);
         }
-        root.children
-            .iter()
-            .find_map(|child| find_view(child, key))
+        root.children.iter().find_map(|child| find_view(child, key))
     }
 
     fn contains_text_containing(root: &View, needle: &str) -> bool {
@@ -1911,14 +1905,13 @@ mod tests {
     }
 
     fn select_projects(app: &mut LauncherApp, ctx: &mut AppContext, window: WindowId) -> View {
-        let key = app.navigation.view.destination_key("destination.projects", false);
-        app.update(
-            window,
-            Command::Click { key },
-            ctx,
-        )
-        .expect("destination update succeeds")
-        .expect("destination selection re-renders")
+        let key = app
+            .navigation
+            .view
+            .destination_key("destination.projects", false);
+        app.update(window, Command::Click { key }, ctx)
+            .expect("destination update succeeds")
+            .expect("destination selection re-renders")
     }
 
     #[test]
@@ -1976,7 +1969,9 @@ mod tests {
         std::fs::write(prefix.join("note.txt"), b"hello").unwrap();
         app.state.section = Section::Settings;
         app.settings_route = SettingsRoute::PcEngine;
-        app.pc_files = Some(PcEngineFileManagerUi::new(PcEngineFileService::new(&prefix)));
+        app.pc_files = Some(PcEngineFileManagerUi::new(PcEngineFileService::new(
+            &prefix,
+        )));
         let mut ctx = AppContext::default();
         let window = WindowId(1);
         let page = app.view(window, &mut ctx);
@@ -2002,9 +1997,9 @@ mod tests {
         let window = WindowId(1);
         app.state.section = Section::Settings;
         app.settings_route = SettingsRoute::Full;
-        app.virtual_controls = Some(VirtualControlsUi::with_store(
-            VirtualControlStore::at(root.join("virtual-controls")),
-        ));
+        app.virtual_controls = Some(VirtualControlsUi::with_store(VirtualControlStore::at(
+            root.join("virtual-controls"),
+        )));
         app.settings_route = SettingsRoute::VirtualControls;
         let view = app.view(window, &mut ctx);
         assert!(find_view(&view, "virtual-controls.header").is_some());
@@ -2199,7 +2194,10 @@ mod tests {
         assert_eq!(destination_blend(&latest, "projects"), None);
         assert!(matches!(
             &destination_label(&latest, "projects").widget,
-            Widget::Text { color: ColorRole::Primary, .. }
+            Widget::Text {
+                color: ColorRole::Primary,
+                ..
+            }
         ));
 
         let idle = app.advance_frame(window, timing(16, false), &mut ctx);
@@ -2222,7 +2220,10 @@ mod tests {
         assert_eq!(destination_blend(&updated, "projects"), None);
         assert!(matches!(
             &destination_label(&updated, "projects").widget,
-            Widget::Text { color: ColorRole::Primary, .. }
+            Widget::Text {
+                color: ColorRole::Primary,
+                ..
+            }
         ));
         let step = reduced.advance_frame(window, timing(16, true), &mut ctx);
         assert!(step.view.is_none());
@@ -2234,8 +2235,8 @@ mod tests {
         let _ = select_projects(&mut app, &mut ctx, window);
         let first = app.advance_frame(window, timing(16, false), &mut ctx);
         let first_view = first.view.expect("standard motion advances on a frame");
-        let first_blend = destination_blend(&first_view, "projects")
-            .expect("standard motion was mid-transition");
+        let first_blend =
+            destination_blend(&first_view, "projects").expect("standard motion was mid-transition");
         assert!(first_blend > 0.0 && first_blend < 1.0);
         assert_eq!(
             first.next_frame,
@@ -2306,7 +2307,10 @@ mod tests {
                 assert!(step.view.is_some());
                 break;
             }
-            assert_eq!(step.next_frame, FrameRequest::After(Duration::from_millis(16)));
+            assert_eq!(
+                step.next_frame,
+                FrameRequest::After(Duration::from_millis(16))
+            );
             assert!(step.view.is_some());
             frames += 1;
             assert!(frames < 200, "settings transition must finish");
@@ -2363,20 +2367,27 @@ mod tests {
             match request["method"].as_str().unwrap_or_default() {
                 "catalog.providers" => json!({"ok": true, "error": null, "result": {"providers": [
                     {"id": "nextmoe", "label": "NextMoe", "home": "https://www.kungal.com/"}
-                ]}}).to_string(),
-                "search.sources" => json!({"ok": true, "error": null, "result": {"sources": []}}).to_string(),
+                ]}})
+                .to_string(),
+                "search.sources" => {
+                    json!({"ok": true, "error": null, "result": {"sources": []}}).to_string()
+                }
                 "catalog.list" => json!({"ok": true, "error": null, "result": {
                     "provider": "nextmoe", "query": "", "page": 1, "limit": 30, "hasMore": false,
                     "items": [{"id": "86", "provider": "nextmoe", "title": "Frame Work",
                                "coverUrl": "", "sourceUrl": ""}]
-                }}).to_string(),
+                }})
+                .to_string(),
                 other => panic!("unexpected method {other}"),
             }
         }));
         let mut ctx = AppContext::default();
         let window = WindowId(1);
         let _ = app.view(window, &mut ctx);
-        let key = app.navigation.view.destination_key("destination.resources", false);
+        let key = app
+            .navigation
+            .view
+            .destination_key("destination.resources", false);
         let view = app
             .update(window, Command::Click { key }, &mut ctx)
             .expect("resource destination succeeds")
@@ -2393,8 +2404,14 @@ mod tests {
                 finished = true;
                 break;
             }
-            assert_eq!(step.next_frame, FrameRequest::After(Duration::from_millis(16)));
-            assert!(Instant::now() < deadline, "resource catalogue frames did not settle");
+            assert_eq!(
+                step.next_frame,
+                FrameRequest::After(Duration::from_millis(16))
+            );
+            assert!(
+                Instant::now() < deadline,
+                "resource catalogue frames did not settle"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(saw_render && finished);
@@ -2435,7 +2452,10 @@ mod tests {
         let mut ctx = AppContext::default();
         let window = WindowId(1);
         let _ = app.view(window, &mut ctx);
-        let key = app.navigation.view.destination_key("destination.resources", false);
+        let key = app
+            .navigation
+            .view
+            .destination_key("destination.resources", false);
         let _ = app
             .update(window, Command::Click { key }, &mut ctx)
             .expect("resource destination succeeds");
@@ -2636,9 +2656,7 @@ mod tests {
             ),
         );
         app.official_games = Some(crate::official_games_ui::OfficialGamesUi::with_services(
-            catalog,
-            downloads,
-            true,
+            catalog, downloads, true,
         ));
         let mut ctx = AppContext::default();
         let window = WindowId(1);
@@ -2686,9 +2704,7 @@ mod tests {
         let detail = app.render();
         assert!(find_view(&detail, "official-games.detail").is_some());
         assert!(find_view(&detail, "official-games-asset-supertux-Windows-x64.zip").is_some());
-        assert!(
-            find_view(&detail, "official-games-download-supertux-Windows-x64.zip").is_some()
-        );
+        assert!(find_view(&detail, "official-games-download-supertux-Windows-x64.zip").is_some());
 
         let restored = app
             .update(window, Command::Back, &mut ctx)

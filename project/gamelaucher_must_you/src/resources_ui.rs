@@ -9,7 +9,7 @@ use std::time::Duration;
 use rustui::{
     core::{
         ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
-        model::{HitTargetStyle, TextOverflow},
+        model::TextOverflow,
     },
     flutterdesign::{
         layouts::{
@@ -24,6 +24,10 @@ use rustui::{
 
 use crate::{
     cover_loader::{CoverLoader, CoverPreview},
+    game_launcher_layout::{
+        GameLauncherStateView, MaterialButton, MaterialIconButton, adaptive_horizontal_padding,
+        adaptive_vertical_padding,
+    },
     resource_catalog_service::{CatalogRecord, ResourceCatalogSourcePage},
     resources_controller::ResourcesController,
 };
@@ -95,9 +99,10 @@ impl ResourcesUi {
     ) -> bool {
         if let Command::Click { key } = command
             && key.starts_with("resource-card-")
-            && let Some(record) = controller.records().iter().find(|record| {
-                format!("resource-card-{}-{}", record.provider, record.id) == *key
-            })
+            && let Some(record) = controller
+                .records()
+                .iter()
+                .find(|record| format!("resource-card-{}-{}", record.provider, record.id) == *key)
         {
             self.open_request = Some((record.clone(), controller.query().to_string()));
             return true;
@@ -147,9 +152,7 @@ impl ResourcesUi {
             }
             Command::Click { key } if key.starts_with("resources-retry-") => {
                 let provider = key.trim_start_matches("resources-retry-");
-                if !provider.is_empty()
-                    && !provider.contains('-')
-                    && !controller.is_retrying_any()
+                if !provider.is_empty() && !provider.contains('-') && !controller.is_retrying_any()
                 {
                     controller.retry_source(provider);
                     return true;
@@ -190,15 +193,12 @@ impl ResourcesUi {
 
         let mut header = AppPageHeader::new("资源");
         header.actions = vec![
-            AppExpressiveButton::new("下载管理", ButtonStyle::Text)
+            MaterialButton::new("resources-downloads", "下载管理", ButtonStyle::Text)
                 .icon(MaterialIcon::DownloadOutlined)
-                .view("resources-downloads"),
-            icon_button(
-                "resources-refresh",
-                "重新读取资源库",
-                MaterialIcon::RefreshRounded,
-                controller.loading(),
-            ),
+                .view(),
+            MaterialIconButton::new("resources-refresh", "重新读取资源库", MaterialIcon::Refresh)
+                .disabled(controller.loading())
+                .view(),
         ];
         let header = header.view_with_options(
             "resources-header",
@@ -208,11 +208,12 @@ impl ResourcesUi {
             },
         );
 
-        let outer_padding = adaptive_padding(width);
+        let outer_padding = adaptive_horizontal_padding(width);
         let body_width = width.min(PAGE_MAX_WIDTH);
         let inner_width = (body_width - 2.0 * outer_padding).max(1.0);
         let body_height = (height - HEADER_HEIGHT).max(1.0);
-        let inner_height = (body_height - 24.0 - 32.0).max(1.0);
+        let top_padding = adaptive_vertical_padding(width);
+        let inner_height = (body_height - top_padding - 32.0).max(1.0);
 
         let format = AppCategoryBar::label_format(true);
         let label_size = AppCategoryBar::label_size(true);
@@ -228,8 +229,7 @@ impl ResourcesUi {
                 f64::from(measured.width)
             })
             .collect();
-        let bar_height =
-            AppCategoryBar::bar_height(true, f64::from(max_label_height)) as f32;
+        let bar_height = AppCategoryBar::bar_height(true, f64::from(max_label_height)) as f32;
         let bar = self.bar.view_scrolling(
             &AppCategoryBarViewOptions {
                 width: f64::from(inner_width),
@@ -246,7 +246,7 @@ impl ResourcesUi {
         let search = search_row(controller, inner_width);
         let search_height = 64.0;
         let tag_height = if controller.tag_label().is_some() {
-            48.0
+            32.0
         } else {
             0.0
         };
@@ -261,16 +261,22 @@ impl ResourcesUi {
         let body = if controller.loading() {
             loading_view(inner_width, content_height)
         } else if let Some(error) = controller.error() {
-            state_view(
-                font,
-                theme,
-                inner_width,
-                content_height,
-                MaterialIcon::ReportProblemOutlined,
+            GameLauncherStateView::new(
+                "resources-state",
+                MaterialIcon::CloudOff,
                 "资源库不可用",
                 error,
-                Some(("resources-retry", "重试全部来源", MaterialIcon::RefreshRounded)),
             )
+            .action(
+                MaterialButton::new(
+                    "resources-retry",
+                    "重试全部来源",
+                    ButtonStyle::Filled,
+                )
+                .icon(MaterialIcon::Refresh)
+                .view(),
+            )
+            .view(inner_width, content_height, theme, font)
         } else if controller.records().is_empty() {
             let guide_empty = controller.guide_mode() && controller.query().is_empty();
             let title = if guide_empty {
@@ -289,22 +295,24 @@ impl ResourcesUi {
             } else {
                 format!("没有匹配“{}”的作品，请换个关键字。", controller.query())
             };
-            state_view(
-                font,
-                theme,
-                inner_width,
-                content_height,
+            let mut state = GameLauncherStateView::new(
+                "resources-state",
                 if guide_empty {
-                    MaterialIcon::AutoStoriesOutlined
+                    MaterialIcon::MenuBookOutlined
                 } else {
-                    MaterialIcon::FilterAltOutlined
+                    MaterialIcon::SearchOff
                 },
                 title,
                 &description,
-                controller
-                    .has_more()
-                    .then_some(("resources-load-more", "加载更多", MaterialIcon::UnfoldMoreRounded)),
-            )
+            );
+            if controller.has_more() {
+                state = state.action(
+                    MaterialButton::new("resources-load-more", "加载更多", ButtonStyle::Filled)
+                        .icon(MaterialIcon::ExpandMore)
+                        .view(),
+                );
+            }
+            state.view(inner_width, content_height, theme, font)
         } else {
             self.grid_view(
                 controller,
@@ -316,29 +324,49 @@ impl ResourcesUi {
             )
         };
 
-        let mut body_children = vec![bar, search];
+        let mut inner_children = vec![bar, search];
         if let Some(label) = controller.tag_label() {
-            body_children.push(tag_row(label, inner_width));
+            inner_children.push(tag_row(label, inner_width));
         }
-        body_children.push(View::new(
-            "resources-body-slot",
-            Widget::Group,
-        ).with_layout(Layout {
-            width: Some(inner_width),
-            height: Some(content_height),
-            ..Layout::default()
-        }).with_children([body]));
+        inner_children.push(
+            View::new("resources-body-slot", Widget::Group)
+                .with_layout(Layout {
+                    width: Some(inner_width),
+                    height: Some(content_height),
+                    ..Layout::default()
+                })
+                .with_children([body]),
+        );
         if let Some((view, status_height)) = status {
-            body_children.push(View::group("resources-status-slot", [view]).with_layout(Layout {
-                width: Some(inner_width),
-                height: Some(status_height),
-                ..Layout::default()
-            }));
+            inner_children.push(
+                View::group("resources-status-slot", [view]).with_layout(Layout {
+                    width: Some(inner_width),
+                    height: Some(status_height),
+                    ..Layout::default()
+                }),
+            );
         }
-        let body = View::group("resources.body", body_children).with_layout(Layout {
-            width: Some(body_width),
+        let inner = View::group("resources-body-content", inner_children).with_layout(Layout {
+            width: Some(inner_width),
+            height: Some(inner_height),
+            ..Layout::default()
+        });
+        let body = View::group(
+            "resources.body",
+            [
+                vertical_gap("resources.body.padding-top", top_padding),
+                centered_row(
+                    "resources.body.center",
+                    width,
+                    body_width,
+                    inner,
+                ),
+                vertical_gap("resources.body.padding-bottom", 32.0),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some(width),
             height: Some(body_height),
-            padding: outer_padding,
             grow: 1.0,
             ..Layout::default()
         });
@@ -407,90 +435,68 @@ impl ResourcesUi {
     }
 }
 
-fn adaptive_padding(width: f32) -> f32 {
-    if width < 600.0 {
-        16.0
-    } else if width < 840.0 {
-        24.0
-    } else if width < 1200.0 {
-        32.0
-    } else {
-        40.0
-    }
-}
-
-fn icon_button(key: &str, label: &str, icon: MaterialIcon, disabled: bool) -> View {
-    View::new(key, Widget::HitTarget { label: label.into() })
-        .with_layout(Layout {
-            width: Some(32.0),
-            height: Some(32.0),
-            ..Layout::default()
-        })
-        .with_hit_target_style(HitTargetStyle::new(
-            ColorRole::OnSurface,
-            16.0,
-            0.08,
-            0.10,
-            0.10,
-        ))
-        .disabled(disabled)
-        .with_children([View::new(
-            format!("{key}.icon"),
-            Widget::Icon {
-                icon,
-                size: 18.0,
-                color: ColorRole::OnSurfaceVariant,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(32.0),
-            height: Some(32.0),
-            ..Layout::default()
-        })
-        .with_semantics_excluded()])
-}
-
 fn search_row(controller: &ResourcesController, width: f32) -> View {
     let hint = if controller.guide_mode() {
         "按作品名搜索攻略"
     } else {
         "同时搜索 VNDB、DLsite、NextMoe"
     };
-    let mut children = vec![View::new(
-        "resources-search-field",
-        Widget::Input {
-            label: "搜索资源".into(),
-            value: controller.query().into(),
-            hint: hint.into(),
-            multiline: false,
-        },
-    )
-    .with_layout(Layout {
-        height: Some(48.0),
-        grow: 1.0,
-        ..Layout::default()
-    })];
+    let mut row_children = vec![
+        View::new(
+            "resources-search-field",
+            Widget::Input {
+                label: "搜索资源".into(),
+                value: controller.query().into(),
+                hint: hint.into(),
+                multiline: false,
+            },
+        )
+        .with_input_prefix_icon(MaterialIcon::Search)
+        .with_layout(Layout {
+            height: Some(48.0),
+            grow: 1.0,
+            ..Layout::default()
+        }),
+    ];
     if !controller.query().is_empty() {
-        children.push(
-            icon_button(
+        row_children.push(
+            MaterialIconButton::new(
                 "resources-clear-search",
                 "清空搜索",
-                MaterialIcon::CloseRounded,
-                false,
+                MaterialIcon::Close,
             )
-            .with_layout(Layout {
-                width: Some(32.0),
-                height: Some(32.0),
-                ..Layout::default()
-            }),
+            .view(),
         );
     }
-    View::group("resources-search", children).with_layout(Layout {
+    let row = View::group(
+        "resources-search.row",
+        [
+            horizontal_gap("resources-search.padding-start", 16.0),
+            View::group("resources-search.controls", row_children).with_layout(Layout {
+                direction: Direction::Row,
+                grow: 1.0,
+                ..Layout::default()
+            }),
+            horizontal_gap("resources-search.padding-end", 16.0),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        height: Some(48.0),
+        direction: Direction::Row,
+        ..Layout::default()
+    });
+    View::group(
+        "resources-search",
+        [
+            vertical_gap("resources-search.padding-top", 8.0),
+            row,
+            vertical_gap("resources-search.padding-bottom", 8.0),
+        ],
+    )
+    .with_layout(Layout {
         width: Some(width),
         height: Some(64.0),
-        direction: Direction::Row,
-        padding: 8.0,
-        gap: 8.0,
         ..Layout::default()
     })
 }
@@ -499,6 +505,7 @@ fn tag_row(label: &str, width: f32) -> View {
     View::group(
         "resources-tag",
         [
+            horizontal_gap("resources-tag.padding-start", 16.0),
             text(
                 "resources-tag-label",
                 &format!("NextMoe 标签：{label}"),
@@ -506,55 +513,28 @@ fn tag_row(label: &str, width: f32) -> View {
                 ColorRole::OnSurfaceVariant,
                 false,
             ),
-            View::button("resources-clear-tag", "清除", ButtonStyle::Text),
+            MaterialButton::new("resources-clear-tag", "清除", ButtonStyle::Text).view(),
+            horizontal_gap("resources-tag.padding-end", 16.0),
         ],
     )
     .with_layout(Layout {
         width: Some(width),
-        height: Some(48.0),
+        height: Some(32.0),
         direction: Direction::Row,
-        padding: 8.0,
-        gap: 8.0,
         ..Layout::default()
     })
 }
 
 fn loading_view(width: f32, height: f32) -> View {
-    let bar_width = 40.0_f32;
+    let spinner = circular_progress("resources-loading-indicator", 40.0);
     View::group(
         "resources-loading",
         [
             View::group("resources-loading.inset-top", []).with_layout(Layout {
-                height: Some(((height - 4.0) / 2.0).max(0.0)),
+                height: Some(((height - 40.0) / 2.0).max(0.0)),
                 ..Layout::default()
             }),
-            View::group(
-                "resources-loading.row",
-                [
-                    View::group("resources-loading.inset-left", []).with_layout(Layout {
-                        width: Some(((width - bar_width) / 2.0).max(0.0)),
-                        ..Layout::default()
-                    }),
-                    View::new(
-                        "resources-loading-indicator",
-                        Widget::ProgressBar {
-                            label: "正在读取资源库".into(),
-                            value: None,
-                            track: ColorRole::SurfaceContainerHighest,
-                            thickness: 4.0,
-                        },
-                    )
-                    .with_layout(Layout {
-                        width: Some(bar_width),
-                        height: Some(4.0),
-                        ..Layout::default()
-                    }),
-                ],
-            )
-            .with_layout(Layout {
-                direction: Direction::Row,
-                ..Layout::default()
-            }),
+            centered_row("resources-loading.center", width, 40.0, spinner),
         ],
     )
     .with_layout(Layout {
@@ -575,15 +555,23 @@ fn state_view(
     action: Option<(&str, &str, MaterialIcon)>,
 ) -> View {
     let inner_width = (width - 48.0).max(1.0);
+    let (title_size, title_line) = rustui::flutterdesign::theme::AppDesktopDensity::HEADING;
+    let (body_size, body_line) = rustui::flutterdesign::theme::AppDesktopDensity::BODY;
     let title_format = TextFormat {
         weight: 400.0,
-        line_height: Some(32.0 / 24.0),
+        line_height: Some(title_line / title_size),
         platform_even_leading: true,
         overflow: TextOverflow::Ellipsis,
         ..TextFormat::default()
     };
-    let measured_title =
-        measure_styled(font, theme, title, 24.0, Some(inner_width), Some(title_format));
+    let measured_title = measure_styled(
+        font,
+        theme,
+        title,
+        title_size,
+        Some(inner_width),
+        Some(title_format),
+    );
     let description_width = inner_width.min(680.0);
     let mut children = vec![
         centered(
@@ -622,8 +610,14 @@ fn state_view(
             "resources-state.title",
             inner_width,
             f64::from(measured_title.width).clamp(1.0, f64::from(inner_width)) as f32,
-            text("resources-state.title.text", title, 24.0, ColorRole::OnSurface, true)
-                .with_text_format(title_format),
+            text(
+                "resources-state.title.text",
+                title,
+                title_size,
+                ColorRole::OnSurface,
+                true,
+            )
+            .with_text_format(title_format),
         ),
         fixed_gap("resources-state.gap-title", 8.0),
         centered(
@@ -633,13 +627,13 @@ fn state_view(
             text(
                 "resources-state.description.text",
                 description,
-                14.0,
+                body_size,
                 ColorRole::OnSurfaceVariant,
                 false,
             )
             .with_text_format(TextFormat {
                 weight: 400.0,
-                line_height: Some(20.0 / 14.0),
+                line_height: Some(body_line / body_size),
                 platform_even_leading: true,
                 ..TextFormat::default()
             })
@@ -651,11 +645,15 @@ fn state_view(
     ];
     if let Some((key, label, action_icon)) = action {
         children.push(fixed_gap("resources-state.gap-action", 24.0));
-        let button = AppExpressiveButton::new(label, ButtonStyle::Filled)
+        let button = MaterialButton::new(key, label, ButtonStyle::Filled)
             .icon(action_icon)
-            .width(160.0)
-            .view(key);
-        children.push(centered("resources-state.action", inner_width, 160.0, button));
+            .view();
+        children.push(centered_row(
+            "resources-state.action",
+            inner_width,
+            0.0,
+            button,
+        ));
     }
     View::group("resources-state", children).with_layout(Layout {
         width: Some(width),
@@ -691,6 +689,44 @@ fn fixed_gap(key: &str, height: f32) -> View {
     })
 }
 
+fn vertical_gap(key: &str, height: f32) -> View {
+    View::group(key, []).with_layout(Layout {
+        width: Some(0.0),
+        height: Some(height),
+        ..Layout::default()
+    })
+}
+
+fn horizontal_gap(key: &str, width: f32) -> View {
+    View::group(key, []).with_layout(Layout {
+        width: Some(width),
+        height: Some(0.0),
+        ..Layout::default()
+    })
+}
+
+fn centered_row(key: &str, available: f32, _child_width: f32, child: View) -> View {
+    View::group(
+        key,
+        [
+            View::group(format!("{key}.leading"), []).with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
+            child,
+            View::group(format!("{key}.trailing"), []).with_layout(Layout {
+                grow: 1.0,
+                ..Layout::default()
+            }),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(available.max(1.0)),
+        direction: Direction::Row,
+        ..Layout::default()
+    })
+}
+
 fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
     let failed: Vec<&ResourceCatalogSourcePage> = controller
         .sources()
@@ -700,10 +736,10 @@ fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
     if failed.is_empty() && !controller.has_more() && !controller.loading_more() {
         return (View::group("resources-status", []), 0.0);
     }
-    let mut children = Vec::new();
-    let mut height = 0.0;
+    let mut rows = Vec::new();
+    let mut content_height = 0.0;
     if !failed.is_empty() {
-        height += 40.0;
+        content_height += 32.0;
         let mut failures = Vec::new();
         for source in &failed {
             let retrying = controller.is_retrying(&source.provider.id);
@@ -718,12 +754,13 @@ fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
                             ColorRole::Error,
                             false,
                         ),
-                        View::button(
+                        MaterialButton::new(
                             format!("resources-retry-{}", source.provider.id),
                             if retrying { "重试中" } else { "重试" },
                             ButtonStyle::Text,
                         )
-                        .disabled(retrying || controller.is_retrying_any()),
+                        .disabled(retrying || controller.is_retrying_any())
+                        .view(),
                     ],
                 )
                 .with_layout(Layout {
@@ -735,61 +772,89 @@ fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
         }
         if failed.len() > 1 {
             failures.push(
-                View::button("resources-retry-failed", "重试全部失败来源", ButtonStyle::Text)
-                    .disabled(controller.is_retrying_any()),
+                MaterialButton::new(
+                    "resources-retry-failed",
+                    "重试全部失败来源",
+                    ButtonStyle::Text,
+                )
+                .disabled(controller.is_retrying_any())
+                .view(),
             );
         }
-        children.push(
+        rows.push(status_row(
+            "resources-failed-row",
+            width,
+            32.0,
             View::group("resources-failed-list", failures).with_layout(Layout {
                 direction: Direction::Row,
                 gap: 8.0,
                 ..Layout::default()
             }),
-        );
+        ));
     }
     if controller.loading_more() {
-        height += 48.0;
-        let bar_width = (width - 32.0).max(40.0);
-        children.push(centered(
+        content_height += 64.0;
+        let spinner = circular_progress("resources-loading-more-indicator", 40.0);
+        let padded = View::group(
             "resources-loading-more",
-            bar_width,
-            40.0,
-            View::new(
-                "resources-loading-more-indicator",
-                Widget::ProgressBar {
-                    label: "正在加载更多资源".into(),
-                    value: None,
-                    track: ColorRole::SurfaceContainerHighest,
-                    thickness: 4.0,
-                },
-            )
-            .with_layout(Layout {
-                width: Some(40.0),
-                height: Some(4.0),
-                ..Layout::default()
-            }),
-        ));
+            [
+                vertical_gap("resources-loading-more.padding-top", 12.0),
+                centered_row("resources-loading-more.center", (width - 32.0).max(1.0), 0.0, spinner),
+                vertical_gap("resources-loading-more.padding-bottom", 12.0),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some((width - 32.0).max(1.0)),
+            height: Some(64.0),
+            ..Layout::default()
+        });
+        rows.push(status_row("resources-loading-more-row", width, 64.0, padded));
     } else if controller.has_more() {
-        height += 48.0;
-        children.push(centered(
+        content_height += 32.0;
+        let button = MaterialButton::new("resources-load-more", "加载更多", ButtonStyle::Outlined)
+            .icon(MaterialIcon::ExpandMore)
+            .view();
+        let centered = centered_row(
             "resources-load-more-center",
             (width - 32.0).max(1.0),
-            160.0,
-            AppExpressiveButton::new("加载更多", ButtonStyle::Outlined)
-                .icon(MaterialIcon::UnfoldMoreRounded)
-                .width(160.0)
-                .view("resources-load-more"),
-        ));
+            0.0,
+            button,
+        );
+        rows.push(status_row("resources-load-more-row", width, 32.0, centered));
     }
-    let total_height = height + 16.0;
-    let group = View::group("resources-status", children).with_layout(Layout {
+    let total_height = content_height + 16.0;
+    rows.push(vertical_gap("resources-status.padding-bottom", 16.0));
+    let group = View::group("resources-status", rows).with_layout(Layout {
         width: Some(width),
         height: Some(total_height),
-        padding: 8.0,
-        gap: 0.0,
         ..Layout::default()
     });
     (group, total_height)
+}
+
+fn status_row(key: &str, width: f32, height: f32, child: View) -> View {
+    View::group(
+        key,
+        [
+            horizontal_gap(&format!("{key}.padding-start"), 16.0),
+            child,
+            horizontal_gap(&format!("{key}.padding-end"), 16.0),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        height: Some(height),
+        direction: Direction::Row,
+        ..Layout::default()
+    })
+}
+
+fn circular_progress(key: &str, size: f32) -> View {
+    AppExpressiveButton::new("", ButtonStyle::Text)
+        .loading(true)
+        .width(size)
+        .view(key)
+        .with_scale(size / 18.0, size / 18.0, 24.0, 24.0)
 }
 
 fn catalog_card(record: &CatalogRecord, width: f32, preview: Option<CoverPreview>) -> View {
@@ -805,7 +870,7 @@ fn catalog_card(record: &CatalogRecord, width: f32, preview: Option<CoverPreview
         )
         .with_layout(Layout {
             width: Some(width),
-            height: Some(160.0),
+            grow: 1.0,
             ..Layout::default()
         })
         .with_semantic_value(record.title.clone())
@@ -819,20 +884,20 @@ fn catalog_card(record: &CatalogRecord, width: f32, preview: Option<CoverPreview
         )
         .with_layout(Layout {
             width: Some(width),
-            height: Some(160.0),
+            grow: 1.0,
             ..Layout::default()
         })
         .with_children([View::new(
             format!("{card_key}.cover.placeholder"),
             Widget::Icon {
-                icon: MaterialIcon::ImageOutlined,
+                icon: MaterialIcon::ImageNotSupportedOutlined,
                 size: 24.0,
                 color: ColorRole::OnSurfaceVariant,
             },
         )
         .with_layout(Layout {
             width: Some(width),
-            height: Some(160.0),
+            grow: 1.0,
             ..Layout::default()
         })
         .with_semantics_excluded()])
@@ -865,14 +930,39 @@ fn catalog_card(record: &CatalogRecord, width: f32, preview: Option<CoverPreview
         overflow: TextOverflow::Ellipsis,
         ..TextFormat::default()
     });
-    let labels = View::group(
-        format!("{card_key}.labels"),
-        [title, subtitle],
+    let content = View::group(
+        format!("{card_key}.labels.content"),
+        [title, fixed_gap(&format!("{card_key}.labels.gap"), 2.0), subtitle],
     )
     .with_layout(Layout {
-        padding: 12.0,
-        gap: 2.0,
+        direction: Direction::Column,
         grow: 1.0,
+        stretch_children: true,
+        ..Layout::default()
+    });
+    let labels = View::group(
+        format!("{card_key}.labels"),
+        [
+            fixed_gap(&format!("{card_key}.labels.padding-top"), 8.0),
+            View::group(
+                format!("{card_key}.labels.row"),
+                [
+                    horizontal_gap(&format!("{card_key}.labels.padding-start"), 12.0),
+                    content,
+                    horizontal_gap(&format!("{card_key}.labels.padding-end"), 12.0),
+                ],
+            )
+            .with_layout(Layout {
+                direction: Direction::Row,
+                width: Some(width),
+                stretch_children: false,
+                ..Layout::default()
+            }),
+            fixed_gap(&format!("{card_key}.labels.padding-bottom"), 12.0),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(width),
         stretch_children: true,
         ..Layout::default()
     });
@@ -883,6 +973,7 @@ fn catalog_card(record: &CatalogRecord, width: f32, preview: Option<CoverPreview
             radius: 20.0,
         },
     )
+    .with_surface_border(ColorRole::OutlineVariant, 1.0, 1.0)
     .with_layout(Layout {
         width: Some(width),
         height: Some(236.0),
@@ -913,7 +1004,11 @@ fn card_subtitle(record: &CatalogRecord) -> String {
         }
     }
     let mut parts = providers;
-    if let Some(developer) = record.developer.as_deref().filter(|value| !value.is_empty()) {
+    if let Some(developer) = record
+        .developer
+        .as_deref()
+        .filter(|value| !value.is_empty())
+    {
         parts.push(developer.into());
     }
     if let Some(released) = record.released.as_deref().filter(|value| !value.is_empty()) {
@@ -1038,7 +1133,11 @@ mod tests {
     #[test]
     fn shared_page_header_categories_grid_and_merged_cards_lay_out() {
         let controller = ready(false);
-        assert_eq!(controller.records().len(), 1, "bridge merges both shared identities");
+        assert_eq!(
+            controller.records().len(),
+            1,
+            "bridge merges both shared identities"
+        );
         let theme = Theme::new(ThemeConfig::default());
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
         let mut ui = ResourcesUi::new();
@@ -1060,11 +1159,14 @@ mod tests {
         assert!(snapshot.nodes.iter().any(|node| {
             matches!(&node.widget, Widget::Text { text, .. } if text == "VNDB · DLsite · NextMoe")
         }));
-        assert!(snapshot
-            .nodes
-            .iter()
-            .any(|node| matches!(&node.widget, Widget::ProgressBar { value: None, .. })
-                == false));
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(
+                    |node| matches!(&node.widget, Widget::ProgressBar { value: None, .. }) == false
+                )
+        );
     }
 
     #[test]
@@ -1082,11 +1184,19 @@ mod tests {
             false,
         ));
         assert_eq!(controller.query(), "alpha");
-        assert!(controller.is_busy(), "the 320ms timer owns the search update");
+        assert!(
+            controller.is_busy(),
+            "the 320ms timer owns the search update"
+        );
         let view = ui.view_page(&controller, 1036.0, 820.0, &theme, &mut font, false, 1.0);
         let tree = layout_view(view, 1036.0, 820.0, &theme, &mut font);
         let snapshot = tree.snapshot(3);
-        assert!(snapshot.nodes.iter().any(|node| node.key == "resources-clear-search"));
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == "resources-clear-search")
+        );
         assert!(snapshot.nodes.iter().any(|node| {
             matches!(&node.widget, Widget::Input { value, hint, .. }
                 if value == "alpha" && hint == "同时搜索 VNDB、DLsite、NextMoe")
@@ -1119,7 +1229,12 @@ mod tests {
         let view = ui.view_page(&controller, 1036.0, 820.0, &theme, &mut font, false, 1.0);
         let tree = layout_view(view, 1036.0, 820.0, &theme, &mut font);
         let snapshot = tree.snapshot(3);
-        assert!(snapshot.nodes.iter().any(|node| node.key == ui.bar.tab_key(1)));
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == ui.bar.tab_key(1))
+        );
         assert!(ui.handle_command(
             &Command::Click {
                 key: ui.bar.tab_key(1)
@@ -1152,7 +1267,12 @@ mod tests {
         let loading = ui.view_page(&controller, 1036.0, 820.0, &theme, &mut font, false, 1.0);
         let tree = layout_view(loading, 1036.0, 820.0, &theme, &mut font);
         let snapshot = tree.snapshot(3);
-        assert!(snapshot.nodes.iter().any(|node| node.key == "resources-loading-indicator"));
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == "resources-loading-indicator")
+        );
 
         controller.activate();
         for _ in 0..2000 {
@@ -1170,7 +1290,12 @@ mod tests {
         assert!(snapshot.nodes.iter().any(|node| {
             matches!(&node.widget, Widget::Text { text, .. } if text == "资源库不可用")
         }));
-        assert!(snapshot.nodes.iter().any(|node| node.key == "resources-retry"));
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == "resources-retry")
+        );
     }
 
     #[test]
@@ -1180,13 +1305,17 @@ mod tests {
             match request["method"].as_str().unwrap_or_default() {
                 "catalog.providers" => json!({"ok": true, "error": null, "result": {"providers": [
                     {"id": "nextmoe", "label": "NextMoe", "home": "https://www.kungal.com/"}
-                ]}}).to_string(),
-                "search.sources" => json!({"ok": true, "error": null, "result": {"sources": []}}).to_string(),
+                ]}})
+                .to_string(),
+                "search.sources" => {
+                    json!({"ok": true, "error": null, "result": {"sources": []}}).to_string()
+                }
                 "catalog.list" => json!({"ok": true, "error": null, "result": {
                     "provider": "nextmoe", "query": "", "page": 1, "limit": 30, "hasMore": false,
                     "items": [{"id": "cover-1", "provider": "nextmoe", "title": "Covered",
                                "coverUrl": "https://images.example/cover.png", "sourceUrl": ""}]
-                }}).to_string(),
+                }})
+                .to_string(),
                 other => panic!("unexpected method {other}"),
             }
         }));
@@ -1206,7 +1335,12 @@ mod tests {
         let pending = ui.view_page(&controller, 1036.0, 820.0, &theme, &mut font, false, 1.0);
         let tree = layout_view(pending, 1036.0, 820.0, &theme, &mut font);
         let snapshot = tree.snapshot(3);
-        assert!(snapshot.nodes.iter().any(|node| node.key == "resource-card-nextmoe-cover-1.cover.placeholder"));
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|node| node.key == "resource-card-nextmoe-cover-1.cover.placeholder")
+        );
         assert!(ui.covers_busy());
         for _ in 0..2000 {
             if ui.poll_covers() {

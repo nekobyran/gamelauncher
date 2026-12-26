@@ -8,8 +8,7 @@
 
 use std::{
     collections::HashSet,
-    env, ffi,
-    fs,
+    env, ffi, fs,
     path::{Path, PathBuf},
     sync::Arc,
     time::SystemTime,
@@ -82,41 +81,23 @@ pub struct EngineInputEvent {
 }
 
 type FnRuntimeApiVersion = unsafe extern "C" fn(*mut u32) -> i32;
-type FnCreate = unsafe extern "C" fn(
-    *const EngineCreateDesc,
-    *mut *mut ffi::c_void,
-) -> i32;
+type FnCreate = unsafe extern "C" fn(*const EngineCreateDesc, *mut *mut ffi::c_void) -> i32;
 type FnDestroy = unsafe extern "C" fn(*mut ffi::c_void) -> i32;
-type FnOpenGameAsync = unsafe extern "C" fn(
-    *mut ffi::c_void,
-    *const ffi::c_char,
-    *const ffi::c_char,
-) -> i32;
-type FnGetStartupState =
-    unsafe extern "C" fn(*mut ffi::c_void, *mut u32) -> i32;
-type FnDrainStartupLogs = unsafe extern "C" fn(
-    *mut ffi::c_void,
-    *mut ffi::c_char,
-    u32,
-    *mut u32,
-) -> i32;
+type FnOpenGameAsync =
+    unsafe extern "C" fn(*mut ffi::c_void, *const ffi::c_char, *const ffi::c_char) -> i32;
+type FnGetStartupState = unsafe extern "C" fn(*mut ffi::c_void, *mut u32) -> i32;
+type FnDrainStartupLogs =
+    unsafe extern "C" fn(*mut ffi::c_void, *mut ffi::c_char, u32, *mut u32) -> i32;
 type FnTick = unsafe extern "C" fn(*mut ffi::c_void, u32) -> i32;
 type FnPauseResume = unsafe extern "C" fn(*mut ffi::c_void) -> i32;
-type FnSetOption =
-    unsafe extern "C" fn(*mut ffi::c_void, *const EngineOption) -> i32;
+type FnSetOption = unsafe extern "C" fn(*mut ffi::c_void, *const EngineOption) -> i32;
 type FnSetSurfaceSize = unsafe extern "C" fn(*mut ffi::c_void, u32, u32) -> i32;
-type FnGetFrameDesc =
-    unsafe extern "C" fn(*mut ffi::c_void, *mut EngineFrameDesc) -> i32;
-type FnReadFrameRgba =
-    unsafe extern "C" fn(*mut ffi::c_void, *mut ffi::c_void, usize) -> i32;
-type FnSendInput =
-    unsafe extern "C" fn(*mut ffi::c_void, *const EngineInputEvent) -> i32;
-type FnGetFrameRenderedFlag =
-    unsafe extern "C" fn(*mut ffi::c_void, *mut u32) -> i32;
-type FnGetRendererInfo =
-    unsafe extern "C" fn(*mut ffi::c_void, *mut ffi::c_char, u32) -> i32;
-type FnGetLastError =
-    unsafe extern "C" fn(*mut ffi::c_void) -> *const ffi::c_char;
+type FnGetFrameDesc = unsafe extern "C" fn(*mut ffi::c_void, *mut EngineFrameDesc) -> i32;
+type FnReadFrameRgba = unsafe extern "C" fn(*mut ffi::c_void, *mut ffi::c_void, usize) -> i32;
+type FnSendInput = unsafe extern "C" fn(*mut ffi::c_void, *const EngineInputEvent) -> i32;
+type FnGetFrameRenderedFlag = unsafe extern "C" fn(*mut ffi::c_void, *mut u32) -> i32;
+type FnGetRendererInfo = unsafe extern "C" fn(*mut ffi::c_void, *mut ffi::c_char, u32) -> i32;
+type FnGetLastError = unsafe extern "C" fn(*mut ffi::c_void) -> *const ffi::c_char;
 
 struct EngineFunctions {
     runtime_api_version: FnRuntimeApiVersion,
@@ -153,37 +134,28 @@ impl EngineApiLibrary {
         unsafe {
             macro_rules! symbol {
                 ($name:literal, $ty:ty) => {{
-                    let symbol = library.get::<$ty>(concat!($name, "\0").as_bytes()).map_err(
-                        |error| {
+                    let symbol = library
+                        .get::<$ty>(concat!($name, "\0").as_bytes())
+                        .map_err(|error| {
                             format!(
                                 "Failed to bind engine_api symbols: missing {}: {error}",
                                 $name
                             )
-                        },
-                    )?;
+                        })?;
                     *symbol
                 }};
             }
             let functions = EngineFunctions {
-                runtime_api_version: symbol!(
-                    "engine_get_runtime_api_version",
-                    FnRuntimeApiVersion
-                ),
+                runtime_api_version: symbol!("engine_get_runtime_api_version", FnRuntimeApiVersion),
                 create: symbol!("engine_create", FnCreate),
                 destroy: symbol!("engine_destroy", FnDestroy),
                 open_game_async: symbol!("engine_open_game_async", FnOpenGameAsync),
                 get_startup_state: symbol!("engine_get_startup_state", FnGetStartupState),
-                drain_startup_logs: symbol!(
-                    "engine_drain_startup_logs",
-                    FnDrainStartupLogs
-                ),
+                drain_startup_logs: symbol!("engine_drain_startup_logs", FnDrainStartupLogs),
                 tick: symbol!("engine_tick", FnTick),
                 resume: symbol!("engine_resume", FnPauseResume),
                 set_option: symbol!("engine_set_option", FnSetOption),
-                set_surface_size: symbol!(
-                    "engine_set_surface_size",
-                    FnSetSurfaceSize
-                ),
+                set_surface_size: symbol!("engine_set_surface_size", FnSetSurfaceSize),
                 get_frame_desc: symbol!("engine_get_frame_desc", FnGetFrameDesc),
                 read_frame_rgba: symbol!("engine_read_frame_rgba", FnReadFrameRgba),
                 send_input: symbol!("engine_send_input", FnSendInput),
@@ -191,10 +163,7 @@ impl EngineApiLibrary {
                     "engine_get_frame_rendered_flag",
                     FnGetFrameRenderedFlag
                 ),
-                get_renderer_info: symbol!(
-                    "engine_get_renderer_info",
-                    FnGetRendererInfo
-                ),
+                get_renderer_info: symbol!("engine_get_renderer_info", FnGetRendererInfo),
                 get_last_error: symbol!("engine_get_last_error", FnGetLastError),
             };
             Ok(Self {
@@ -342,10 +311,7 @@ impl EngineSession {
         if result == 0 {
             Ok(())
         } else {
-            Err(self.touch_last_error(EngineError::call(
-                result,
-                "engine_open_game_async",
-            )))
+            Err(self.touch_last_error(EngineError::call(result, "engine_open_game_async")))
         }
     }
 
@@ -369,8 +335,7 @@ impl EngineSession {
     /// Returns 0 idle, 1 running, 2 succeeded, 3 failed.
     pub fn startup_state(&self) -> Option<u32> {
         let mut state = 0_u32;
-        let result =
-            unsafe { (self.api.functions.get_startup_state)(self.handle, &mut state) };
+        let result = unsafe { (self.api.functions.get_startup_state)(self.handle, &mut state) };
         if result != 0 {
             return None;
         }
@@ -408,23 +373,18 @@ impl EngineSession {
     }
 
     pub fn set_surface_size(&self, width: u32, height: u32) -> Result<(), EngineError> {
-        let result =
-            unsafe { (self.api.functions.set_surface_size)(self.handle, width, height) };
+        let result = unsafe { (self.api.functions.set_surface_size)(self.handle, width, height) };
         if result == 0 {
             Ok(())
         } else {
-            Err(self.touch_last_error(EngineError::call(
-                result,
-                "engine_set_surface_size",
-            )))
+            Err(self.touch_last_error(EngineError::call(result, "engine_set_surface_size")))
         }
     }
 
     pub fn frame_rendered(&self) -> bool {
         let mut flag = 0_u32;
-        let result = unsafe {
-            (self.api.functions.get_frame_rendered_flag)(self.handle, &mut flag)
-        };
+        let result =
+            unsafe { (self.api.functions.get_frame_rendered_flag)(self.handle, &mut flag) };
         result == 0 && flag != 0
     }
 
@@ -461,17 +421,14 @@ impl EngineSession {
                 reserved_u64: [0; 4],
                 reserved_ptr: [std::ptr::null_mut(); 4],
             };
-            let result = unsafe {
-                (self.api.functions.get_frame_desc)(self.handle, &mut desc)
-            };
+            let result = unsafe { (self.api.functions.get_frame_desc)(self.handle, &mut desc) };
             if result != 0 {
                 if result == -1 && attempt == 0 {
                     continue;
                 }
-                return Err(self.touch_last_error(EngineError::call(
-                    result,
-                    "engine_get_frame_desc",
-                )));
+                return Err(
+                    self.touch_last_error(EngineError::call(result, "engine_get_frame_desc"))
+                );
             }
             if desc.width == 0
                 || desc.height == 0
@@ -506,10 +463,9 @@ impl EngineSession {
                 if result == -1 && attempt == 0 {
                     continue;
                 }
-                return Err(self.touch_last_error(EngineError::call(
-                    result,
-                    "engine_read_frame_rgba",
-                )));
+                return Err(
+                    self.touch_last_error(EngineError::call(result, "engine_read_frame_rgba"))
+                );
             }
             let pixels = pack_frame_rgba(
                 desc.width as usize,
@@ -528,15 +484,11 @@ impl EngineSession {
     }
 
     pub fn send_input(&self, event: EngineInputEvent) -> Result<(), EngineError> {
-        let result =
-            unsafe { (self.api.functions.send_input)(self.handle, &event) };
+        let result = unsafe { (self.api.functions.send_input)(self.handle, &event) };
         if result == 0 {
             Ok(())
         } else {
-            Err(self.touch_last_error(EngineError::call(
-                result,
-                "engine_send_input",
-            )))
+            Err(self.touch_last_error(EngineError::call(result, "engine_send_input")))
         }
     }
 }
@@ -650,8 +602,8 @@ pub fn resolve_installed_krkr_engine(
     additional_search_roots: &[PathBuf],
     include_default_search_roots: bool,
 ) -> Option<PathBuf> {
-    if let Some(explicit) = env::var_os("GAMELAUNCHER_KRKR_ENGINE_API")
-        .filter(|value| !value.is_empty())
+    if let Some(explicit) =
+        env::var_os("GAMELAUNCHER_KRKR_ENGINE_API").filter(|value| !value.is_empty())
     {
         let path = PathBuf::from(explicit);
         if path.is_file() {
@@ -846,10 +798,8 @@ pub fn logical_key_from_physical_name(name: &str) -> i32 {
         "Period" => b'.' as i32,
         "Slash" => b'/' as i32,
         "Backquote" => b'`' as i32,
-        "Digit0" | "Digit1" | "Digit2" | "Digit3" | "Digit4" | "Digit5" | "Digit6"
-        | "Digit7" | "Digit8" | "Digit9" => {
-            b'0' as i32 + i32::from(inner.as_bytes()[5] - b'0')
-        }
+        "Digit0" | "Digit1" | "Digit2" | "Digit3" | "Digit4" | "Digit5" | "Digit6" | "Digit7"
+        | "Digit8" | "Digit9" => b'0' as i32 + i32::from(inner.as_bytes()[5] - b'0'),
         value if value.len() == 4 && value.starts_with("Key") => {
             let letter = value.as_bytes()[3].to_ascii_lowercase() as i32;
             if (b'a' as i32..=b'z' as i32).contains(&letter) {
@@ -860,7 +810,9 @@ pub fn logical_key_from_physical_name(name: &str) -> i32 {
         }
         value
             if value.starts_with('F')
-                && value[1..].parse::<i32>().is_ok_and(|n| (1..=12).contains(&n)) =>
+                && value[1..]
+                    .parse::<i32>()
+                    .is_ok_and(|n| (1..=12).contains(&n)) =>
         {
             0x801 + value[1..].parse::<i32>().unwrap_or(1) - 1
         }
@@ -923,8 +875,7 @@ mod tests {
     #[test]
     fn resolves_manifest_verified_installed_engine() {
         let root = temp_root("installed");
-        let target = root
-            .join("components/engine/krkr/1.1.0/windows/x64");
+        let target = root.join("components/engine/krkr/1.1.0/windows/x64");
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("engine_api.dll"), b"fixture").unwrap();
         fs::write(
@@ -946,10 +897,7 @@ mod tests {
         assert_eq!(logical_key_from_virtual_key(0x41), 0x61);
         assert_eq!(logical_key_from_virtual_key(0x1B), 0x1B);
         assert_eq!(logical_key_from_physical_name("Code(KeyZ)"), 0x7A);
-        assert_eq!(
-            logical_key_from_physical_name("Code(ArrowDown)"),
-            0x301
-        );
+        assert_eq!(logical_key_from_physical_name("Code(ArrowDown)"), 0x301);
         assert_eq!(logical_key_from_physical_name("Code(Digit7)"), 0x37);
     }
 }

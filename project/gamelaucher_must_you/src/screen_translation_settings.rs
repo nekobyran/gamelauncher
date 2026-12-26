@@ -3,8 +3,7 @@
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-pub const DEFAULT_SYSTEM_PROMPT: &str =
-    "识别图片中的所有游戏文字并翻译。仅输出 JSON：{\"source\":\"全部原文\",\"translation\":\"全部译文\",\"regions\":[{\"x\":0.1,\"y\":0.7,\"width\":0.8,\"height\":0.2,\"source\":\"区域原文\",\"translation\":\"区域译文\",\"confidence\":0.95}]}。x/y/width/height 必须是相对整张图片的 0~1 坐标；按阅读顺序输出，忽略纯装饰、按钮图标和无意义 HUD，保留人物名、换行和语气，不要解释。";
+pub const DEFAULT_SYSTEM_PROMPT: &str = "识别图片中的所有游戏文字并翻译。仅输出 JSON：{\"source\":\"全部原文\",\"translation\":\"全部译文\",\"regions\":[{\"x\":0.1,\"y\":0.7,\"width\":0.8,\"height\":0.2,\"source\":\"区域原文\",\"translation\":\"区域译文\",\"confidence\":0.95}]}。x/y/width/height 必须是相对整张图片的 0~1 坐标；按阅读顺序输出，忽略纯装饰、按钮图标和无意义 HUD，保留人物名、换行和语气，不要解释。";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -194,7 +193,10 @@ impl ScreenTranslationSettings {
 }
 
 pub fn is_loopback_host(host: &str) -> bool {
-    matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]")
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "::1" | "[::1]"
+    )
 }
 
 pub fn validate_base_url(raw: &str, allow_local_http: bool) -> Result<Url, &'static str> {
@@ -310,7 +312,9 @@ pub fn test_connection(
         .build();
     let response = match (request.method, request.body.as_deref()) {
         ("POST", Some(body)) => {
-            let mut call = agent.post(&request.url).set("Content-Type", "application/json");
+            let mut call = agent
+                .post(&request.url)
+                .set("Content-Type", "application/json");
             if let Some(authorization) = request.authorization.as_deref() {
                 call = call.set("Authorization", authorization);
             }
@@ -356,8 +360,7 @@ mod tests {
             ..ScreenTranslationProfile::default()
         }
         .normalized();
-        let request = build_connection_request(&openai, Some("sk-test"))
-            .expect("request builds");
+        let request = build_connection_request(&openai, Some("sk-test")).expect("request builds");
         assert_eq!(request.method, "POST");
         assert_eq!(request.url, "https://api.example.com/v1/chat/completions");
         assert_eq!(request.authorization.as_deref(), Some("Bearer sk-test"));

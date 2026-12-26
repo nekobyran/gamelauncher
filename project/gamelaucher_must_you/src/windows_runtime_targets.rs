@@ -4,22 +4,26 @@
 
 #![cfg(windows)]
 
-use std::{cmp::Ordering, collections::{HashMap, HashSet}, mem::size_of};
+use std::{
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
+    mem::size_of,
+};
 
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, LPARAM},
-    Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
+    Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
     System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
     },
-    UI::WindowsAndMessaging::{
-        EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClientRect,
-        GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-        GetWindowThreadProcessId, IsIconic, IsWindowVisible, WS_CAPTION, WS_EX_APPWINDOW,
-        WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
-    },
     System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess},
+    UI::WindowsAndMessaging::{
+        EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW,
+        GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
+        IsIconic, IsWindowVisible, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
+        WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    },
 };
 
 pub fn build_process_tree(root_process_id: u32) -> HashSet<u32> {
@@ -83,8 +87,7 @@ pub fn find_exact_process_window(process_id: u32) -> Option<isize> {
 }
 
 pub fn resolve_visible_runtime_process_id(root_process_id: u32) -> u32 {
-    let Some(window) = find_main_window_for_process(root_process_id, false, &HashMap::new())
-    else {
+    let Some(window) = find_main_window_for_process(root_process_id, false, &HashMap::new()) else {
         return 0;
     };
     let mut process_id = 0;
@@ -215,9 +218,7 @@ fn client_area_class(mut area: i64) -> u32 {
 }
 
 fn better_candidate(candidate: &GameWindowCandidate, current: &GameWindowCandidate) -> bool {
-    match client_area_class(candidate.client_area)
-        .cmp(&client_area_class(current.client_area))
-    {
+    match client_area_class(candidate.client_area).cmp(&client_area_class(current.client_area)) {
         Ordering::Greater => return true,
         Ordering::Less => return false,
         Ordering::Equal => {}
@@ -248,7 +249,8 @@ unsafe extern "system" fn find_main_window_proc(hwnd: HWND, lparam: LPARAM) -> i
         return 1;
     }
     let mut class_name = [0_u16; 128];
-    let class_length = unsafe { GetClassNameW(hwnd, class_name.as_mut_ptr(), class_name.len() as i32) };
+    let class_length =
+        unsafe { GetClassNameW(hwnd, class_name.as_mut_ptr(), class_name.len() as i32) };
     if class_length > 0 {
         let class = String::from_utf16_lossy(&class_name[..class_length as usize]);
         if matches!(

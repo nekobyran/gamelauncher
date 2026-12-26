@@ -1,0 +1,9 @@
+{
+  "key": "app",
+  "widget": {"kind": "group"},
+  "layout": {"padding": 24, "gap": 12},
+  "children": [
+    {"key": "app.title", "widget": {"kind": "text", "text": "Hello Must You", "size": 20, "color": "on_surface", "heading": true}},
+    {"key": "app.name", "widget": {"kind": "input", "label": "Name", "value": "", "hint": "Type a name", "multiline": false}}
+  ]
+}

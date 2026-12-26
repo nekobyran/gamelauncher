@@ -1,0 +1,62 @@
+{
+  "status": "passed",
+  "generatedAt": "2026-12-26T14:20:53.8705632+08:00",
+  "launcherExe": "D:\\vibecoding\\release\\gamelaucher_must_you\\windows\\release\\v1.3.0\\gamelaucher_must_you.exe",
+  "launcherSha256": "489A3767F30117A1BA2CFDC91B15CD44764763B1C2DB881D6618A4420097CAB2",
+  "engineDll": "C:\\Users\\Administrator\\AppData\\Roaming\\org.github.gamelauncher\\Game Launcher\\components\\engine\\krkr\\1.1.0\\windows\\x64\\engine_api.dll",
+  "engineDllSha256": "979B02F3358F3D2CC015721BB62B3B7CA50924E45E16B2D775A7D99D853A7DD1",
+  "gamePath": "D:\\vibecoding\\project\\gamelaucher\\resource\\test-games\\krkr\\kag3-demo-runtime",
+  "workDirectory": "D:\\vibecoding\\project\\gamelaucher\\verification\\mustyou-ui-20261226\\krkr-runtime",
+  "moduleLoadedDuringRuntime": true,
+  "moduleUnloadedAfterReturn": false,
+  "externalKrkrChildren": [],
+  "uiaImageBounds": {
+    "left": null,
+    "top": null,
+    "width": null,
+    "height": null
+  },
+  "clickCenter": {
+    "x": 804.0,
+    "y": 597.0
+  },
+  "firstFrame": {
+    "width": 1296,
+    "height": 859,
+    "distinctColors": 62,
+    "nonBlackSamples": 100445
+  },
+  "idleLater": {
+    "changedSamplesFromFirst": 99593
+  },
+  "afterInput": {
+    "width": 1296,
+    "height": 859,
+    "distinctColors": 45,
+    "nonBlackSamples": 87121,
+    "changedSamples": 105014
+  },
+  "afterInputSettled": {
+    "changedSamplesFromImmediateInput": 0
+  },
+  "screenshots": {
+    "library": "00-library.png",
+    "bootOrEarly": "01-boot-or-early-game.png",
+    "firstFrame": "02-engine-first-frame.png",
+    "idleLater": "02b-idle-later.png",
+    "afterInput": "03-after-pointer-and-enter.png",
+    "afterInputSettled": "03b-after-input-settled.png",
+    "menuExpanded": "04-runtime-menu-expanded.png",
+    "returned": "05-returned-to-library.png"
+  },
+  "steps": [
+    "library loaded from isolated APPDATA",
+    "engine_api.dll loaded inside launcher process",
+    "rendered RasterImage exposed through accessibility and non-empty game pixels captured",
+    "idle frame sampled again without input; sampled pixels changed=99593",
+    "real pointer/Enter input sent; sampled pixels changed=105014",
+    "post-input frame sampled again after settle; sampled pixels changed=0",
+    "no external KRKR executable child process was spawned",
+    "runtime menu closed the session and returned to library; engine module unloaded=False"
+  ]
+}

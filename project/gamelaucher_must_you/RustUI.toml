@@ -1,0 +1,4 @@
+name = "gamelaucher_must_you"
+id = "org.gamelauncher.mustyou"
+version = "1.3.0"
+plugins = []

@@ -1,4 +1,4 @@
-"""Apply a game asset overlay to the upstream Ikemen GO Android APK."""
+"""Apply a game asset overlay or signed-package revision to the native APK."""
 
 import argparse
 import json
@@ -15,7 +15,11 @@ ANDROID = 'AndroidManifest.xml'
 RESOURCES = 'resources.arsc'
 ASSET_LIST = 'assets/manifest.txt'
 ASSET_REVISION = 'assets/external/script/touhu_asset_revision.lua'
+SAVE_CONFIG = 'assets/save/config.ini'
+LIBMAIN = 'lib/arm64-v8a/libmain.so'
 SIGNATURE = re.compile(r'META-INF/(?:[^/]+\.(?:RSA|DSA|EC|SF)|MANIFEST\.MF)\Z', re.I)
+KEY_SECTION = re.compile(r'^(?:Keys|Joystick)_P[0-9]+\Z', re.I)
+VERSION_NAME = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,63}\Z')
 STORAGE_PERMISSIONS = {
     'android.permission.MANAGE_EXTERNAL_STORAGE',
     'android.permission.READ_EXTERNAL_STORAGE',
@@ -51,7 +55,39 @@ def android_string(data, pool, index):
     return bytes(data[position:position + 2 * count]).decode('utf-16-le')
 
 
-def update_android_manifest(blob, keep_debuggable, scoped_storage, version_code=None):
+def append_android_string(data, pool, value):
+    kind, header, chunk_size = struct.unpack_from('<HHI', data, pool)
+    string_count, style_count, flags, strings_start, styles_start = struct.unpack_from(
+        '<IIIII', data, pool + 8)
+    if kind != 1 or header < 28 or style_count or styles_start:
+        raise ValueError('Unsupported Android string pool layout')
+    units = value.encode('utf-16-le')
+    if len(units) // 2 >= 128:
+        raise ValueError('Android versionName is too long for the string pool')
+    if flags & 0x100:
+        encoded = value.encode('utf-8')
+        if len(encoded) >= 128:
+            raise ValueError('Android versionName is too long for the string pool')
+        string_data = bytes((len(units) // 2, len(encoded))) + encoded + b'\0'
+    else:
+        string_data = struct.pack('<H', len(units) // 2) + units + b'\0\0'
+    # ResStringPool and the following XML chunks start on 32-bit boundaries.
+    string_data += bytes((-len(string_data)) % 4)
+    table_entry = pool + header + 4 * string_count
+    if table_entry > pool + strings_start:
+        raise ValueError('Android string pool offset table is invalid')
+    old_pool_end = pool + chunk_size
+    relative_offset = chunk_size - strings_start
+    data[table_entry:table_entry] = struct.pack('<I', relative_offset)
+    data[old_pool_end + 4:old_pool_end + 4] = string_data
+    struct.pack_into('<I', data, pool + 4, chunk_size + 4 + len(string_data))
+    struct.pack_into('<I', data, pool + 8, string_count + 1)
+    struct.pack_into('<I', data, pool + 16, flags & ~1)
+    struct.pack_into('<I', data, pool + 20, strings_start + 4)
+    return string_count
+
+
+def update_android_manifest(blob, keep_debuggable, scoped_storage, version_code=None, version_name=None):
     # AXML attributes are identified by their Android resource IDs.
     # https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/libs/androidfw/include/androidfw/ResourceTypes.h
     data = bytearray(blob)
@@ -63,6 +99,7 @@ def update_android_manifest(blob, keep_debuggable, scoped_storage, version_code=
     removed = []
     pool = 0
     version_offsets = []
+    name_offsets = []
     while offset < size:
         kind, header, length = struct.unpack_from('<HHI', data, offset)
         if not 8 <= header <= length <= size - offset:
@@ -83,6 +120,8 @@ def update_android_manifest(blob, keep_debuggable, scoped_storage, version_code=
                     matches.append(i)
                 if name < len(ids) and ids[name] == 0x0101021B:
                     version_offsets.append(i)
+                if name < len(ids) and ids[name] == 0x0101021C:
+                    name_offsets.append(i)
                 if (scoped_storage and pool and name < len(ids) and ids[name] == 0x01010003
                         and data[i + 15] == 3 and android_string(data, pool, element) == 'uses-permission'):
                     value = struct.unpack_from('<I', data, i + 16)[0]
@@ -105,13 +144,30 @@ def update_android_manifest(blob, keep_debuggable, scoped_storage, version_code=
         if not previous < version_code <= 2100000000:
             raise ValueError('The new Android versionCode must be greater')
         struct.pack_into('<I', data, field, version_code)
+    if version_name is not None:
+        if not VERSION_NAME.fullmatch(version_name) or version_name.endswith('.'):
+            raise ValueError('Android versionName must be 1-64 ASCII letters, digits, dots, underscores, plus or minus signs')
+        if len(name_offsets) != 1 or not pool or data[name_offsets[0] + 15] != 3:
+            raise ValueError('Expected one string Android versionName')
+        attribute = name_offsets[0]
+        current = android_string(data, pool, struct.unpack_from('<I', data, attribute + 16)[0])
+        if current != version_name:
+            string_count = struct.unpack_from('<I', data, pool + 8)[0]
+            # Compiled manifests can retain both a raw and a typed value.
+            if struct.unpack_from('<I', data, attribute + 8)[0] != 0xFFFFFFFF:
+                struct.pack_into('<I', data, attribute + 8, string_count)
+            struct.pack_into('<I', data, attribute + 16, string_count)
+            before = len(data)
+            append_android_string(data, pool, version_name)
+            delta = len(data) - before
+            removed = [(start + delta, end + delta) for start, end in removed]
     for start, end in reversed(removed):
         del data[start:end]
     struct.pack_into('<I', data, 4, len(data))
     return data
 
 
-def identify_entries(archive, app_id, label, keep_debuggable, scoped_dex, version_code=None):
+def identify_entries(archive, app_id, label, keep_debuggable, scoped_dex, version_code=None, version_name=None):
     changed = {}
     for name in (ANDROID, RESOURCES):
         data = archive.read(name)
@@ -119,7 +175,8 @@ def identify_entries(archive, app_id, label, keep_debuggable, scoped_dex, versio
             raise ValueError(f'Upstream application ID missing in {name}')
         data = replace_text(data, UPSTREAM_ID, app_id, ('utf-16-le',))
         if name == ANDROID:
-            data = update_android_manifest(data, keep_debuggable, bool(scoped_dex), version_code)
+            data = update_android_manifest(
+                data, keep_debuggable, bool(scoped_dex), version_code, version_name)
         else:
             data = replace_text(data, UPSTREAM_LABEL, label, ('utf-8', 'utf-16-le'))
         changed[name] = data
@@ -142,20 +199,98 @@ def collect_overlay(roots):
             if relative == 'manifest.txt' or not path.resolve().is_relative_to(root):
                 raise ValueError(f'Invalid overlay entry {relative}')
             target = 'assets/' + relative
+            if target.startswith('assets/save/') and target != SAVE_CONFIG:
+                raise ValueError(f'Native overlays cannot replace user saves: {relative}')
             if target in result:
                 raise ValueError(f'Overlay inputs overlap at {relative}')
             result[target] = path
     return result
 
 
+def parse_ini(text):
+    sections = {}
+    current = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith((';', '#')):
+            continue
+        if line.startswith('[') and ']' in line:
+            current = sections.setdefault(line[1:line.find(']')].strip(), {})
+        elif current is not None and '=' in line:
+            key, value = line.split('=', 1)
+            if key.strip():
+                current[key.strip()] = value.strip()
+    return sections
+
+
+def find_section(sections, name):
+    return next((values for key, values in sections.items() if key.lower() == name.lower()), None)
+
+
+def get_value(section, key):
+    return next((value for name, value in section.items() if name.lower() == key.lower()), None)
+
+
+def set_value(section, key, value):
+    existing = next((name for name in section if name.lower() == key.lower()), None)
+    if existing is None:
+        section[key] = value
+    else:
+        del section[existing]
+        section[key] = value
+
+
+def merge_native_config(template_text, desktop_text):
+    template = parse_ini(template_text)
+    desktop = parse_ini(desktop_text)
+    config = find_section(template, 'Config')
+    desktop_common = find_section(desktop, 'Common')
+    if config is None or desktop_common is None:
+        raise ValueError('Native config and desktop config must contain Config and Common sections')
+    states = get_value(desktop_common, 'States')
+    if not states or 'data/preview.zss' not in {item.strip() for item in states.split(',')}:
+        raise ValueError('The embedded preview needs its common state')
+    set_value(config, 'Language', 'zh')
+    set_value(config, 'VsScreenLoading', '1')
+    common = find_section(template, 'Common')
+    if common is None:
+        common = {}
+        template['Common'] = common
+    set_value(common, 'States', states)
+    for name, values in desktop.items():
+        if not KEY_SECTION.fullmatch(name):
+            continue
+        for existing in [key for key in template if key.lower() == name.lower()]:
+            del template[existing]
+        template[name] = values
+    lines = []
+    for name, values in template.items():
+        lines.append(f'[{name}]')
+        lines.extend(f'{key} = {value}' for key, value in values.items())
+        lines.append('')
+    return '\n'.join(lines).rstrip() + '\n'
+
+
+def optimized_libmain(path):
+    path = path.resolve(strict=True)
+    data = path.read_bytes()
+    if (len(data) < 64 or data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1
+            or struct.unpack_from('<H', data, 18)[0] != 183):
+        raise ValueError('Optimized libmain.so must be a little-endian ELF64 AArch64 library')
+    return data
+
+
 def asset_list(base, overlay):
     files = [name for name in dict.fromkeys(base.read(ASSET_LIST).decode('utf-8').splitlines())
-             if name and (name.endswith('/') or 'assets/' + name in base.NameToInfo)]
+             if name and (name.endswith('/') or 'assets/' + name in base.NameToInfo)
+             and not (name.startswith('save/') and name != SAVE_CONFIG.removeprefix('assets/'))]
     indexed = set(files)
     for name in overlay:
         relative = name.removeprefix('assets/')
         if PurePosixPath(relative).as_posix() != relative or '\\' in relative or '\n' in relative:
             raise ValueError(f'Invalid asset path {relative}')
+        if relative.startswith('save/') and relative != SAVE_CONFIG.removeprefix('assets/'):
+            raise ValueError(f'User save cannot enter the APK asset manifest: {relative}')
         if relative not in indexed:
             files.append(relative)
             indexed.add(relative)
@@ -173,11 +308,15 @@ def prepare_asset_revision(args):
         if args.app_id.encode('utf-16-le') not in manifest:
             raise ValueError('The revision must keep the installed application ID')
         changes = {
-            ANDROID: update_android_manifest(manifest, args.debuggable, False, args.version_code),
+            ANDROID: update_android_manifest(
+                manifest, args.debuggable, False, args.version_code, args.version_name),
             ASSET_LIST: asset_list(source, (*overlay, ASSET_REVISION)),
             # The upstream extractor checks external/script on Android upgrades.
             ASSET_REVISION: f'return {args.version_code}\n'.encode(),
         }
+        if args.libmain_so:
+            source.getinfo(LIBMAIN)
+            changes[LIBMAIN] = optimized_libmain(args.libmain_so)
         additions = [*changes, *overlay]
         removals = [name for name in source.namelist() if name in additions or SIGNATURE.fullmatch(name)]
 
@@ -201,6 +340,9 @@ def windows_resources(root):
                 yield path
     for name in ('menu.lua', 'options.lua'):
         yield root / 'external/script' / name
+    for name in ('BEEP-LICENSE.txt', 'IKEMEN-LICENCE.txt'):
+        if (root / name).is_file():
+            yield root / name
 
 
 def assemble(args):
@@ -212,18 +354,23 @@ def assemble(args):
     if not overlay:
         raise ValueError('No game assets were supplied')
     with zipfile.ZipFile(args.upstream, 'r') as source:
-        changes = identify_entries(source, args.app_id, args.label, args.debuggable, args.scoped_dex, args.version_code)
+        changes = identify_entries(
+            source, args.app_id, args.label, args.debuggable, args.scoped_dex,
+            args.version_code, args.version_name)
+        if args.scoped_dex:
+            notice = args.scoped_dex.with_name('IKEMEN-DROID-LICENSE.txt')
+            if notice.is_file():
+                overlay['assets/' + notice.name] = notice
         if args.windows_resources:
             root = args.windows_resources.resolve(strict=True)
             for path in windows_resources(root):
                 overlay['assets/' + path.relative_to(root).as_posix()] = path
             desktop = (root / 'save/config.ini').read_text(encoding='utf-8-sig')
-            states = re.search(r'(?im)^States\s*=\s*(.+)$', desktop)[1].strip()
-            if 'data/preview.zss' not in states:
-                raise ValueError('The embedded preview needs its common state')
-            config = overlay.pop('assets/save/config.ini').read_text(encoding='utf-8-sig')
-            config = config.replace('[Config]', '[Config]\nLanguage = zh\nVsScreenLoading = 1', 1)
-            changes['assets/save/config.ini'] = (config + '\n[Common]\nStates = ' + states + '\n').encode()
+            template = overlay.pop('assets/save/config.ini').read_text(encoding='utf-8-sig')
+            changes[SAVE_CONFIG] = merge_native_config(template, desktop).encode('utf-8')
+        if args.libmain_so:
+            source.getinfo(LIBMAIN)
+            changes[LIBMAIN] = optimized_libmain(args.libmain_so)
         if args.version_code is not None:
             changes[ASSET_REVISION] = f'return {args.version_code}\n'.encode()
         changes[ASSET_LIST] = asset_list(source, (*overlay, *(name for name in changes if name.startswith('assets/'))))
@@ -249,6 +396,7 @@ def main():
     parser.add_argument('--upstream', type=Path, required=True)
     parser.add_argument('--overlay', type=Path, action='append', required=True)
     parser.add_argument('--windows-resources', type=Path)
+    parser.add_argument('--libmain-so', type=Path)
     parser.add_argument('--app-id', required=True)
     parser.add_argument('--label', default='TouhuVore (GO)')
     parser.add_argument('--debuggable', action='store_true')
@@ -257,6 +405,7 @@ def main():
     action.add_argument('--output', type=Path)
     action.add_argument('--revision-dir', type=Path)
     parser.add_argument('--version-code', type=int)
+    parser.add_argument('--version-name')
     args = parser.parse_args()
     if args.revision_dir:
         prepare_asset_revision(args)

@@ -12,7 +12,9 @@ param(
     [string]$WindowsResources,
     [ValidateRange(2, 2100000000)][int]$VersionCode,
     [switch]$ReviseExisting,
-    [switch]$Debuggable
+    [switch]$Debuggable,
+    [string]$LibMainSo,
+    [string]$VersionName
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +26,11 @@ if ((Test-Path -LiteralPath $WorkDirectory) -or (Test-Path -LiteralPath $OutputA
 }
 $overlays = @(Get-Content -Raw -LiteralPath $OverlayList | ConvertFrom-Json)
 if (-not $overlays.Count) { throw '未提供游戏资产覆盖目录。' }
+if ($LibMainSo) { $LibMainSo = (Resolve-Path -LiteralPath $LibMainSo).Path }
+if ($PSBoundParameters.ContainsKey('VersionName') -and
+    ($VersionName -notmatch '^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$' -or $VersionName.EndsWith('.'))) {
+    throw 'VersionName 必须是 1-64 位 ASCII 字母、数字、点、下划线、加号或减号，且以字母或数字开头。'
+}
 
 . (Join-Path $PSScriptRoot 'DirectApkSigning.ps1')
 
@@ -40,8 +47,10 @@ $prepareArguments = @($prepare, '--upstream', $UpstreamApk, '--app-id', $Applica
 foreach ($root in $overlays) { $prepareArguments += @('--overlay', (Resolve-Path -LiteralPath $root).Path) }
 if ($ScopedDex) { $prepareArguments += @('--scoped-dex', (Resolve-Path -LiteralPath $ScopedDex).Path) }
 if ($WindowsResources) { $prepareArguments += @('--windows-resources', (Resolve-Path -LiteralPath $WindowsResources).Path) }
+if ($LibMainSo) { $prepareArguments += @('--libmain-so', $LibMainSo) }
 if ($Debuggable) { $prepareArguments += '--debuggable' }
 if ($PSBoundParameters.ContainsKey('VersionCode')) { $prepareArguments += @('--version-code', $VersionCode) }
+if ($PSBoundParameters.ContainsKey('VersionName')) { $prepareArguments += @('--version-name', $VersionName) }
 if ($ReviseExisting) {
     if ($ScopedDex -or -not $PSBoundParameters.ContainsKey('VersionCode')) {
         throw '资源修订需要更新版本号，不能替换签名包的 DEX。'
@@ -82,16 +91,27 @@ if ($meta.ExitCode -ne 0 -or -not $meta.StdOut.StartsWith($packageLine) -or
     (($meta.StdOut -match '(?m)^application-debuggable\r?$') -ne [bool]$Debuggable)) {
     throw 'APK 包名、架构或调试设置不符合本次构建配置。'
 }
+if ($PSBoundParameters.ContainsKey('VersionCode') -and
+    $meta.StdOut -notmatch "(?m)\bversionCode='$VersionCode'") {
+    throw 'APK versionCode 与本次构建配置不符。'
+}
+if ($PSBoundParameters.ContainsKey('VersionName') -and
+    $meta.StdOut -notmatch ("(?m)\bversionName='" + [regex]::Escape($VersionName) + "'")) {
+    throw 'APK versionName 与本次构建配置不符。'
+}
 if ($ScopedDex -and $meta.StdOut -match 'android\.permission\.(?:MANAGE|READ|WRITE)_EXTERNAL_STORAGE') {
     throw '应用专属目录版本仍声明共享存储权限。'
 }
 New-Item -ItemType Directory -Path (Split-Path -Parent $OutputApk) -Force | Out-Null
 Move-Item -LiteralPath $signed -Destination $OutputApk
+$actualVersionName = [regex]::Match($meta.StdOut, "(?m)^package: [^\r\n]*\bversionName='([^']*)'").Groups[1].Value
 [pscustomobject]@{
     Apk = $OutputApk
     ApplicationId = $ApplicationId
     MinSdk = $minSdk
     Version = ($meta.Lines | Where-Object { $_.StartsWith('package:') } | Select-Object -First 1)
+    VersionName = $actualVersionName
+    LibMainSo = $LibMainSo
     SignatureV1 = $signature.V1Verified
     SignatureV2 = $signature.V2Verified
     SignatureV3 = $signature.V3Verified

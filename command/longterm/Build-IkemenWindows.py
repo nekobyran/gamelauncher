@@ -104,96 +104,11 @@ loading.wait.text = "正在载入对战…"
 p1.name.num = 0
 p2.name.num = 0""", 1)
 system.write_text(theme, encoding="utf-8")
-layout = r'''
--- Ikemen GO v1.0.0 menu interfaces
--- https://github.com/ikemen-engine/Ikemen-GO/blob/v1.0.0/external/script/main.lua
-local function wrapLabel(sprite, name, width)
-    name = name:gsub('\n', '')
-    local line, lines = '', {}
-    for glyph in name:gmatch('[%z\1-\127\194-\244][\128-\191]*') do
-        if textImgGetTextWidth(sprite, line .. glyph) > (width or 920) then
-            table.insert(lines, line)
-            line = ''
-        end
-        line = line .. glyph
-    end
-    table.insert(lines, line)
-    return table.concat(lines, '\n'), #lines
-end
-
--- Use each player's own command guide on the selection screen.
-local guideFont = fontNew('font/zh-guide.def', 21)
-local panels = {}
-for side = 1, 2 do
-    local x = 16 + (side - 1) * 632
-    local label = textImgNew()
-    textImgSetFont(label, guideFont)
-    textImgSetLocalcoord(label, 1280, 720)
-    textImgSetScale(label, 1, 1)
-    textImgSetWindow(label, x + 8, 437, x + 608, 712)
-    textImgSetAlign(label, 1)
-    textImgSetPos(label, x + 12, 461)
-    textImgSetColor(label, 255, 255, 255)
-    panels[side] = {label = label}
-    motif.select_info['p' .. side].name.num = 0
-end
-
-local function guideLines(panel, side, name)
-    local lines = {}
-    name = name:gsub('\\n', '\n'):gsub('｜', '\n', 1):gsub('（P1面右、P2面左）', '')
-    for line in name:gmatch('[^\r\n]+') do
-        local owner = line:match('^P([12])：') or line:match('^P([12]):')
-        if not owner or tonumber(owner) == side then
-            line = line:gsub('^P[12]：', ''):gsub('^P[12]:', '')
-            local wrapped = wrapLabel(panel.label, line, #lines == 0 and 466 or 574)
-            for part in wrapped:gmatch('[^\n]+') do
-                table.insert(lines, part)
-            end
-        end
-    end
-    panel.lines, panel.page, panel.ticks = lines, 1, 0
-end
-
-hook.add('start.f_selectScreen', 'character_guides', function()
-    for side, panel in ipairs(panels) do
-        local selected = start.p[side].t_selTemp
-        local member = selected[#selected]
-        local name = member and start.f_getName(member.ref, side) or ''
-        if name ~= '' then
-            if panel.name ~= name then guideLines(panel, side, name) end
-            local lines = panel.lines
-            local pages = math.max(1, math.ceil((#lines - 1) / 11))
-            if pages > 1 then
-                panel.ticks = panel.ticks + 1
-                if panel.ticks >= 480 then
-                    panel.page, panel.ticks = panel.page % pages + 1, 0
-                end
-            end
-            local first = 2 + (panel.page - 1) * 11
-            local page = pages > 1 and ('  %d/%d'):format(panel.page, pages) or ''
-            local title = ('P%d%s  %s'):format(side, page, lines[1])
-            local text = title .. '\n' .. table.concat(lines, '\n', first, math.min(first + 10, #lines))
-            local x = 28 + (side - 1) * 632
-            textImgSetText(panel.label, text)
-            textImgSetColor(panel.label, 24, 12, 30)
-            for _, offset in ipairs({{-1,0},{1,0},{0,-1},{0,1},{1,2}}) do
-                textImgSetPos(panel.label, x + offset[1], 461 + offset[2])
-                textImgDraw(panel.label)
-            end
-            textImgSetColor(panel.label, 255, 255, 255)
-            textImgSetPos(panel.label, x, 461)
-            textImgDraw(panel.label)
-        end
-        panel.name = name
-    end
-end)
-
-'''
 preview = Path(__file__).resolve().parents[2] / "project/ikemen-preview"
 module = dest / "external/mods/mvp_showcase.lua"
-parts = ["catalog.lua", "followups.lua", "toolbar.lua", "playback.lua", "session.lua"]
-module.write_text("\n".join((preview / part).read_text(encoding="utf-8") for part in parts)
-                  + layout, encoding="utf-8")
+parts = ["catalog.lua", "followups.lua", "toolbar.lua", "playback.lua", "session.lua", "guides.lua"]
+module.write_text("\n".join((preview / part).read_text(encoding="utf-8") for part in parts),
+                  encoding="utf-8")
 shutil.copy2(preview / "preview.zss", dest / "data/preview.zss")
 config = dest / "save/config.ini"
 ini = config.read_text(encoding="utf-8")

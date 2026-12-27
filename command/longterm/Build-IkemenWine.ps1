@@ -7,9 +7,13 @@ param(
     [Parameter(Mandatory)][string]$StageTool,
     [string]$Ffmpeg='H:/vibecoding/sdk/ffmpeg/bin/ffmpeg.exe',
     [string]$Box64Executable='H:/vibecoding/gamelauchertarget/gamenative-box64-glibc/box64-pie-stripped',
+    [string]$Box64SourceRevision,
+    [int]$VersionCode=128,
+    [int]$Revision=24,
     [switch]$ResumeSigning
 )
 $ErrorActionPreference='Stop'
+$versionName="1.0.$Revision"
 $root=Split-Path (Split-Path $PSScriptRoot)
 $env:JAVA_HOME='D:/vibecoding/sdk/gamelaucher-android-jdk21'
 $env:PATH="$env:JAVA_HOME/bin;$env:PATH"
@@ -28,6 +32,13 @@ $unsigned="$Work/unsigned.apk"
 $aligned="$Work/aligned.apk"
 $signed="$Work/signed.apk"
 if(!$ResumeSigning){
+if($Box64SourceRevision){
+    $provenance=Get-GlibcBox64Authority -Box64Executable $Box64Executable
+    if($provenance.record.result -ne 'pass' -or $provenance.record.sourceRevision -ne $Box64SourceRevision){
+        throw "指定的 Box64 构建记录与所需上游版本 $Box64SourceRevision 不一致"
+    }
+    Write-Output "Box64 $($provenance.record.sourceRevision) built from $($provenance.record.sourceProjectRevision)"
+}
 New-Item -ItemType Directory $Work|Out-Null
 Write-GlibcBox64ForApplication -Box64Executable $Box64Executable -ApplicationId app.gamelauncher.touhu.wine -OutputPath "$Work/libbox64.so"
 . "$PSScriptRoot/Resolve-Box64GameEnvironment.ps1"
@@ -35,7 +46,7 @@ $runtimeEnv=Resolve-Box64GameEnvironment "$Compact/Ikemen_GO.exe" 'WINEESYNC=0 P
 $stage="$Work/mobile.sff"
 & $StageTool "$Compact/stages/silver.sff" $stage
 if($LASTEXITCODE){throw 'Stage conversion failed'}
-& D:/vibecoding/sdk/python312/python.exe -X utf8 "$PSScriptRoot/Pack-IkemenWine.py" $BaseApk $Compact $unsigned $BrandingApk "$Work/libbox64.so" $runtimeEnv $PreviousApk $stage $Ffmpeg
+& D:/vibecoding/sdk/python312/python.exe -X utf8 "$PSScriptRoot/Pack-IkemenWine.py" $BaseApk $Compact $unsigned $BrandingApk "$Work/libbox64.so" $runtimeEnv $PreviousApk $stage $Ffmpeg $versionName $VersionCode
 if($LASTEXITCODE){throw 'Wine payload failed'}
 $align = Invoke-CapturedAndroidTool -FilePath $zipalign -Arguments @('-f', '-P', '16', '4', $unsigned, $aligned)
 if ($align.ExitCode -ne 0) { throw "APK 对齐失败。$($align.Lines -join ' ')" }
@@ -49,6 +60,7 @@ $null = Invoke-DirectApkSigning -ApkSignerPath $signer -InputApkPath $aligned -O
 $signature = Assert-DirectApkSignatureContract -ApkSignerPath $signer -ApkPath $signed -EffectiveMinSdk $minSdk
 $meta = Invoke-CapturedAndroidTool -FilePath $aapt -Arguments @('dump', 'badging', $signed)
 if($meta.ExitCode -or $meta.StdOut -notmatch "package: name='app.gamelauncher.touhu.wine'" -or $meta.StdOut -notmatch "native-code: 'arm64-v8a'"){throw 'Wine package metadata failed'}
+if(!$meta.StdOut.Contains("versionCode='$VersionCode'") -or !$meta.StdOut.Contains("versionName='$versionName'")){throw 'Wine APK 版本与本次构建不一致'}
 $meta.Lines|Where-Object {$_ -match '^(package:|native-code:|application-label:)'}
 $signature|Select-Object V1Verified,V2Verified,V3Verified
-Copy-Item -LiteralPath $signed -Destination (Join-Path $env:CODEXMAX_RELEASE_DIR 'TouhuVore-Ikemen-Wine-ARM64-1.0.0-r21.apk')
+Copy-Item -LiteralPath $signed -Destination (Join-Path $env:CODEXMAX_RELEASE_DIR "TouhuVore-Ikemen-Wine-ARM64-1.0.0-r$Revision.apk")

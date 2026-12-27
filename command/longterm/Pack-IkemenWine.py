@@ -26,7 +26,7 @@ if not (root / entry).is_file():
 
 def package_identity(name, data):
     if name == 'AndroidManifest.xml':
-        data = bytes(tools['update_android_version'](data, '1.0.20', 127))
+        data = bytes(tools['update_android_version'](data, sys.argv[10], int(sys.argv[11])))
     if name in ('AndroidManifest.xml', 'resources.arsc'):
         data = data.replace(old.encode('utf-16-le'), app.encode('utf-16-le'))
         return data
@@ -81,7 +81,7 @@ def mobile_asset(path, rel):
         if count != 1:
             raise ValueError('Expected one full-screen background')
     if rel == 'save/config.ini':
-        options = dict(BootLoadingMode=0, TickInterpolation=0, Framerate=60,
+        options = dict(TickInterpolation=0, Framerate=60,
                        GameWidth=960, GameHeight=540)
         if music and not any(root.rglob('*.flac')):
             options['BGMRAMBuffer'] = 0
@@ -114,7 +114,8 @@ with zipfile.ZipFile(base) as src, zipfile.ZipFile(branding) as legacy, zipfile.
     files = []
     canonical = {}
     total = 0
-    assets = {p.relative_to(root).as_posix(): p for p in root.rglob('*') if p.is_file()}
+    assets = {p.relative_to(root).as_posix(): p for p in root.rglob('*')
+              if p.is_file() and '.codexmax-release' not in p.parts}
     assets.update(music)
     for rel, path in sorted(assets.items()):
         content = mobile_asset(path, rel)

@@ -42,7 +42,7 @@ local zhLabels = {
     gamepad='手柄设置', inputdefault='恢复默认', menuengine='引擎设置',
     players='玩家人数', debugkeys='调试按键', debugmode='调试模式',
     vsscreenloading='对战画面加载', turnsloading='轮流模式加载',
-    menunetplay='联机设置', portchange='端口设置', netcode='网络同步方式',
+    menunetplay='联机设置', portchange='端口设置', rollbackport='回滚端口（UDP）', netcode='网络同步方式',
     framedelay='回滚帧延迟', default='恢复默认设置', savereturn='保存并返回',
     ['return']='不保存并返回', back='返回',
 }
@@ -53,7 +53,8 @@ end
 zhOption.title.text = '设置'
 local zhValues = {
     none='无限', random='随机', default='默认', presskey='请按键', yes='是', no='否',
-    enabled='启用', disabled='关闭', normal='正常', slow='慢 %i', fast='快 %i',
+    enabled='启用', disabled='关闭', on='开', off='关',
+    normal='正常', slow='慢 %i', fast='快 %i',
     bilinear='双线性', nearest='最近邻', rollbacknetcode='回滚', delaynetcode='延迟',
 }
 for key, value in pairs(zhValues) do zhOption.menu.valuename[key] = value end

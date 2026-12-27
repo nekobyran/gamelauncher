@@ -4,6 +4,8 @@ Run with Python and Pillow, passing the prepared bundle root and the directory
 containing roster.json, tiles and individual source or approved replacement images.
 Existing portrait-installation paths are not
 overwritten.  Apply this to a build staging directory, not a published release.
+``upgrade_installed_module(root)`` rebuilds only an unmodified installed module
+from its embedded sizes and tile list, without touching the SFF resources.
 
 The SFF v2 layout follows the existing ikemen-guide-bg project and the reader in
 https://github.com/ikemen-engine/Ikemen-GO/blob/v1.0.0/src/image.go
@@ -16,8 +18,11 @@ Pillow is used as an installed dependency, not redistributed by this script.
 import argparse
 from io import BytesIO
 import json
+import os
 from pathlib import Path
+import re
 import struct
+import tempfile
 
 from PIL import Image
 
@@ -89,7 +94,7 @@ def build_sprite(path):
     return bytes(header) + bytes(sprites) + b"".join(payloads), sizes
 
 
-LUA_MODULE = r'''-- Ikemen GO 1.0.0 portrait renderer, using the bundled MIT-licensed API.
+LUA_MODULE_HEAD = r'''-- Ikemen GO 1.0.0 portrait renderer, using the bundled MIT-licensed API.
 -- https://github.com/ikemen-engine/Ikemen-GO/blob/v1.0.0/external/script/start.lua
 -- https://github.com/ikemen-engine/Ikemen-GO/blob/v1.0.0/src/script.go
 -- The full upstream licence is included in LICENSES.txt at the bundle root.
@@ -166,7 +171,9 @@ local function draw(cell, side, bounds, screenIndex)
     animDraw(anim)
 end
 
-local nativeDrawPortraits = start.f_drawPortraits
+'''
+
+LUA_MODULE_LEGACY_WRAPPER = r'''local nativeDrawPortraits = start.f_drawPortraits
 function start.f_drawPortraits(entries, side, screen, subname, last, iconDone)
     local isSelect = screen == motif.select_info and subname == 'face'
     local isVersus = screen == motif.vs_screen and subname == ''
@@ -193,6 +200,161 @@ function start.f_drawPortraits(entries, side, screen, subname, last, iconDone)
     return nativeDrawPortraits(modified, side, screen, subname, last, iconDone)
 end
 '''
+
+LUA_MODULE_WRAPPER = r'''local nativeDrawPortraits = start.f_drawPortraits
+-- Reuse one proxy per team slot: hide the native face layers while forwarding
+-- live member fields, without copying the entry table every frame.
+local hiddenSource = '__ikemen_hd_portrait_source'
+local proxyMeta = {
+    __index = function(proxy, key)
+        if key == 'face_data' or key == 'face2_data' then return nil end
+        if key == 'skipCurrent' then return true end
+        -- Proxied entries are never inRandom, so the native reset stays false.
+        if key == 'skipCurrentFace' or key == 'skipCurrentFace2' then return false end
+        return rawget(proxy, hiddenSource)[key]
+    end,
+    __newindex = function() end,
+}
+local proxies, modified, modifiedCount = {}, {}, 0
+
+local function drawThrough(entries, side, screen, subname, last, iconDone)
+    local count = 0
+    for i, entry in ipairs(entries) do
+        count = i
+        if not entry.inRandom and byRef[entry.ref] ~= nil then
+            local proxy = proxies[i]
+            if proxy == nil then
+                proxy = setmetatable({}, proxyMeta)
+                proxies[i] = proxy
+            end
+            rawset(proxy, hiddenSource, entry)
+            modified[i] = proxy
+        else
+            modified[i] = entry
+        end
+    end
+    for i = count + 1, modifiedCount do
+        modified[i] = nil
+    end
+    modifiedCount = count
+    return nativeDrawPortraits(modified, side, screen, subname, last, iconDone)
+end
+
+function start.f_drawPortraits(entries, side, screen, subname, last, iconDone)
+    local isSelect = screen == motif.select_info and subname == 'face'
+    local isVersus = screen == motif.vs_screen and subname == ''
+    if not isSelect and not isVersus then
+        return nativeDrawPortraits(entries, side, screen, subname, last, iconDone)
+    end
+
+    local visible = entries[isSelect and #entries or 1]
+    local visibleCell = visible and not visible.inRandom and byRef[visible.ref] or nil
+    if visibleCell ~= nil then
+        draw(visibleCell, side, isSelect and selectBounds or versusBounds, isSelect and 1 or 2)
+    end
+    return drawThrough(entries, side, screen, subname, last, iconDone)
+end
+'''
+
+LEGACY_LUA_MODULE = LUA_MODULE_HEAD + LUA_MODULE_LEGACY_WRAPPER
+LUA_MODULE = LUA_MODULE_HEAD + LUA_MODULE_WRAPPER
+_SIZE_ROW = re.compile(r"^\s*\[(\d+)\] = \{\{(\d+), (\d+)\}, \{(\d+), (\d+)\}\},$")
+_SIZE_BLOCK = re.compile(r"^local portraitSize = \{\n(.*?)^\}\n", re.MULTILINE | re.DOTALL)
+_TILES_ROW = re.compile(r"^local tiles = \{([^{}\n]*)\}$", re.MULTILINE)
+
+
+def render_lua_module(tiles, portrait_sizes, template=LUA_MODULE):
+    """Render the embedded Lua module from 95 tile ids and per-cell screen sizes."""
+    if len(tiles) != PORTRAIT_COUNT or not all(type(tile) is int and tile >= 0 for tile in tiles):
+        raise ValueError(f"Expected {PORTRAIT_COUNT} non-negative portrait tile indices")
+    if len(portrait_sizes) != PORTRAIT_COUNT:
+        raise ValueError(f"Expected portrait sizes for {PORTRAIT_COUNT} cells")
+    size_lines = []
+    for cell, screen_sizes in enumerate(portrait_sizes):
+        if len(screen_sizes) != 2:
+            raise ValueError(f"Expected two portrait sizes for cell {cell}")
+        dimensions = []
+        for screen_size in screen_sizes:
+            width, height = screen_size
+            if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+                raise ValueError(f"Invalid portrait size for cell {cell}: {screen_size!r}")
+            dimensions.append(f"{{{width}, {height}}}")
+        size_lines.append(f"    [{cell}] = {{{', '.join(dimensions)}}},")
+    if "__SIZES__" not in template or "__TILES__" not in template:
+        raise ValueError("Portrait Lua template is missing placeholders")
+    return (template.replace("__SIZES__", "\n".join(size_lines))
+                    .replace("__TILES__", ", ".join(map(str, tiles))))
+
+
+def read_lua_module_data(text):
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    size_block = _SIZE_BLOCK.search(text)
+    if size_block is None:
+        raise ValueError("Portrait Lua module has no portraitSize table")
+    sizes = {}
+    for line in size_block.group(1).splitlines():
+        row = _SIZE_ROW.match(line)
+        if row is None:
+            raise ValueError(f"Unexpected portraitSize row: {line!r}")
+        cell = int(row.group(1))
+        screen_sizes = ((int(row.group(2)), int(row.group(3))),
+                        (int(row.group(4)), int(row.group(5))))
+        if not 0 <= cell < PORTRAIT_COUNT or cell in sizes or any(value <= 0 for size in screen_sizes for value in size):
+            raise ValueError(f"Invalid or duplicate portraitSize cell: {cell}")
+        sizes[cell] = screen_sizes
+    if len(sizes) != PORTRAIT_COUNT:
+        raise ValueError("portraitSize table must cover all 95 cells")
+
+    tile_rows = _TILES_ROW.findall(text)
+    if len(tile_rows) != 1:
+        raise ValueError("Portrait Lua module must contain exactly one tiles table")
+    try:
+        tiles = [int(value) for value in tile_rows[0].split(",")]
+    except ValueError as error:
+        raise ValueError("Invalid tiles table in portrait Lua module") from error
+    if len(tiles) != PORTRAIT_COUNT or any(tile < 0 for tile in tiles):
+        raise ValueError("tiles table must contain 95 non-negative tile indices")
+    return tiles, [sizes[cell] for cell in range(PORTRAIT_COUNT)]
+
+
+def _write_text_atomic(path, text):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="\n", delete=False,
+                dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp") as output:
+            temporary = output.name
+            output.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+        raise
+
+
+def upgrade_installed_module(root):
+    """Atomically refresh an unmodified legacy module in an existing bundle.
+
+    Returns False when the module is already current. Refuses to replace files
+    that do not match the rendered legacy template.
+    """
+    root = Path(root).resolve(strict=True)
+    module = root / MODULE_PATH
+    if not module.is_file():
+        raise FileNotFoundError(f"Portrait module not found in {root}")
+    existing = module.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    tiles, sizes = read_lua_module_data(existing)
+    updated = render_lua_module(tiles, sizes)
+    if existing == updated:
+        return False
+    legacy = render_lua_module(tiles, sizes, template=LEGACY_LUA_MODULE)
+    if existing != legacy:
+        raise ValueError(f"Refusing to overwrite a modified portrait module: {module}")
+    _write_text_atomic(module, updated)
+    return True
 
 
 def main():
@@ -225,16 +387,13 @@ def main():
             if not image_path.is_file():
                 image_path = source / "tiles" / image_path.name
             assets[tile] = build_sprite(image_path)
-        data, screen_sizes = assets[tile]
-        dimensions = ", ".join(f"{{{width}, {height}}}" for width, height in screen_sizes)
-        sizes.append(f"    [{cell}] = {{{dimensions}}},")
+        sizes.append(assets[tile][1])
 
-    lua = LUA_MODULE.replace("__SIZES__", "\n".join(sizes))
+    lua = render_lua_module(tiles, sizes)
     asset_dir.mkdir()
     for tile, (data, _) in assets.items():
         with (asset_dir / f"{tile:03d}.sff").open("xb") as output:
             output.write(data)
-    lua = lua.replace("__TILES__", ", ".join(map(str, tiles)))
     with module.open("x", encoding="utf-8", newline="\n") as output:
         output.write(lua)
     print(f"Installed {len(assets)} portraits for {len(sizes)} slots")

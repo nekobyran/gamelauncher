@@ -1,0 +1,153 @@
+[workspace]
+members = ["crates/ui-core", "crates/ui-flutterdesign", "crates/ui-material3", "crates/ui-platform", "crates/ui-render", "crates/ui-macros"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ui-core = { path = "crates/ui-core" }
+ui-flutterdesign = { path = "crates/ui-flutterdesign", default-features = false }
+ui-material3 = { path = "crates/ui-material3" }
+ui-macros = { path = "crates/ui-macros" }
+ui-platform = { path = "crates/ui-platform", default-features = false }
+ui-render = { path = "crates/ui-render" }
+
+[package]
+name = "rustui-rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native Rust Material application framework and component gallery"
+
+[package.metadata.must-you]
+selected-widgets = true
+
+[lib]
+name = "rustui"
+crate-type = ["rlib"]
+
+[build-dependencies]
+serde_json.workspace = true
+
+[features]
+official-reference = ["ui-material3/official-reference", "ui-flutterdesign/contract"]
+vello-reference = ["ui-render/vello-reference"]
+app-pack = []
+default = ["desktop", "window-chrome", "window-backdrop"]
+game = []
+extensions = ["native-html", "dep:rhai"]
+native-html = ["dep:base64", "dep:scraper", "dep:cssparser", "dep:image", "dep:resvg", "dep:selectors"]
+# Existing desktop clients keep every public gallery and CLI entry. Apps that
+# only need the native host share the same renderer, accessibility and chrome.
+native-runtime = ["dep:ui-platform", "ui-platform/native", "ui-platform/accessibility"]
+app-runtime = ["native-runtime", "native-chrome", "ui-platform/window-backdrop"]
+app-webview = ["app-runtime", "ui-platform/webview"]
+native-chrome = ["native-runtime", "ui-platform/window-chrome"]
+showcase-runtime = ["native-runtime", "ui-flutterdesign/full", "dep:windows", "dep:png"]
+showcase-picker = ["showcase-runtime", "ui-platform/screen-color-picker"]
+showcase-bundle = ["showcase-picker", "app-webview"]
+# CLI tooling and documented component contracts are not runtime dependencies.
+editor = ["ui-flutterdesign/full", "dep:toml", "dep:base64", "dep:notify", "ui-platform?/external-redraw"]
+design-full = ["ui-flutterdesign/full"]
+design-catalog = ["ui-flutterdesign/catalog"]
+design-command-ext = ["ui-flutterdesign/command-ext"]
+design-conversation = ["ui-flutterdesign/conversation"]
+design-download-history = ["ui-flutterdesign/download-history"]
+design-file-manager = ["ui-flutterdesign/file-manager"]
+design-image-editor = ["ui-flutterdesign/image-editor"]
+design-input-ext = ["ui-flutterdesign/input-ext"]
+design-liquid-glass = ["ui-flutterdesign/liquid-glass"]
+design-media-ffmpeg = ["ui-flutterdesign/media-ffmpeg"]
+design-multi-window = ["ui-flutterdesign/multi-window"]
+design-notification = ["ui-flutterdesign/notification"]
+design-onboarding = ["ui-flutterdesign/onboarding"]
+design-page-templates = ["ui-flutterdesign/page-templates"]
+design-rules = ["ui-flutterdesign/rules"]
+design-showcase-server = ["ui-flutterdesign/showcase-server"]
+design-skill-browser = ["ui-flutterdesign/skill-browser"]
+design-workspace-ext = ["ui-flutterdesign/workspace-ext"]
+desktop = ["showcase-runtime", "editor"]
+gpu = ["ui-render/gpu", "ui-platform?/gpu"]
+native-skia = ["ui-render/native-skia", "ui-platform?/native-skia"]
+native-skia-ganesh = ["native-skia", "ui-render/native-skia-ganesh"]
+webview = ["desktop", "ui-platform/webview"]
+screen-color-picker = ["desktop", "showcase-picker"]
+window-backdrop = ["desktop", "ui-platform/window-backdrop"]
+window-chrome = ["desktop", "native-chrome"]
+android = ["dep:ui-platform", "ui-platform/android"]
+android-gallery-entry = ["android"]
+android-gallery-gpu = ["android-gallery-entry", "gpu"]
+android-template = ["android", "app-pack"]
+android-app-pack = ["android-template", "extensions"]
+android-webview = ["android", "ui-platform/android-webview"]
+# Ordinary browser DOM hosts need Gallery state, layout and commands, but not
+# the CPU rasterizer or Canvas-only pointer/IME exports. The full Web module
+# remains the default build for explicit Canvas references.
+web-dom = []
+# Standalone, on-demand settings commands without text shaping or layout.
+web-start = []
+# Applications exporting their own wasm-bindgen entry point do not need
+# the demo Gallery, its paragraph bindings or its Canvas rasterizer exports.
+web-library = [
+    "dep:wasm-bindgen-futures", "dep:web-sys", "web-sys/AbortSignal",
+    "web-sys/Headers", "web-sys/RequestInit", "web-sys/RequestCache",
+    "web-sys/RequestRedirect", "web-sys/Response", "web-sys/Window",
+]
+# Standalone browser builds serve script dictionaries separately. Desktop
+# bundles keep the original byte ranges shared with native text.
+web-text-assets = ["ui-render/web-text-assets"]
+# Standalone browser module for individual self-drawn regions. It is loaded
+# only after a region becomes visible or is explicitly activated.
+web-region = ["dep:tiny-skia"]
+# Explicit browser WebGPU Canvas module. Only the renderer=webgpu reference
+# loads it; the wgpu WebGPU backend is compiled for wasm32 without touching
+# desktop feature sets.
+web-gpu = ["web-gpu-runtime"]
+# Desktop enables the runtime without the GPU-only entry point restriction.
+web-gpu-runtime = ["ui-render/gpu", "dep:wasm-bindgen-futures", "dep:web-sys"]
+
+[dependencies]
+rhai = { version = "1.23", optional = true, features = ["serde", "no_module", "no_time"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
+resvg = { version = "0.47", default-features = false, optional = true }
+selectors = { version = "=0.38.0", optional = true }
+scraper = { version = "=0.27.0", default-features = false, optional = true }
+cssparser = { version = "=0.37.0", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tiny-skia = { version = "=0.11.4", optional = true }
+ui-core.workspace = true
+ui-flutterdesign.workspace = true
+ui-material3.workspace = true
+ui-macros.workspace = true
+ui-render.workspace = true
+ui-platform = { workspace = true, optional = true }
+png = { version = "=0.18.1", optional = true }
+tempfile = "3"
+base64 = { version = "0.22", optional = true }
+toml = { version = "0.8", optional = true }
+
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+notify = { version = "=9.0.0", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "=0.62.2", optional = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_Storage_FileSystem"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = { version = "=0.4.80", optional = true }
+web-sys = { version = "=0.3.107", features = ["HtmlCanvasElement"], optional = true }
+web-time = "=1.1.0"
+
+# Keep source locations in workspace crates without linking full type records.
+# Reference examples and tests cover the entire design
+# system, including opt-in controls. This does not affect consumers.

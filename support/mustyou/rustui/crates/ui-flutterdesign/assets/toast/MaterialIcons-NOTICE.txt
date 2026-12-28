@@ -1,0 +1,12 @@
+Toast Material Icons font subset
+
+Copyright 2019 Google LLC. All rights reserved.
+Source: Material Icons bundled with Flutter 3.47.8, available from
+https://github.com/flutter/flutter/wiki/Updating-Material-Design-Fonts-%26-Icons
+License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+The license text is included at crates/ui-material3/assets/MaterialIcons-LICENSE.txt.
+
+This modified font contains only notifications_active_outlined,
+north_east_rounded, vertical_align_top_rounded, close_rounded, and
+copy_all_rounded.

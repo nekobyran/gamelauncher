@@ -1,0 +1,63 @@
+// Copyright 2014 The Flutter Authors. BSD-3-Clause.
+// Adapted from Flutter 3.47.8 material/shaders/ink_sparkle.frag.
+// See Flutter-Framework-LICENSE.txt.
+uniform float4 u_color;
+uniform float4 u_composite_1;
+uniform float2 u_center;
+uniform float u_max_radius;
+uniform float2 u_resolution_scale;
+uniform float2 u_noise_scale;
+uniform float u_noise_phase;
+uniform float2 u_circle1;
+uniform float2 u_circle2;
+uniform float2 u_circle3;
+uniform float2 u_rotation1;
+uniform float2 u_rotation2;
+uniform float2 u_rotation3;
+
+float triangle_noise(float2 n) {
+    n = fract(n * float2(5.3987, 5.4421));
+    n += dot(n.yx, n.xy + float2(21.5351, 14.3137));
+    float xy = n.x * n.y;
+    return fract(xy * 95.4307) + fract(xy * 75.04961) - 1.0;
+}
+float threshold(float v, float l, float h) {
+    return step(l, v) * (1.0 - step(h, v));
+}
+float soft_circle(float2 uv, float2 xy, float radius, float blur) {
+    float d = distance(uv, xy);
+    return 1.0 - smoothstep(1.0 - blur * 0.5, 1.0 + blur * 0.5, d / radius);
+}
+float circle_grid(float2 uv, float2 xy, float2 rotation, float diameter) {
+    float2 delta = xy - uv * 0.8;
+    float2 p = float2(rotation.x * delta.x + rotation.y * delta.y,
+                      -rotation.y * delta.x + rotation.x * delta.y) + xy;
+    p = (p - diameter * floor(p / diameter)) / 0.8;
+    float cell = diameter / 0.8 * 0.5;
+    float r = 0.65 * cell;
+    return soft_circle(p, float2(cell), r, r * 50.0);
+}
+half4 main(float2 p) {
+    const float PI = 3.1415926535897932384626;
+    float2 uv = p * u_resolution_scale;
+    float2 density = uv - (p - u_noise_scale * floor(p / u_noise_scale));
+    float noise = triangle_noise(density);
+    float sparkle = threshold(noise, 0.0, 0.05);
+    sparkle += threshold(noise + sin(PI * (u_noise_phase + 0.35)), 0.1, 0.15);
+    sparkle += threshold(noise + sin(PI * (u_noise_phase + 0.7)), 0.2, 0.25);
+    sparkle += threshold(noise + sin(PI * (u_noise_phase + 1.05)), 0.3, 0.35);
+    sparkle = clamp(sparkle, 0.0, 1.0) * 0.55;
+    float g1 = circle_grid(uv, u_circle1, u_rotation1, 0.17);
+    float g2 = circle_grid(uv, u_circle2, u_rotation2, 0.2);
+    float g3 = circle_grid(uv, u_circle3, u_rotation3, 0.275);
+    float turbulence = clamp(0.45 + 0.8 * ((g1 * g1 + g2 - g3) * 0.5), 0.0, 1.0);
+    float radius = u_max_radius * u_composite_1.w;
+    float thickness = 0.05 * u_max_radius;
+    float ring = clamp(
+        soft_circle(p, u_center, radius + thickness, u_composite_1.z)
+        - soft_circle(p, u_center, max(radius - thickness, 0.0), u_composite_1.z),
+        0.0, 1.0);
+    sparkle *= ring * turbulence * u_composite_1.y;
+    float alpha = soft_circle(p, u_center, radius, u_composite_1.z) * u_composite_1.x * u_color.a;
+    return half4(mix(float4(u_color.rgb * alpha, alpha), float4(1.0), sparkle));
+}

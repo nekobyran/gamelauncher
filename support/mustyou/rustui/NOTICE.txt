@@ -1,0 +1,28 @@
+Must You 1.3.7 使用的 RustUI 运行时
+
+来源为 material-design 工程的 project/rustui-rust。保留 Apache License 2.0 及实际使用的 Material 图标、Roboto、Flutter、Skia 和 ICU4X 声明。
+
+本目录仅含 GameLauncher 的 Windows 和 Android 构建所需文件。应用使用独立的版本快照，不依赖本机私有框架仓库。Cargo 清单去除未使用的编辑器、示例和独立工具入口。命令行及产品示例不属于本运行时。
+
+本版在此快照内修改了下列实现。
+
+* src/gallery/toast.rs 补齐提示消息节点的绘制属性。
+* crates/ui-material3/src/paint.rs 按 Flutter 的 InputDecorator 处理前缀图标、标签浮动位置、可编辑宽度和省略号。
+* crates/ui-render/src/selection.rs 提供排版完成后的行范围，供居中段落复用，不再按字符猜测断行位置。
+* crates/ui-render/src/native_skia.rs 复用相同来源的字体数据和字体集合中的字形资源，在窗口释放空闲资源时一并清理。
+* crates/ui-flutterdesign/src/layouts/adaptive_nav_view.rs 采用原应用桌面导航的底色、图标颜色和标题字号。
+* crates/ui-flutterdesign/src/settings/page.rs 和 crates/ui-flutterdesign/src/theme.rs 沿用 GameLauncher 内置 FlutterDesign 的设置区布局和行距。明确要求卡片的页面仍可使用 AppSettingsSectionCard。
+* crates/ui-flutterdesign/src/settings.rs 和 settings_tiles.rs 调整桌面页头、开关边距与控件大小。
+* crates/ui-core/src/model.rs 和 runtime.rs 修正开关的尺寸和滑块可拖动范围。crates/ui-render/src/pill_slider.rs 采用原应用的滑轨绘制方式。
+* crates/ui-flutterdesign/src/controls/dropdown/view.rs 和 layouts/collections.rs 为下拉框和分类标题保留单行文字空间。src/native/content.rs 在桌面设备上使用按需显示的滚动条。
+* crates/ui-flutterdesign/src/web_page/page.rs 依照原应用分别布局桌面工具栏和移动端上下栏，保留独立网页和多标签页入口。
+* project/hosts/android/app/src/main/java/org/rustui/gallery/RustUiActivity.java 允许应用派生独立的运行窗口。crates/ui-platform/src 下的 android_ime.rs、android_accessibility.rs 和 webview/android.rs 将 JNI 方法注册到实际声明这些方法的基类。
+* Android 窗口沿用 FlutterActivity 在 API 35 之前的半透明状态栏处理。参考 https://github.com/flutter/flutter/blob/master/engine/src/flutter/shell/platform/android/io/flutter/embedding/android/FlutterActivity.java 。
+* crates/ui-core/src/model.rs、runtime.rs 和 runtime/text_input.rs 增加密钥输入的遮挡和剪贴板限制。src/native.rs、src/native/window_app.rs、crates/ui-platform/src/lib.rs、android_ime.rs 与 RustUiActivity.java 传递输入类型、选区和输入法的替换事件。
+
+* crates/ui-render/src/cpu.rs 和 crates/ui-material3/src/paint.rs 按同一行内实际使用的字体计算 Android 段落高度。多行输入框的提示也能换行。
+* crates/ui-flutterdesign/src/layouts/collections.rs 依照可用宽度切换页码显示方式，保留完整的翻页操作范围。
+* src/native.rs 在 Android 上按滑块位置提供辅助功能焦点。参考 https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/material/slider.dart
+* crates/ui-platform/src/android_accessibility.rs 与 Android 宿主保留图像角色和图片说明，并为内置浏览器处理系统返回事件。
+
+图标、字体和原生渲染相关声明见相应 crates 子目录中的 assets。

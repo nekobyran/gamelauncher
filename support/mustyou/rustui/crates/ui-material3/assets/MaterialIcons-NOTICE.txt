@@ -1,0 +1,18 @@
+Material Icons font subset
+
+Copyright 2019 Google LLC. All rights reserved.
+
+Source: Material Icons font bundled with the Flutter 3.47.8 SDK,
+bin/cache/artifacts/material_fonts/materialicons-regular.otf.
+Flutter SDK archive: https://docs.flutter.dev/install/archive
+Flutter font update and bundled license information:
+https://github.com/flutter/flutter/wiki/Updating-Material-Design-Fonts-%26-Icons
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+The license supplied with this SDK font is included in MaterialIcons-LICENSE.txt.
+https://creativecommons.org/licenses/by/4.0/
+
+Modification: the original font was subset to the MaterialIcon codepoints
+used by this project. Rebuild the subset with fontTools 4.66.1 using:
+
+python command/longterm/subset_material_icons.py --flutter-root <flutter-sdk-root> --output crates/ui-material3/assets/MaterialIcons-Subset.otf --metadata <metadata-output-path>

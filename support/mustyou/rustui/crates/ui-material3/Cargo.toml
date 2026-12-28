@@ -1,0 +1,15 @@
+[package]
+name = "ui-material3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+official-reference = []
+
+[dependencies]
+material-colors = { version = "=0.5.0", features = ["serde"] }
+serde.workspace = true
+ui-core.workspace = true
+ui-render.workspace = true

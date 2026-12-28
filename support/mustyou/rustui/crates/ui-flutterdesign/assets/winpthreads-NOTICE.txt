@@ -1,0 +1,82 @@
+winpthreads supplementary notices for libwinpthread-1.dll (Windows x86-64)
+
+This notice accompanies the original winpthreads COPYING in the same
+directory. It supplements that file without replacing or amending it.
+The MIT permission and warranty text is in COPYING, lines 3-19. The
+Lockless Inc. notice, conditions and disclaimer follow in the same file.
+
+Source identification
+
+MSYS2 binary package
+    mingw-w64-x86_64-libwinpthread 14.0.0.r147.g31bd54ab7-1
+MSYS2 source package
+    https://repo.msys2.org/mingw/sources/mingw-w64-winpthreads-14.0.0.r147.g31bd54ab7-1.src.tar.zst
+Upstream repository and revision from mingw-w64-winpthreads/PKGBUILD
+    https://git.code.sf.net/p/mingw-w64/mingw-w64
+    31bd54ab7d5fe03c67ed2bb1a57e531b9c7f8cc4
+
+Upstream paths below are relative to mingw-w64-libraries/winpthreads/
+at that revision, except for the repository-root DISCLAIMER.PD.
+
+Version and license labels
+
+The DLL file and product version is 1.0.0.0 (src/wpth_ver.h, lines 26-27).
+The DLL resources and src/version.rc, lines 56-57, record
+    Copyright (C) MinGW-W64 Project Members 2010-2023
+    MIT AND BSD-3-Clause
+
+The MSYS2 recipe, PKGBUILD line 17, records
+    license=('spdx:MIT AND BSD-3-Clause-Clear')
+
+These are the respective upstream and packaging labels. The original
+COPYING and the Lockless Inc. notices in include/pthread.h and
+include/pthread_compat.h contain the three redistribution conditions
+without an express patent disclaimer. No license terms are added here.
+
+Library source notices
+
+Makefile.am, lines 18-31, lists the following files in
+libwinpthread_la_SOURCES. The copyright lines below accompany the MIT
+permission and warranty text in COPYING.
+
+src/mutex.c (lines 2-3)
+    Copyright (c) 2011, 2014 mingw-w64 project
+    Copyright (c) 2015 Intel Corporation
+
+src/spinlock.c (line 2)
+    Copyright (c) 2026 mingw-w64 project
+
+src/barrier.c, src/barrier.h, src/cond.c, src/cond.h, src/misc.c,
+src/misc.h, src/rwlock.c, src/rwlock.h, src/sched.c, src/sem.c,
+src/sem.h, src/thread.c, src/thread.h, src/wpth_ver.h
+    Copyright (c) 2011-2016  mingw-w64 project
+
+src/version.rc (line 2)
+    Copyright (c) 2011 mingw-w64 project
+
+Public header notices
+
+Makefile.am lists these headers under include_HEADERS. They are identified
+as source material, not as separate binaries.
+
+include/pthread.h
+    Copyright (c) 2011-2016 mingw-w64 project
+
+include/pthread_compat.h, include/pthread_time.h, include/pthread_unistd.h,
+include/sched.h, include/semaphore.h
+    Copyright (c) 2011-2016  mingw-w64 project
+
+include/pthread_signal.h
+    Copyright (c) 2013-2016  mingw-w64 project
+
+include/pthread.h and include/pthread_compat.h also reproduce the
+following attribution and the terms retained in COPYING.
+    (C) 2010 Lockless Inc.
+    All rights reserved.
+
+Public domain files
+
+src/clock.c and src/nanosleep.c each begin with the following notice.
+    This file has no copyright assigned and is placed in the Public Domain.
+    This file is part of the w64 mingw-runtime package.
+    No warranty is given; refer to the file DISCLAIMER.PD within this package.

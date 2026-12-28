@@ -1,0 +1,40 @@
+[package]
+name = "gamelaucher_core"
+version = "0.1.0"
+edition = "2021"
+# The resource search adapters are a Rust port of Moe-Sakura/SearchGal
+# (AGPL-3.0-only). See THIRD_PARTY_NOTICES.md.
+license = "AGPL-3.0-only"
+publish = false
+
+# cdylib  : Android .so, Linux .so, macOS .dylib, Windows .dll
+# staticlib: iOS links the core into the app image (no dlopen on iOS)
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+encoding_rs = "0.8"
+libloading = "0.8"
+regex = "1"
+ring = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Resource search HTTP transport. `charset` adds encoding detection for the
+# Chinese sites that still answer in GBK; ureq's default TLS feature resolves to
+# rustls, which cross-compiles for the Android and iOS targets of this crate
+# without a system TLS stack.
+ureq = { version = "2.12", features = ["charset"] }
+# `ureq` verifies with `webpki-roots` only. Sites whose chain ends in a root the
+# bundled Mozilla set does not carry yet (for example the new ISRG generation
+# used by www.chgal.com) then fail with `UnknownIssuer` although every system
+# client accepts them. The transport adds the platform trust store on top of the
+# bundled roots; verification stays on.
+rustls = { version = "0.23", default-features = false }
+rustls-native-certs = "0.8"
+webpki-roots = "0.26"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

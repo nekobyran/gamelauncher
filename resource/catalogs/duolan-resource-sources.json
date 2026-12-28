@@ -1,0 +1,592 @@
+{
+  "schema": "gamelaucher.duolan-resource-sources/v0.1",
+  "id": "duolan",
+  "name": "多览网站源",
+  "origin": "duolan_website.json (nekostar devtools fixture)",
+  "origin_version": null,
+  "origin_id": "多览",
+  "categories": [
+    {
+      "id": "direct-netdisk",
+      "name": "直链网盘",
+      "count": 33,
+      "sites": [
+        {
+          "name": "⭐️Acg database(综合)",
+          "url": "http://acgdb.de/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "YAAS仓库(综合)",
+          "url": "https://alist-public.imoutoheaven.org",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "阳光男孩仓库(综合)",
+          "url": "https://openlist.sunshineboy.top",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "次元图书馆(gal)",
+          "url": "https://pan.cycg.xyz",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "羽盘(gal)",
+          "url": "https://t.yugal.co",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "ASMR基佬中心(ASMR)✈️",
+          "url": "https://www.asmrgay.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "月谣gal(gal)",
+          "url": "https://dl.sayafx.vip",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "猫猫网盘(综合)",
+          "url": "https://catcat.cloud",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "笨蛋小窝(黄游)",
+          "url": "https://cloudreve.tortinita.cc:8443/profile/AdCm",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "arisumika仓库(黄游)",
+          "url": "https://cloud.arisumika.top/profile/41c8",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "次元世界(黄游)✈️",
+          "url": "https://abc.downloadgame.top",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "梓澪的妙妙屋(gal)",
+          "url": "https://zi0.cc",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "萌芽の资料库(动漫)",
+          "url": "https://openlist.amemoes.com.cn",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "05小站(gal)",
+          "url": "https://05fx.022016.xyz",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "VNS仓库(gal)飞机",
+          "url": "https://drive.saop.cc",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "aniopen(动漫)✈️",
+          "url": "https://openani.an-i.workers.dev",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "魔皇地狱垃圾场(综合)",
+          "url": "https://pan.mhdy.icu/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "橘子资源库(综合)",
+          "url": "https://mnt.mzk.cx/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "nekogal(gal)",
+          "url": "https://pan.nekogal.top/profile/1ZUd",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "达の资源站(gal)",
+          "url": "https://file.bakadax.top",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "次元世界(黄游)",
+          "url": "https://acb.downloadgame.top/%E5%B0%8F%E6%B8%B8%E6%88%8F",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "米洛次元(gal)",
+          "url": "https://drive.mikiacg.vip/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "touchgal资源盘(gal)",
+          "url": "https://pan.touchgal.net/profile/7NuO",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "柚哩游戏分享站(gal)",
+          "url": "https://mihoyo.ink",
+          "requires_login": false,
+          "requires_shared_password": true,
+          "duplicate": false
+        },
+        {
+          "name": "紫缘社(gal)",
+          "url": "https://www.galzy.eu.org",
+          "requires_login": false,
+          "requires_shared_password": true,
+          "duplicate": false
+        },
+        {
+          "name": "魔盘(黄游)",
+          "url": "https://mopan.cc/profile/RBiQ",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "喵喵盘(黄游)",
+          "url": "https://mmpan.top/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "小黄油仓库(黄游)",
+          "url": "https://cloud.sc80qx.xyz/profile/LZhA",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "小鸟游晓の幻想乡(gal)",
+          "url": "https://pan.t-satoru.top",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "电喵科技",
+          "url": "https://pan.110014.xyz",
+          "requires_login": false,
+          "requires_shared_password": true,
+          "duplicate": false
+        },
+        {
+          "name": "未知云盘(galgame)(只能搜索使用)",
+          "url": "https://www.nullcloud.top/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "MM网盘(真人)",
+          "url": "https://mmpan.net",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "thvsefr免费资源库",
+          "url": "https://dl.thvsefr.com/thvse/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        }
+      ]
+    },
+    {
+      "id": "acg-forum",
+      "name": "acg论坛",
+      "count": 18,
+      "sites": [
+        {
+          "name": "⭐Vikacg(综合)✈️",
+          "url": "https://www.vikacg.com/post",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐宅领域(综合)",
+          "url": "https://lsptu30.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐老王论坛(综合)",
+          "url": "https://laowangexcdco.com/plugin.php?id=comiis_app_portal&pid=1",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐acgbuster(综合)✈️",
+          "url": "https://acgcbk.vip",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐芯幻(综合)",
+          "url": "https://xhcyx.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐萌次元(综合)",
+          "url": "https://18moe.net",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐快乐屋(综合)✈️",
+          "url": "https://coklw.net",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐南加(综合)✈️",
+          "url": "https://south-plus.net/index.php",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐次元w(综合)✈️",
+          "url": "https://ciyuanw.one",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "acg游戏姬(黄游)✈️",
+          "url": "https://acgyx.us",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "acg港湾(黄游)",
+          "url": "https://www.acggw.me",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "电光小屋(3d)✈️",
+          "url": "https://www.eohut.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "灵梦御所(综合)✈️",
+          "url": "https://blog.reimu.net",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "萌萌御所(综合)",
+          "url": "https://www.mmys09.one/circle",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "acg嘤嘤怪(黄游)",
+          "url": "https://acgyyg.ru/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "琉璃神社(介绍)✈️",
+          "url": "https://cdn.hacg.me/wp/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "初音社(全年龄)",
+          "url": "https://www.mikuclub.win",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "草馏社区(成人社区)",
+          "url": "https://t66y.com/index.php",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        }
+      ]
+    },
+    {
+      "id": "galgame-direct",
+      "name": "galgame下载站(直接下载)",
+      "count": 19,
+      "sites": [
+        {
+          "name": "⭐galgame搜索",
+          "url": "https://www.searchgal.top",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐touchgal",
+          "url": "https://www.touchgal.us",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐nysouse✈️",
+          "url": "https://res.nyne.dev/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐真红小站",
+          "url": "https://www.shinnku.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐gal资源网站",
+          "url": "https://www.galgamezywz.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐稻荷gal",
+          "url": "https://inarigal.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐小鸟游晓の会员制餐厅",
+          "url": "https://t-satoru.top/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "GGS",
+          "url": "https://gal.saop.cc",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "galbase",
+          "url": "https://galbase.top/index.php",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "mygalgame(需登录)",
+          "url": "https://www.ttloli.com",
+          "requires_login": true,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "shionlib(需登录)",
+          "url": "https://www.shionlib.com/",
+          "requires_login": true,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "绅士天堂(需登录)",
+          "url": "https://www.chgal.com",
+          "requires_login": true,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "喵源领域(需登录)",
+          "url": "https://www.nyantaku.com",
+          "requires_login": true,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "2dfan(gal汉化补丁，不是游戏)✈️",
+          "url": "https://2dfan.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "月谣acg",
+          "url": "https://www.sayafx.vip/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "朗月天明",
+          "url": "https://tuki.top/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "莉丝坦acg",
+          "url": "https://www.limulu.moe",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "量子acg✈️",
+          "url": "https://lzacg.cc",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "老色批✈️",
+          "url": "https://lspfls.xyz",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        }
+      ]
+    },
+    {
+      "id": "galgame-netdisk",
+      "name": "galgame下载站合集(网盘资源)",
+      "count": 9,
+      "sites": [
+        {
+          "name": "⭐galgame搜索",
+          "url": "https://searchgal.homes",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "⭐鲲gal",
+          "url": "https://www.kungal.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "nekogal",
+          "url": "https://www.nekogal.com",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "绮梦acg",
+          "url": "https://game.acgs.one",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "杏铃",
+          "url": "https://g.xn--8qvt52h.top/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "xxacg",
+          "url": "https://xxacg.net/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "angelmoe",
+          "url": "https://www.angelmoe.com/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "天游二次元",
+          "url": "https://www.tiangal.com/",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        },
+        {
+          "name": "青桔网",
+          "url": "https://www.qingju.org",
+          "requires_login": false,
+          "requires_shared_password": false,
+          "duplicate": false
+        }
+      ]
+    }
+  ],
+  "total": 79
+}

@@ -1,0 +1,349 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "assetPath": "box64_env_vars.json",
+      "sizeBytes": 1230,
+      "sha256": "59AE7F052ECC824CB41FF0F7B46CC9A4BC3BA3A37759779FD061C64FAE5B5711"
+    },
+    {
+      "assetPath": "box86_64/box64-0.3.6.tzst",
+      "sizeBytes": 4591893,
+      "sha256": "6DAF984E45F399ABEB7B37A3B0252BD0882760C6923613B39EA20CCEAD7A4528"
+    },
+    {
+      "assetPath": "box86_64/box64-0.4.3-bionic.tzst",
+      "sizeBytes": 4803175,
+      "sha256": "38C1F896866355A533535B653AB58E717FF6A177DAFC8C2E6A03BFE929D60C23"
+    },
+    {
+      "assetPath": "box86_64/box86-0.3.2.tzst",
+      "sizeBytes": 1962986,
+      "sha256": "69A25522B6D4D6D31DC4488457EB81D7BD247479FCF36135E0E8BEA34DDE3852"
+    },
+    {
+      "assetPath": "box86_64/box86-0.3.9.tzst",
+      "sizeBytes": 1960822,
+      "sha256": "B04B1FED560DA275E8880E5714A14218B92151776A2C84DD82E064ED939C408A"
+    },
+    {
+      "assetPath": "box86_env_vars.json",
+      "sizeBytes": 949,
+      "sha256": "217AC0E3FA7CCA034DA29ECE1761CE5010D101036301EA75929E91A9AD6D0BD5"
+    },
+    {
+      "assetPath": "common_dlls.json",
+      "sizeBytes": 20111,
+      "sha256": "35A29B0CF0D149A7B5A2145EF77C854E3E804B0D7DA8F77A0CA03E942754B3C7"
+    },
+    {
+      "assetPath": "container_files_download.json",
+      "sizeBytes": 1098,
+      "sha256": "3AC7FA03E9059C45D880F5F38DAC235B2EA9D7B9B164BB1AF5C0F9C9BA602421"
+    },
+    {
+      "assetPath": "container_pattern_common.tzst",
+      "sizeBytes": 41560575,
+      "sha256": "90A79CEB52093C8AA713B0DF7CE3C98A63E5A144631F88D32883065DB1F7B4B9"
+    },
+    {
+      "assetPath": "container_pattern_gamenative_win32.tzst",
+      "sizeBytes": 11429314,
+      "sha256": "EA7492CC120CBFE17580675563868627F165B1783596417F72954DB8FAC7DB2F"
+    },
+    {
+      "assetPath": "container_pattern_gamenative_x86_64.tzst",
+      "sizeBytes": 9932192,
+      "sha256": "F19A9E7280DF753C0EA197CA8AAEE46AA31DE9EE2D7E59DE3A5870132D0001FD"
+    },
+    {
+      "assetPath": "container_pattern_gamenative.tzst",
+      "sizeBytes": 11429314,
+      "sha256": "EA7492CC120CBFE17580675563868627F165B1783596417F72954DB8FAC7DB2F"
+    },
+    {
+      "assetPath": "dxwrapper_download.json",
+      "sizeBytes": 2612,
+      "sha256": "D92794DA8E356128AE5DFD9BC2EA94AF2E03873240CE9068CAE6EC1085323B1E"
+    },
+    {
+      "assetPath": "dxwrapper/d8vk-1.0.tzst",
+      "sizeBytes": 1128672,
+      "sha256": "5E18DEB3DEEDC937DAD9974013C2039F8110F9BAF6A520C4310EC888D8A59511"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-1.10.1.tzst",
+      "sizeBytes": 6724726,
+      "sha256": "A1DE22B82BDEC1A0DABB9D52084B3D542D305327059300AA01073F43EBD24ECC"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-1.10.3.tzst",
+      "sizeBytes": 7544894,
+      "sha256": "B337191462864958FAB9D9BFF2B1760A263EE330CE98B81AA59C478E795C2394"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-1.10.9-sarek.tzst",
+      "sizeBytes": 3696389,
+      "sha256": "1FDCB03B08EACB2852B4C8BB2345F47B61228F05017D5DFF4287431B703AAB59"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-1.11.1-sarek.tzst",
+      "sizeBytes": 3645431,
+      "sha256": "CE37F7D779E1F9EC51BC01997A7BEDC31AD5E5C16F96C26840F9389F034FE3F2"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-1.9.2.tzst",
+      "sizeBytes": 3338221,
+      "sha256": "C535A7376E404267011BB633F8C32C4B76BA9866FED72090A71EBD08BD2177E9"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-2.4.1-gplasync.tzst",
+      "sizeBytes": 9131308,
+      "sha256": "7684A19E733310F9E3613A5ECD3443EDB97C2D8C8A0E5DB0D682887153E5058D"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-2.4.1.tzst",
+      "sizeBytes": 9121924,
+      "sha256": "F827BF18EF42D90BE4637A987226453E392386A1A6FF160C13D3DF52A62F2522"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-2.6.1-gplasync.tzst",
+      "sizeBytes": 4740600,
+      "sha256": "B397293F0018A063FDE5EC67030D44461E67606C645E9B81BFD845C5177FE158"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-2.7.1.tzst",
+      "sizeBytes": 4768366,
+      "sha256": "0255396BBEDEEC6D39E2192E2A3F8B2B9C1AA7EFDFB5E445782BF10698BC0652"
+    },
+    {
+      "assetPath": "dxwrapper/dxvk-async-1.10.3.tzst",
+      "sizeBytes": 10075341,
+      "sha256": "6C60805D22386B623EB87255E9F7B97759E3DF69924F707CD8516F27945BAB6E"
+    },
+    {
+      "assetPath": "dxwrapper/vkd3d-2.12.tzst",
+      "sizeBytes": 2140490,
+      "sha256": "EA1411F26B529CD4C6F3322EDE1AB753273C8321258605DBF94789785C081946"
+    },
+    {
+      "assetPath": "dxwrapper/vkd3d-2.13.tzst",
+      "sizeBytes": 2134905,
+      "sha256": "CD2862AADB58371954C35465D5005B5FCD55B8C96C75A79BBC58D44D54EDADA1"
+    },
+    {
+      "assetPath": "dxwrapper/vkd3d-2.14.1.tzst",
+      "sizeBytes": 2352920,
+      "sha256": "B17D32DE8178201F15A49AC5CD137778F8477C7FE75343963E2158B86A8159BA"
+    },
+    {
+      "assetPath": "dxwrapper/vkd3d-2.6.tzst",
+      "sizeBytes": 1805143,
+      "sha256": "664A463DF6AC8BF433F8EF6030DBF31DE33B760FC722BB9666B79C22B5E64F25"
+    },
+    {
+      "assetPath": "dxwrapper/vkd3d-3.0b.tzst",
+      "sizeBytes": 3978975,
+      "sha256": "FDACE3D5894AF70F119E17BAAD44C96885387A0E333C419B94157EFEDD78185D"
+    },
+    {
+      "assetPath": "experimental-drm-20260116.tzst",
+      "sizeBytes": 13961692,
+      "sha256": "0D40E7A0F39054D89BFB7E7A641CF715FD2662ABAE387DDADDC42D38FFBAF191"
+    },
+    {
+      "assetPath": "extras.tzst",
+      "sizeBytes": 85987690,
+      "sha256": "D47D2C0E12F4F59BEB3E4A80ED9E7373A15FC7CC796D406FD6F18D0F58249184"
+    },
+    {
+      "assetPath": "gpu_cards.json",
+      "sizeBytes": 19642,
+      "sha256": "1BA1C3A2CEFA30A3DCF4216ED57D9356E2504FDBC61130A07CAFBD3785DDE86E"
+    },
+    {
+      "assetPath": "graphics_driver_download.json",
+      "sizeBytes": 4732,
+      "sha256": "C648D8811EA37A5F975D5EB8244CD058FA02DFA927222F84DD8E81B199CE78B0"
+    },
+    {
+      "assetPath": "graphics_driver/extra_libs.tzst",
+      "sizeBytes": 21229475,
+      "sha256": "5E42E95BC79F098F22822CDEE25A21099E585536DB01927216EA30A6EB7CA27F"
+    },
+    {
+      "assetPath": "graphics_driver/virgl-23.1.9-arm64-provenance.json",
+      "sizeBytes": 1273,
+      "sha256": "93ADF11428D05884F46021D0B5A574E40ADF61A662E7450E7888E44339A54C4C"
+    },
+    {
+      "assetPath": "graphics_driver/virgl-23.1.9-arm64.tzst",
+      "sizeBytes": 3490311,
+      "sha256": "C853CF9F37D69BAE46321F2920A1D9D15479EFA2D2740F8B5FB85171D4AB11E2"
+    },
+    {
+      "assetPath": "graphics_driver/virgl-23.1.9-provenance.json",
+      "sizeBytes": 5006,
+      "sha256": "489AD7DCE03B3594E7BD7BC93941431DB7D3FE0320AB8727713991F9AFDFEECE"
+    },
+    {
+      "assetPath": "graphics_driver/virgl-23.1.9.tzst",
+      "sizeBytes": 3691812,
+      "sha256": "8A873EA4694DE9A077A767B16D2CFC7BE73BC6CCB15F20D71006547F80CDB46C"
+    },
+    {
+      "assetPath": "graphics_driver/wrapper-leegao.tzst",
+      "sizeBytes": 2365265,
+      "sha256": "E0345E81DB8893AA7882869583CD970D532CF3E92C0A1E87A9ABA366B46A5DA9"
+    },
+    {
+      "assetPath": "graphics_driver/wrapper-v2.tzst",
+      "sizeBytes": 5435191,
+      "sha256": "68BFA91D88D374B67A7DBC2079AFBF243F42F1C7D5DFFD0C84A7A276C94F4526"
+    },
+    {
+      "assetPath": "graphics_driver/zink_dlls.tzst",
+      "sizeBytes": 8170693,
+      "sha256": "EFE27F0DE6A55BFB6C2E9EAB79B6BAAAE64B35AF81CE49C097DE6B720F258CBB"
+    },
+    {
+      "assetPath": "imagefs_bionic.txz",
+      "sizeBytes": 183506500,
+      "sha256": "368DB62BFC58B72C97E5169BDA9AA64D4246F07964C447E27C79A065E7E9C48B"
+    },
+    {
+      "assetPath": "imagefs_gamenative.txz",
+      "sizeBytes": 166439388,
+      "sha256": "3C16C82A1948D3804DE45E75C41FF455F1A393A36349AF90EAE06FD5B93D248B"
+    },
+    {
+      "assetPath": "imagefs_patches_gamenative.tzst",
+      "sizeBytes": 187234448,
+      "sha256": "F0C1B5843FB1F7C2C60665AB0BFD1BD7656021196A78916F6762681E12B0F9F7"
+    },
+    {
+      "assetPath": "licenses/ARMv7-Audio-XRandR-Closure-Licenses.txt",
+      "sizeBytes": 59786,
+      "sha256": "2EF8A87934CF74FD06C51964EA71A3798E2BEA16E0E18D2B2390C9DA496121C5"
+    },
+    {
+      "assetPath": "licenses/ARMv7-XFont-Closure-Licenses.txt",
+      "sizeBytes": 31373,
+      "sha256": "D5E1AA724BC8A84128E66B124CF6730483BED744B03FBEA94B9E30880A0D5A2E"
+    },
+    {
+      "assetPath": "licenses/Mesa-23.1.9-license.rst",
+      "sizeBytes": 4113,
+      "sha256": "5015812C4E56C9E7491169BB697E3FDC239A542592D7783CE769B50EC7738AC7"
+    },
+    {
+      "assetPath": "proton-10.0-gamelauncher-modern-x86_64_container_pattern.tzst",
+      "sizeBytes": 20318303,
+      "sha256": "A2D1C0FDE22F13E4758BC7A79F48E6232329BFEDED1147F2277A2C5CE8E480D2"
+    },
+    {
+      "assetPath": "proton-10.0-gamelauncher-modern-x86_64.txz",
+      "sizeBytes": 142846068,
+      "sha256": "64D074D164134A8D3FA0982E9AE237FCF97676CA39D814B5E140F0E85EACFB73"
+    },
+    {
+      "assetPath": "proton-9.0-x86_64_container_pattern.tzst",
+      "sizeBytes": 8698674,
+      "sha256": "FA25987A3BA4F1B951BD1161F9A65A9450F0B72B87583FD3D9971D92C63A9608"
+    },
+    {
+      "assetPath": "proton-9.0-x86_64.txz",
+      "sizeBytes": 56203420,
+      "sha256": "EC225C0A2833EB1C382F79007625601530C01AB58660AC909A6509DC6EDDEC1D"
+    },
+    {
+      "assetPath": "pulseaudio-gamenative-20260612.tzst",
+      "sizeBytes": 78340,
+      "sha256": "357BB53FBCF91AB2ADCD2E6A4B7FC3F2CB95F1555610681B08DBF6D412AC4BD8"
+    },
+    {
+      "assetPath": "redirect.tzst",
+      "sizeBytes": 17041,
+      "sha256": "E093C61E27ABCB0C4C1F7872BF06E814D9382773D1EDE0F7E1AF2683C85FB957"
+    },
+    {
+      "assetPath": "wincomponents_download.json",
+      "sizeBytes": 1724,
+      "sha256": "7BDD5F0C5DCE94AFA8FC2F1D1BD73FD10B9E3C6B3E40720D58C17F70AC31AA62"
+    },
+    {
+      "assetPath": "wincomponents/direct3d.tzst",
+      "sizeBytes": 31207067,
+      "sha256": "149D55436E050BFA3FE8CAF650CB97DDB2BC9FA99CD96869BD2BC4977B708FB5"
+    },
+    {
+      "assetPath": "wincomponents/directmusic.tzst",
+      "sizeBytes": 337109,
+      "sha256": "EB906732D14766641EDFAE0B2D722C36F4632DE7FA321A5844037115B513B77E"
+    },
+    {
+      "assetPath": "wincomponents/directplay.tzst",
+      "sizeBytes": 429728,
+      "sha256": "70EB81449230AF66286F5B4D5922DCA13057600C35D4CDFE91930E966C2386D9"
+    },
+    {
+      "assetPath": "wincomponents/directshow.tzst",
+      "sizeBytes": 2209278,
+      "sha256": "AA682B7EE6E5903E4571BFE5A8DC9B05D0A9F05CD860CFDC810F2DDD3745E9B4"
+    },
+    {
+      "assetPath": "wincomponents/directsound.tzst",
+      "sizeBytes": 434853,
+      "sha256": "72F0E880EEF1387A55602AC02B07EF26778D23C2F70D931BD2D13E92F8DC99D4"
+    },
+    {
+      "assetPath": "wincomponents/opengl.tzst",
+      "sizeBytes": 8170693,
+      "sha256": "EFE27F0DE6A55BFB6C2E9EAB79B6BAAAE64B35AF81CE49C097DE6B720F258CBB"
+    },
+    {
+      "assetPath": "wincomponents/vcrun2010.tzst",
+      "sizeBytes": 1038731,
+      "sha256": "9DEF7B4B5C31C839D155F05E372E0E9CE4968B57F815C1ABF93B7735E7D0CEB7"
+    },
+    {
+      "assetPath": "wincomponents/wmdecoder.tzst",
+      "sizeBytes": 1717472,
+      "sha256": "A2CA365CC43265680EE71A7B13A4626ED02368FEEC135571FB841C7B4ABF62D1"
+    },
+    {
+      "assetPath": "wincomponents/xaudio.tzst",
+      "sizeBytes": 2329991,
+      "sha256": "2F80FD6242136B543EE2E1C8FB7DAA9C0BCD0C318886CA502F84F456C83BBC43"
+    },
+    {
+      "assetPath": "wine_debug_channels.json",
+      "sizeBytes": 4949,
+      "sha256": "A892715B26C910CC81ABA84D16C84D65A26C6841BB83436B5CD803DB2A434E26"
+    },
+    {
+      "assetPath": "wine_startmenu.json",
+      "sizeBytes": 2367,
+      "sha256": "6A23AC7708DA4FA9126FEC998FE436DB6DE49A3226EE465B57C8ACE454FF65B1"
+    },
+    {
+      "assetPath": "wine/wine-9.2-x86.txz",
+      "sizeBytes": 31559444,
+      "sha256": "5D7985DCA20BC6D7B2BCC02DD35EEC70B22553141B23D9959478513DA3B2D9EF"
+    },
+    {
+      "assetPath": "x86_64_input_dlls.tzst",
+      "sizeBytes": 415584,
+      "sha256": "B877AE67F6DF33DD5A5A0EF2D7078BE515CF8078A5DC49DB51FC9395834C11EE"
+    }
+  ],
+  "nativeArtifacts": [
+    {
+      "path": "app/src/legacy/jniLibs/armeabi-v7a/libvirglrenderer.so",
+      "sizeBytes": 308160,
+      "sha256": "5216EC912DE084B3EED6154C65B9034C761A0ACA5E4032DCD018C69D47F2E320",
+      "sourceAuthorityPath": "app/src/legacy/jniLibs/armeabi-v7a/virglrenderer-armv7-build-authority.json",
+      "sourceAuthoritySha256": "5DC78AB0815D6BB6BED85FCDCFC09BCDEFD3F915A641724713EC733F54BEF334"
+    }
+  ]
+}

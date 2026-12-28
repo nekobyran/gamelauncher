@@ -9,7 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rustui::{
     core::{ColorRole, Command, Layout, View, Widget},
     flutterdesign::web_page::{AppWebPage, AppWebPageController, AppWebPageEffect},
-    platform::{AppContext, Key, WindowId, webview::Bounds},
+    platform::{
+        AppContext, Key, WindowId,
+        webview::{Bounds, WebViewEvent},
+    },
     web_page_adapter::AppWebPagePlatformAdapter,
 };
 
@@ -188,22 +191,40 @@ impl BrowserUi {
     pub fn handle_web_event(
         &mut self,
         window: WindowId,
-        event: &rustui::platform::webview::WebViewEvent,
-    ) -> bool {
+        event: &WebViewEvent,
+        ctx: &mut AppContext,
+    ) -> BrowserOutcome {
         let Some(adapter) = self.adapter.as_mut() else {
-            return false;
+            return BrowserOutcome::Unchanged;
         };
+        if let WebViewEvent::CloseRequested { view } = event {
+            let active = self.page.controller.active_state().is_some_and(|tab| {
+                let state = tab.borrow();
+                state.host_instance().is_some_and(|instance| {
+                    adapter.session_for(*view) == Some((state.session_identity(), instance))
+                })
+            });
+            return if active {
+                BrowserOutcome::Close
+            } else {
+                BrowserOutcome::Unchanged
+            };
+        }
         if !adapter.handle_event(&mut self.page, window, event) {
-            return false;
+            return BrowserOutcome::Unchanged;
         }
         match event {
-            rustui::platform::webview::WebViewEvent::NavigationFinished { .. }
-            | rustui::platform::webview::WebViewEvent::TitleChanged { .. } => {
+            WebViewEvent::NavigationFinished { .. } | WebViewEvent::TitleChanged { .. } => {
                 self.record_visit();
             }
             _ => {}
         }
-        true
+        // Created can make the host visible before any further pointer event or frame.
+        if self.consume_effects(window, ctx) {
+            BrowserOutcome::Close
+        } else {
+            BrowserOutcome::Changed
+        }
     }
 
     pub fn sync_host(

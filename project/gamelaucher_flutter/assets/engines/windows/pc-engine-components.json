@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "id": "cjk_fonts",
+      "version": "Ume Gothic O5",
+      "files": [
+        {
+          "asset": "flutter_assets/assets/test_games/kag3_demo/system_polyfill/font.ttf",
+          "target": "drive_c/windows/Fonts/UmeGothicO5.ttf",
+          "sha256": "0bf901a96e9481c80e562d738d98ad66ee07eb4ac81007fca3e227ed8ad98a61"
+        }
+      ]
+    }
+  ]
+}

@@ -6,10 +6,11 @@ use rustui::{
         appearance::AppDialogMotionPreference,
         layouts::{
             AppAdaptiveNavigationBar, AppAdaptiveNavigationView, AppNavigationContent,
-            AppNavigationDestination, AppNavigationEvent, AppNavigationViewport,
+            AppNavigationDestination, AppNavigationEvent, AppNavigationPageTransition,
+            AppNavigationSpatialMotion, AppNavigationViewport,
         },
     },
-    material::{Density, Theme, ThemeConfig, measure_styled},
+    material::{Theme, ThemeConfig, measure_styled},
     native::{FrameOverlay, FrameStep, FrameTiming, InputHook, WindowApp},
     platform::{AppContext, AppEvent, ButtonState, FrameRequest, WindowId},
     render::CpuRenderer,
@@ -63,6 +64,14 @@ pub struct LauncherApp {
     state: AppState,
     navigation: AppNavigationView,
     viewport: Size,
+    system_insets: rustui::platform::AndroidSystemInsets,
+    ime_visible_bottom: Option<f64>,
+    #[cfg(target_os = "android")]
+    dark_bar_icons: Option<bool>,
+    #[cfg(target_os = "android")]
+    krkr_session: Option<GameEntry>,
+    #[cfg(target_os = "android")]
+    awaiting_krkr: bool,
     scale: f64,
     fullscreen: bool,
     font: CpuRenderer,
@@ -98,21 +107,34 @@ struct AppNavigationView {
     view: AppAdaptiveNavigationView,
 }
 
+#[path = "app_render.rs"]
+mod render;
+
 impl LauncherApp {
     pub fn new(state: AppState) -> Self {
         let selected = section_index(state.section);
-        let navigation = AppAdaptiveNavigationView::new(
+        let mut navigation = AppAdaptiveNavigationView::new(
             "gamelauncher.navigation",
             AppAdaptiveNavigationBar {
-                sidebar_resizable: true,
+                sidebar_resizable: false,
                 ..AppAdaptiveNavigationBar::default()
             },
             selected,
         );
+        navigation.page_transition = AppNavigationPageTransition::FlutterDesignReference;
+        navigation.spatial_motion = AppNavigationSpatialMotion::FlutterDesignReference;
         Self {
             state,
             navigation: AppNavigationView { view: navigation },
             viewport: Size::new(1280.0, 820.0),
+            system_insets: Default::default(),
+            ime_visible_bottom: None,
+            #[cfg(target_os = "android")]
+            dark_bar_icons: None,
+            #[cfg(target_os = "android")]
+            krkr_session: None,
+            #[cfg(target_os = "android")]
+            awaiting_krkr: false,
             scale: 1.0,
             fullscreen: false,
             font: CpuRenderer::new().with_windows_ui_fonts(),
@@ -150,11 +172,12 @@ impl LauncherApp {
     }
 
     fn theme_config(&self) -> ThemeConfig {
-        let mut config = self.state.settings.theme_config();
+        let config = self.state.settings.theme_config();
         #[cfg(target_os = "android")]
-        {
-            config.density = Density::Comfortable;
-        }
+        let config = ThemeConfig {
+            density: rustui::material::Density::Comfortable,
+            ..config
+        };
         config
     }
 
@@ -278,485 +301,37 @@ impl LauncherApp {
                 }
             };
         }
-        let launch = GameLaunchUi::new(&game, &self.state.settings.pc_engine);
+        #[cfg(target_os = "android")]
+        if crate::game_launch::engine_type_of(&game)
+            == Some(crate::package_editor::GameEngineType::Kr2)
+        {
+            if let Err(error) = crate::android_host::start_krkr_game(
+                &game,
+                self.state.settings.auto_landscape_enabled,
+            ) {
+                let message = format!("无法启动游戏运行窗口。{error}");
+                self.state.launch_notice = Some(message.clone());
+                self.state.status = message.clone();
+                return Some(message);
+            }
+            self.awaiting_krkr = true;
+            return None;
+        }
+        self.begin_game_session(&game)
+    }
+
+    fn begin_game_session(&mut self, game: &GameEntry) -> Option<String> {
+        let launch = GameLaunchUi::new_with_viewport(
+            game,
+            &self.state.settings.pc_engine,
+            (
+                self.viewport.width.round().max(1.0) as u32,
+                self.viewport.height.round().max(1.0) as u32,
+            ),
+        );
         let initial_error = launch.initial_error();
         self.game_launch = Some(launch);
         initial_error
-    }
-
-    fn render(&mut self) -> View {
-        let theme_config = self.theme_config();
-        let theme = Theme::new(theme_config);
-        let reduce_motion = self.state.settings.reduce_motion;
-        let width = f64::from(self.viewport.width).max(1.0);
-        let height = f64::from(self.viewport.height).max(1.0);
-        if self.game_launch.is_some() {
-            let scale = self.scale.max(0.01) as f32;
-            let launch = self
-                .game_launch
-                .as_mut()
-                .expect("game launch presence checked");
-            return launch.view(
-                (width as f32 / scale).max(1.0),
-                (height as f32 / scale).max(1.0),
-                &theme,
-                &mut self.font,
-                reduce_motion,
-            );
-        }
-        if let Some(browser) = self.browser.as_mut() {
-            return browser.view(self.viewport.width, self.viewport.height);
-        }
-        if self.pc_files.is_some() {
-            let (width, height) = (self.viewport.width, self.viewport.height);
-            if let Some(ui) = self.pc_files.as_mut() {
-                let view = ui.view(width, height, &theme, &mut self.font, reduce_motion);
-                return ui.mount_overlays(view, width, height, &theme, &mut self.font);
-            }
-        }
-        if self.state.section == Section::Settings
-            && matches!(self.settings_route, SettingsRoute::Full | SettingsRoute::PcEngine)
-        {
-            let (width, height) = (self.viewport.width, self.viewport.height);
-            let view = if self.settings_route == SettingsRoute::PcEngine {
-                self.settings_ui.view_pc_page(
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    &self.state.settings,
-                    reduce_motion,
-                )
-            } else {
-                self.settings_ui.view_page(
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    &self.state.settings,
-                    reduce_motion,
-                )
-            };
-            let view = self.settings_ui.mount_overlay(
-                view,
-                width,
-                height,
-                &theme,
-                &mut self.font,
-                reduce_motion,
-            );
-            return self
-                .settings_ui
-                .mount_dialog(view, width, height, &theme, &mut self.font);
-        }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::ResourceSearch
-        {
-            let (width, height) = (self.viewport.width, self.viewport.height);
-            let view = self.resource_ui.view_page(
-                width,
-                height,
-                &theme,
-                &mut self.font,
-                &self.state.resource_settings,
-                reduce_motion,
-            );
-            return self
-                .resource_ui
-                .mount_dialog(view, width, height, &theme, &mut self.font);
-        }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::VirtualControls
-        {
-            let (width, height) = (self.viewport.width, self.viewport.height);
-            if let Some(ui) = self.virtual_controls.as_mut() {
-                let view = ui.view(width, height, &theme, &mut self.font, reduce_motion);
-                return ui.mount_overlays(
-                    view,
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    reduce_motion,
-                );
-            }
-            return View::group("virtual-controls.missing", []);
-        }
-        if self.compatibility_lab.is_some() {
-            let (width, height) = (self.viewport.width, self.viewport.height);
-            let base = if let Some(lab) = self.compatibility_lab.as_mut() {
-                let view = lab.view(
-                    &self.state,
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    reduce_motion,
-                );
-                lab.mount_overlay(
-                    view,
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    reduce_motion,
-                )
-            } else {
-                unreachable!("compatibility lab presence checked")
-            };
-            if let Some(picker) = self.game_source_picker.as_ref() {
-                return picker.view(base, width, height, &theme, &mut self.font);
-            }
-            if self.home.has_dialog() {
-                return self.home.mount_overlays(
-                    base,
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    &self.state,
-                );
-            }
-            return base;
-        }
-        if self.package_editor.is_some() {
-            let (width, height) = (self.viewport.width, self.viewport.height);
-            if let Some(editor) = self.package_editor.as_mut() {
-                let view = editor.view(
-                    &self.state,
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    reduce_motion,
-                );
-                return editor.mount_overlay(
-                    view,
-                    width,
-                    height,
-                    &theme,
-                    &mut self.font,
-                    reduce_motion,
-                );
-            }
-        }
-        if let Some(ai) = self.ai_workbench.as_ref() {
-            return ai.view(
-                self.viewport.width,
-                self.viewport.height,
-                &theme,
-                &mut self.font,
-                reduce_motion,
-            );
-        }
-        if let Some(scrape) = self.scrape_select.as_mut() {
-            return scrape.view(
-                self.viewport.width,
-                self.viewport.height,
-                &theme,
-                &mut self.font,
-                self.scale,
-            );
-        }
-        if let Some(history) = self.package_history.as_ref() {
-            return history.view(
-                self.viewport.width,
-                self.viewport.height,
-                &theme,
-                &mut self.font,
-            );
-        }
-        if let Some(downloads) = self.downloads.as_mut() {
-            return downloads.view(self.viewport.width, self.viewport.height);
-        }
-        if let Some(official_games) = self.official_games.as_mut() {
-            let view = official_games.view(
-                self.viewport.width,
-                self.viewport.height,
-                &theme,
-                &mut self.font,
-                reduce_motion,
-            );
-            return official_games.mount_overlay(
-                view,
-                self.viewport.width,
-                self.viewport.height,
-                &theme,
-                &mut self.font,
-                reduce_motion,
-            );
-        }
-        if self.resource_detail.is_some() {
-            let view = self
-                .resource_detail
-                .as_mut()
-                .expect("detail presence checked")
-                .view_page(
-                    self.viewport.width,
-                    self.viewport.height,
-                    &theme,
-                    &mut self.font,
-                    self.scale,
-                );
-            return view;
-        }
-        let navigation = &mut self.navigation;
-        let selected = section_index(self.state.section);
-        let icons = [
-            (MaterialIcon::HomeOutlined, MaterialIcon::HomeRounded),
-            (
-                MaterialIcon::Inventory2Outlined,
-                MaterialIcon::Inventory2Rounded,
-            ),
-            (
-                MaterialIcon::CloudDownloadOutlined,
-                MaterialIcon::CloudDownloadRounded,
-            ),
-            (MaterialIcon::TuneOutlined, MaterialIcon::TuneRounded),
-        ];
-        let mut label_height = 0.0_f64;
-        let destinations: [AppNavigationDestination; 4] = std::array::from_fn(|index| {
-            let format = AppAdaptiveNavigationView::desktop_label_format(false, index == selected);
-            let size = measure_styled(
-                &mut self.font,
-                &theme,
-                DESTINATIONS[index].0,
-                13.0,
-                None,
-                Some(format),
-            );
-            label_height = label_height.max(f64::from(size.height));
-            AppNavigationDestination {
-                key: DESTINATIONS[index].1.into(),
-                label: DESTINATIONS[index].0.into(),
-                icon: icon(&format!("nav.icon.{index}.normal"), icons[index].0),
-                selected_icon: icon(&format!("nav.icon.{index}.selected"), icons[index].1),
-                label_width: f64::from(size.width),
-            }
-        });
-        navigation.view.title = "Game Launcher".into();
-        navigation.view.show_title = true;
-        navigation.view.app_icon = Some(
-            icon("nav.app-icon", MaterialIcon::SportsEsportsOutlined).with_semantics_excluded(),
-        );
-        let quick_format = AppAdaptiveNavigationView::desktop_label_format(false, false);
-        let quick_label_width = |font: &mut CpuRenderer, label: &str| {
-            let size = measure_styled(font, &theme, label, 13.0, None, Some(quick_format));
-            f64::from(size.width)
-        };
-        let add_width = quick_label_width(&mut self.font, "添加游戏");
-        let official_width = quick_label_width(&mut self.font, "开源游戏库");
-        navigation.view.quick_actions = vec![
-            rustui::flutterdesign::layouts::AppNavigationQuickAction {
-                key: "nav.quick.add-game".into(),
-                label: "添加游戏".into(),
-                label_width: add_width,
-                icon: icon("nav.quick.add-game.icon", MaterialIcon::Add),
-            },
-            rustui::flutterdesign::layouts::AppNavigationQuickAction {
-                key: "nav.quick.official-games".into(),
-                label: "开源游戏库".into(),
-                label_width: official_width,
-                icon: icon(
-                    "nav.quick.official-games.icon",
-                    MaterialIcon::CollectionsBookmarkOutlined,
-                ),
-            },
-        ];
-        let viewport = AppNavigationViewport {
-            width,
-            height,
-            window_width: width,
-            desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
-            landscape: width > height,
-            reduce_motion: theme_config.reduce_motion,
-            dark: theme_config.dark,
-            text_scale: f64::from(theme_config.text_scale),
-            measured_label_height: label_height,
-            ..AppNavigationViewport::default()
-        };
-        let placeholder = View::group("nav.content.placeholder", []);
-        navigation
-            .view
-            .update(
-                viewport,
-                selected,
-                &destinations,
-                AppNavigationContent::Child(&placeholder),
-            )
-            .expect("valid navigation destinations");
-        let content_width =
-            (width - f64::from(navigation.view.frame().sidebar_width)).max(1.0) as f32;
-        let content_height =
-            (height - f64::from(navigation.view.frame().bottom_height)).max(1.0) as f32;
-        self.home.set_packaging(self.package_job_receiver.is_some());
-        self.home.set_scale_factor(self.scale);
-        self.home
-            .set_content_origin(navigation.view.frame().sidebar_width as f32, 0.0);
-        let content = if self.state.section == Section::Home {
-            self.home.view(
-                &self.state,
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::ResourceSearch
-        {
-            self.resource_ui.view_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                &self.state.resource_settings,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Full
-        {
-            self.settings_ui.view_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                &self.state.settings,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::PcEngine
-        {
-            self.settings_ui.view_pc_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                &self.state.settings,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::VirtualControls
-        {
-            if let Some(ui) = self.virtual_controls.as_mut() {
-                ui.view(
-                    content_width,
-                    content_height,
-                    &theme,
-                    &mut self.font,
-                    theme_config.reduce_motion,
-                )
-            } else {
-                View::group("virtual-controls.missing", [])
-            }
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root
-        {
-            if self.runtime_refresh_pending {
-                self.runtime_ui.refresh_installs();
-                self.runtime_refresh_pending = false;
-            }
-            self.runtime_ui.view_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Resources {
-            self.resources_ui.view_page(
-                &self.resources,
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                theme_config.reduce_motion,
-                self.scale,
-            )
-        } else {
-            ui::content(
-                &self.state,
-                content_width,
-                content_height,
-                &self.package_tasks,
-            )
-        };
-        let base = navigation
-            .view
-            .view(&destinations, AppNavigationContent::Child(&content))
-            .expect("navigation was updated with the current destinations");
-        if self.state.section == Section::Settings
-            && matches!(
-                self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
-            )
-        {
-            let mounted = self.settings_ui.mount_overlay(
-                base,
-                width as f32,
-                height as f32,
-                &theme,
-                &mut self.font,
-                theme_config.reduce_motion,
-            );
-            return self.settings_ui.mount_dialog(
-                mounted,
-                width as f32,
-                height as f32,
-                &theme,
-                &mut self.font,
-            );
-        }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::VirtualControls
-        {
-            if let Some(ui) = self.virtual_controls.as_mut() {
-                return ui.mount_overlays(
-                    base,
-                    width as f32,
-                    height as f32,
-                    &theme,
-                    &mut self.font,
-                    theme_config.reduce_motion,
-                );
-            }
-            return base;
-        }
-        if self.state.section == Section::Home
-            && let Some(picker) = self.game_source_picker.as_ref()
-        {
-            picker.view(base, width as f32, height as f32, &theme, &mut self.font)
-        } else if self.state.section == Section::Home && self.home.has_overlay() {
-            self.home.mount_overlays(
-                base,
-                width as f32,
-                height as f32,
-                &theme,
-                &mut self.font,
-                &self.state,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root
-            && self.engine_status.is_some()
-        {
-            self.engine_status
-                .as_ref()
-                .expect("engine status presence checked")
-                .mount(base, width as f32, height as f32, &theme, &mut self.font)
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root
-            && self.runtime_ui.has_dialog()
-        {
-            self.runtime_ui
-                .mount_dialog(base, width as f32, height as f32, &theme, &mut self.font)
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::ResourceSearch
-            && self.resource_ui.has_dialog()
-        {
-            self.resource_ui
-                .mount_dialog(base, width as f32, height as f32, &theme, &mut self.font)
-        } else {
-            base
-        }
     }
 
     fn resource_page_visible(&self) -> bool {
@@ -779,16 +354,29 @@ impl WindowApp for LauncherApp {
         input: &rustui::core::Input,
         _ctx: &mut AppContext,
     ) -> InputHook {
-        if self.state.section != Section::Settings
-            || !matches!(
-                self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
-            )
-            || self.settings_ui.has_dialog()
-        {
+        if let Some(editor) = &mut self.package_editor {
+            if editor.outside_input(input) {
+                if editor.closed() {
+                    self.package_editor = None;
+                }
+                return InputHook::CancelPointerAndRebuild(self.render());
+            }
             return InputHook::Pass;
         }
-        match self.settings_ui.intercept_input(input) {
+        let response = if let Some(ai) = self.ai_workbench.as_mut() {
+            ai.intercept_input(input)
+        } else if self.state.section != Section::Settings {
+            return InputHook::Pass;
+        } else {
+            match self.settings_route {
+                SettingsRoute::Root => self.runtime_ui.intercept_source_input(input),
+                SettingsRoute::Full | SettingsRoute::PcEngine if !self.settings_ui.has_dialog() => {
+                    self.settings_ui.intercept_input(input)
+                }
+                _ => return InputHook::Pass,
+            }
+        };
+        match response {
             SettingsCategoryInput::Pass => InputHook::Pass,
             SettingsCategoryInput::Consumed => InputHook::Consumed,
             SettingsCategoryInput::Rebuild => InputHook::Rebuild(self.render()),
@@ -834,6 +422,14 @@ impl WindowApp for LauncherApp {
                     }
                     if let Some(ui) = self.game_launch.take() {
                         ui.finish();
+                    }
+                    #[cfg(target_os = "android")]
+                    if self.krkr_session.is_some() {
+                        // android-activity finishes the native activity when
+                        // android_main returns. Calling finish() first blocks
+                        // onDestroy waiting for this very event loop to exit.
+                        ctx.exit();
+                        return Ok(None);
                     }
                     Ok(Some(self.render()))
                 }
@@ -940,8 +536,6 @@ impl WindowApp for LauncherApp {
                     if let Some(job) = job {
                         self.start_package_job(job);
                         self.package_editor = None;
-                        self.package_history =
-                            Some(PackageHistoryUi::with_tasks(self.package_tasks.clone()));
                     }
                     Ok(Some(self.render()))
                 }
@@ -949,18 +543,20 @@ impl WindowApp for LauncherApp {
                 PackageEditorOutcome::Unchanged => Ok(None),
             };
         }
-        if self.compatibility_lab.is_some() && self.home.has_dialog() {
+        if (self.compatibility_lab.is_some() || self.downloads.is_some()) && self.home.has_dialog()
+        {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
             if matches!(
-                self.home.handle_command(
-                    &command,
-                    &mut self.state,
-                    reduce_motion,
-                    dialog_motion,
-                ),
+                self.home
+                    .handle_command(&command, &mut self.state, reduce_motion, dialog_motion,),
                 HomeOutcome::Changed
             ) {
+                if let Some(path) = self.home.take_added_game_path()
+                    && self.downloads.is_some()
+                {
+                    self.scrape_select = ScrapeSelectUi::open(&self.state, &path);
+                }
                 return Ok(Some(self.render()));
             }
             return Ok(None);
@@ -1000,8 +596,10 @@ impl WindowApp for LauncherApp {
                 CompatibilityLabOutcome::Changed => Ok(Some(self.render())),
                 CompatibilityLabOutcome::AddGame => {
                     let reduce_motion = self.theme_config().reduce_motion;
-                    self.game_source_picker =
-                        Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion.into()));
+                    self.game_source_picker = Some(GameSourcePickerUi::open(
+                        reduce_motion,
+                        self.dialog_motion.into(),
+                    ));
                     Ok(Some(self.render()))
                 }
                 CompatibilityLabOutcome::ScanGames => {
@@ -1105,6 +703,14 @@ impl WindowApp for LauncherApp {
                 .expect("downloads presence checked")
                 .handle_command(&command);
             return match outcome {
+                DownloadsOutcome::Import(path) => {
+                    self.game_source_picker = Some(GameSourcePickerUi::open_for_download(
+                        path,
+                        self.theme_config().reduce_motion,
+                        self.dialog_motion.into(),
+                    ));
+                    Ok(Some(self.render()))
+                }
                 DownloadsOutcome::Close => {
                     self.downloads = None;
                     Ok(Some(self.render()))
@@ -1143,7 +749,11 @@ impl WindowApp for LauncherApp {
                     Some(PackageHistoryUi::with_tasks(self.package_tasks.clone()));
                 return Ok(Some(self.render()));
             }
-            self.package_editor = Some(PackageEditorUi::new(&self.state));
+            self.package_editor = Some(PackageEditorUi::with_motion(
+                &self.state,
+                self.theme_config().reduce_motion,
+                self.dialog_motion.into(),
+            ));
             return Ok(Some(self.render()));
         }
         if self.state.section == Section::Home
@@ -1184,7 +794,10 @@ impl WindowApp for LauncherApp {
             self.game_source_picker = Some(GameSourcePickerUi::open(reduce_motion, dialog_motion));
             return Ok(Some(self.render()));
         }
-        if self.game_launch.is_none() && self.state.section == Section::Home {
+        if self.game_launch.is_none()
+            && self.package_editor.is_none()
+            && self.state.section == Section::Home
+        {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion.into();
             if matches!(
@@ -1427,8 +1040,10 @@ impl WindowApp for LauncherApp {
             self.state.section = Section::Home;
             self.settings_route = SettingsRoute::Root;
             let reduce_motion = self.theme_config().reduce_motion;
-            self.game_source_picker =
-                Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion.into()));
+            self.game_source_picker = Some(GameSourcePickerUi::open(
+                reduce_motion,
+                self.dialog_motion.into(),
+            ));
             return Ok(Some(self.render()));
         }
         let mut changed = false;
@@ -1452,8 +1067,10 @@ impl WindowApp for LauncherApp {
                     self.state.section = Section::Home;
                     self.settings_route = SettingsRoute::Root;
                     let reduce_motion = self.theme_config().reduce_motion;
-                    self.game_source_picker =
-                        Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion.into()));
+                    self.game_source_picker = Some(GameSourcePickerUi::open(
+                        reduce_motion,
+                        self.dialog_motion.into(),
+                    ));
                     changed = true;
                 }
                 AppNavigationEvent::QuickAction(key) if key == "nav.quick.official-games" => {
@@ -1474,20 +1091,31 @@ impl WindowApp for LauncherApp {
         Ok(changed.then(|| self.render()))
     }
 
-    fn event(&mut self, window: WindowId, event: AppEvent, _ctx: &mut AppContext) -> Option<View> {
+    fn event(&mut self, window: WindowId, event: AppEvent, ctx: &mut AppContext) -> Option<View> {
         if self.game_launch.is_some() {
             let event_scale = match &event {
                 AppEvent::Opened { scale_factor, .. } => *scale_factor,
                 _ => self.scale,
             };
-            if let Some(ui) = self.game_launch.as_mut() {
-                ui.handle_event(&event, event_scale);
+            if let Some(ui) = self.game_launch.as_mut()
+                && ui.handle_event(&event, event_scale)
+            {
+                ctx.request_redraw(window);
+                return Some(self.render());
             }
         }
         if let AppEvent::WebView(web_event) = &event
             && let Some(browser) = self.browser.as_mut()
-            && browser.handle_web_event(window, web_event)
         {
+            match browser.handle_web_event(window, web_event, ctx) {
+                BrowserOutcome::Close => {
+                    browser.dispose(window, ctx);
+                    self.browser = None;
+                }
+                BrowserOutcome::Changed => {}
+                BrowserOutcome::Unchanged => return None,
+            }
+            ctx.request_redraw(window);
             return Some(self.render());
         }
         if self.state.section == Section::Settings
@@ -1499,7 +1127,17 @@ impl WindowApp for LauncherApp {
         {
             return Some(self.render());
         }
-        if self.game_launch.is_none() && self.state.section == Section::Home {
+        if self
+            .package_editor
+            .as_mut()
+            .is_some_and(|ui| ui.pointer_event(&event))
+        {
+            return Some(self.render());
+        }
+        if self.game_launch.is_none()
+            && self.package_editor.is_none()
+            && self.state.section == Section::Home
+        {
             let reduce_motion = self.theme_config().reduce_motion;
             if self
                 .home
@@ -1530,6 +1168,33 @@ impl WindowApp for LauncherApp {
             } => {
                 self.viewport = Size::new(width as f32, height as f32);
                 self.scale = scale_factor;
+                #[cfg(target_os = "android")]
+                if self.game_launch.is_none() {
+                    match crate::android_host::krkr_session() {
+                        Ok(Some(game)) => {
+                            self.begin_game_session(&game);
+                            self.krkr_session = Some(game);
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            self.state.launch_notice =
+                                Some(format!("无法读取游戏启动信息。{error}"))
+                        }
+                    }
+                }
+                Some(self.render())
+            }
+            #[cfg(target_os = "android")]
+            AppEvent::AndroidSystemInsets(insets) => {
+                self.system_insets = insets;
+                Some(self.render())
+            }
+            #[cfg(target_os = "android")]
+            AppEvent::AndroidImeInsets {
+                visible,
+                visible_bottom,
+            } => {
+                self.ime_visible_bottom = (visible != Some(false)).then_some(visible_bottom);
                 Some(self.render())
             }
             AppEvent::Resized { width, height } => {
@@ -1538,15 +1203,24 @@ impl WindowApp for LauncherApp {
             }
             AppEvent::ScaleFactorChanged { scale_factor } => {
                 self.scale = scale_factor;
-                None
+                Some(self.render())
             }
             AppEvent::Resumed => {
                 self.runtime_refresh_pending = true;
                 #[cfg(target_os = "android")]
                 {
+                    crate::android_host::refresh_appearance();
+                    self.dark_bar_icons = None;
+                    if std::mem::take(&mut self.awaiting_krkr) {
+                        self.state.settings = crate::state::AppSettings::load();
+                        self.state.status = "已返回游戏库".to_owned();
+                    }
                     self.runtime_ui.refresh_installs();
                     if let Some(picker) = self.game_source_picker.as_mut() {
                         picker.refresh();
+                    }
+                    if let Some(editor) = self.package_editor.as_mut() {
+                        editor.refresh_picker();
                     }
                 }
                 Some(self.render())
@@ -1668,6 +1342,57 @@ impl WindowApp for LauncherApp {
             };
         }
 
+        if let Some(ui) = &mut self.ai_workbench {
+            let (changed, busy) = ui.advance(elapsed, reduce_motion);
+            return FrameStep {
+                view: changed.then(|| self.render()),
+                next_frame: if busy {
+                    FrameRequest::After(timing.interval)
+                } else {
+                    FrameRequest::Wait
+                },
+            };
+        }
+        if let Some(picker) = self.game_source_picker.as_mut() {
+            let animated = picker.is_animating();
+            let animating = picker.advance(elapsed, reduce_motion);
+            let result = picker.poll_import();
+            let mut busy = animating || picker.is_extracting();
+            let repaint = animated || animating || result.is_some();
+            if let Some(Ok((folder, engine, title))) = result {
+                self.game_source_picker = None;
+                self.home.open_entry_editor(
+                    &folder.to_string_lossy(),
+                    engine,
+                    &self.state,
+                    reduce_motion,
+                    self.dialog_motion.into(),
+                );
+                self.home.suggest_entry_title(title);
+                busy = self.home.is_busy();
+            }
+            return FrameStep {
+                view: repaint.then(|| self.render()),
+                next_frame: if busy {
+                    FrameRequest::After(timing.interval)
+                } else {
+                    FrameRequest::Wait
+                },
+            };
+        }
+        if (self.compatibility_lab.is_some() || self.downloads.is_some()) && self.home.has_dialog()
+        {
+            let changed = self.home.poll(&mut self.state) || self.home.is_animating();
+            self.home.advance(elapsed, reduce_motion);
+            return FrameStep {
+                view: changed.then(|| self.render()),
+                next_frame: if self.home.is_busy() {
+                    FrameRequest::After(timing.interval)
+                } else {
+                    FrameRequest::Wait
+                },
+            };
+        }
         if self.compatibility_lab.is_some() {
             let (changed, busy) = {
                 let lab = self
@@ -1697,6 +1422,17 @@ impl WindowApp for LauncherApp {
                 let animated = editor.advance(elapsed, reduce_motion);
                 (polled || animated, editor.has_overlay())
             };
+            if self
+                .package_editor
+                .as_ref()
+                .is_some_and(PackageEditorUi::closed)
+            {
+                self.package_editor = None;
+                return FrameStep {
+                    view: Some(self.render()),
+                    next_frame: FrameRequest::Wait,
+                };
+            }
             return FrameStep {
                 view: changed.then(|| self.render()),
                 next_frame: if busy {
@@ -1772,15 +1508,6 @@ impl WindowApp for LauncherApp {
         let home_was_animating = home_visible && self.home.is_animating();
         let home_animating = home_visible && self.home.advance(elapsed, reduce_motion);
         let home_busy = home_visible && self.home.is_busy();
-        let picker_was_animating = self
-            .game_source_picker
-            .as_ref()
-            .is_some_and(GameSourcePickerUi::is_animating);
-        let picker_animating = self
-            .game_source_picker
-            .as_mut()
-            .is_some_and(|picker| picker.advance(elapsed, reduce_motion));
-
         let engine_status_was_animating = self
             .engine_status
             .as_ref()
@@ -1793,6 +1520,13 @@ impl WindowApp for LauncherApp {
             .engine_status
             .as_mut()
             .is_some_and(|status| status.advance(elapsed, reduce_motion));
+        if self
+            .engine_status
+            .as_ref()
+            .is_some_and(EngineStatusUi::closed)
+        {
+            self.engine_status = None;
+        }
         let engine_status_busy = self
             .engine_status
             .as_ref()
@@ -1814,8 +1548,7 @@ impl WindowApp for LauncherApp {
                 SettingsRoute::Full | SettingsRoute::PcEngine
             );
         let settings_was_animating = settings_visible && self.settings_ui.is_animating();
-        let settings_polled =
-            settings_visible && self.settings_ui.poll(&mut self.state.settings);
+        let settings_polled = settings_visible && self.settings_ui.poll(&mut self.state.settings);
         if settings_polled {
             self.state.settings.save();
         }
@@ -1856,8 +1589,6 @@ impl WindowApp for LauncherApp {
             || home_was_animating
             || home_animating
             || home_changed
-            || picker_was_animating
-            || picker_animating
             || engine_status_was_animating
             || engine_status_animating
             || engine_status_changed
@@ -1881,7 +1612,6 @@ impl WindowApp for LauncherApp {
         let covers_busy = resources_visible && self.resources_ui.covers_busy();
         let animation_frames = (navigation_animating
             || home_animating
-            || picker_animating
             || engine_status_animating
             || resource_animating
             || resources_animating
@@ -1910,6 +1640,31 @@ impl WindowApp for LauncherApp {
     }
 
     fn paint_overlay(&mut self, window: WindowId, overlay: FrameOverlay<'_>) {
+        #[cfg(target_os = "android")]
+        {
+            // NativeActivity presents its buffer over the decor surface.
+            // Apply the legacy Flutter status scrim once, above all dialog
+            // barriers but below system-owned icons. Immersive games opt out.
+            if self.game_launch.is_none()
+                && self.system_insets.top > 0.0
+                && crate::android_host::legacy_status_bar()
+            {
+                let area = rustui::render::Rect::new(
+                    0.0,
+                    0.0,
+                    f64::from(overlay.viewport.width),
+                    self.system_insets.top,
+                );
+                overlay
+                    .scene
+                    .fill_rect(area, 0.0, rustui::render::Color::rgba(0, 0, 0, 64));
+            }
+            let dark = !self.theme_config().dark && self.game_launch.is_none();
+            if self.dark_bar_icons != Some(dark) {
+                overlay.ctx.set_android_system_bar_icons(window, dark, dark);
+                self.dark_bar_icons = Some(dark);
+            }
+        }
         if let Some(ui) = self.game_launch.as_mut() {
             if ui.sync_paint(overlay.snapshot) {
                 overlay.ctx.request_redraw(window);
@@ -1934,10 +1689,16 @@ impl WindowApp for LauncherApp {
         {
             overlay.ctx.request_redraw(window);
         }
+        if let Some(ai) = self.ai_workbench.as_mut() {
+            ai.sync_snapshot(overlay.snapshot);
+        }
         if let Some(lab) = self.compatibility_lab.as_mut()
             && lab.sync_overlay_snapshot(overlay.snapshot)
         {
             overlay.ctx.request_redraw(window);
+        }
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
+            self.runtime_ui.sync_source_snapshot(overlay.snapshot);
         }
         if self.state.section == Section::Settings
             && matches!(
@@ -1948,8 +1709,7 @@ impl WindowApp for LauncherApp {
         {
             overlay.ctx.request_redraw(window);
         }
-        if self.state.section == Section::Home
-            && self.home.sync_overlay_snapshot(overlay.snapshot)
+        if self.state.section == Section::Home && self.home.sync_overlay_snapshot(overlay.snapshot)
         {
             overlay.ctx.request_redraw(window);
         }
@@ -2322,7 +2082,7 @@ mod tests {
             .expect("AI workbench renders");
         assert!(find_view(&opened, "ai-workbench-header").is_some());
         assert!(find_view(&opened, "ai-config-open").is_some());
-        assert!(find_view(&opened, "ai-workbench-message").is_some());
+        assert!(find_view(&opened, "ai-workbench-game-selector/trigger").is_some());
         let restored = app
             .update(window, Command::Back, &mut ctx)
             .expect("AI workbench back succeeds")

@@ -7,7 +7,7 @@ use rustui::{
         settings_tiles::{AppSettingsButtonGroup, AppSettingsTile},
     },
     material::Theme,
-    render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
+    render::CpuRenderer,
 };
 
 pub(super) fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> View {
@@ -32,6 +32,17 @@ pub(super) fn supporting(key: &str, value: &str) -> View {
             heading: false,
         },
     )
+    .with_text_format(TextFormat {
+        font_size: Some(12.0),
+        line_height: Some(16.0 / 12.0),
+        letter_spacing: if crate::game_launcher_layout::DESKTOP_LAYOUT {
+            0.0
+        } else {
+            0.4
+        },
+        platform_even_leading: true,
+        ..TextFormat::default()
+    })
 }
 
 pub(super) fn input(key: &str, label: &str, value: &str, hint: &str, multiline: bool) -> View {
@@ -45,7 +56,6 @@ pub(super) fn input(key: &str, label: &str, value: &str, hint: &str, multiline: 
         },
     )
     .with_layout(Layout {
-        width: Some(440.0),
         height: Some(if multiline { 104.0 } else { 56.0 }),
         ..Layout::default()
     })
@@ -80,7 +90,6 @@ pub(super) fn editable_row(
                 },
             )
             .with_layout(Layout {
-                width: Some(720.0),
                 height: Some(if multiline { 104.0 } else { 56.0 }),
                 ..Layout::default()
             })
@@ -90,6 +99,7 @@ pub(super) fn editable_row(
     .with_layout(Layout {
         padding: 12.0,
         gap: 6.0,
+        stretch_children: true,
         ..Layout::default()
     })
     .disabled(!enabled)
@@ -166,9 +176,8 @@ pub(super) fn action_row_label(
     } else {
         ColorRole::OnSurface
     };
-    row.hit_target_style = Some(
-        HitTargetStyle::new(color, 12.0, 0.08, 0.10, 0.10).with_keyboard_focus_only(),
-    );
+    row.hit_target_style =
+        Some(HitTargetStyle::new(color, 12.0, 0.08, 0.10, 0.10).with_keyboard_focus_only());
     row.animated_button_hover = true;
     row
 }
@@ -207,26 +216,156 @@ pub(super) fn component_action_row(
     row
 }
 
+fn wrapping_choices(mut group: View) -> View {
+    // AppSettingsButtonGroup places the choices after the tile labels.
+    if let Some(choices) = group
+        .children
+        .last_mut()
+        .and_then(|body| body.children.last_mut())
+    {
+        choices.layout.direction = Direction::Wrap;
+    }
+    group
+}
+
 pub(super) fn chip_choice(
     key_base: &str,
     selected: &str,
     options: &[(&str, &str)],
+    width: f32,
+    theme: &Theme,
     font: &mut CpuRenderer,
 ) -> View {
-    let _ = font;
-    AppSettingsButtonGroup {
-        tile: AppSettingsTile::new(if key_base.ends_with("provider") {
-            "服务类型"
-        } else {
-            "文字识别方式"
-        }),
+    let label = if key_base.ends_with("provider") {
+        "服务类型"
+    } else {
+        "文字识别方式"
+    };
+    let mut group = AppSettingsButtonGroup {
+        tile: AppSettingsTile::new(label),
         options,
         selected: Some(selected),
     }
-    .view(key_base)
+    .view(key_base);
+    let inset = group.layout.padding * 2.0;
+    let available = (width - inset).max(1.0);
+    let title_height = measure_styled(font, theme, label, 15.0, Some(available), None).height;
+    let button_width = options
+        .iter()
+        .map(|(_, caption)| measure_styled(font, theme, caption, 14.0, None, None).width + 32.0)
+        .sum::<f32>();
+    let stacked = button_width + 2.0 > available;
+    let button_height = if crate::game_launcher_layout::DESKTOP_LAYOUT {
+        32.0
+    } else {
+        48.0
+    };
+    let controls_height = if stacked {
+        button_height * 2.0 + 2.0
+    } else {
+        button_height
+    };
+    group.layout.min_height = inset + title_height + 4.0 + controls_height;
+    if stacked {
+        wrapping_choices(group)
+    } else {
+        group
+    }
+}
+
+pub(super) fn settings_row_width(width: f32) -> f32 {
+    if crate::game_launcher_layout::DESKTOP_LAYOUT {
+        (width - 56.0).clamp(
+            1.0,
+            rustui::flutterdesign::theme::AppDesktopSettingsList::CONTENT_WIDTH,
+        )
+    } else {
+        (width - 64.0).max(1.0)
+    }
+}
+
+pub(super) fn settings_title_format() -> TextFormat {
+    let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+    TextFormat {
+        font_size: Some(if desktop { 14.0 } else { 16.0 }),
+        line_height: Some(if desktop { 20.0 / 14.0 } else { 24.0 / 16.0 }),
+        letter_spacing: if desktop { 0.0 } else { 0.5 },
+        platform_even_leading: true,
+        ..TextFormat::default()
+    }
+}
+
+/// The Flutter ListTile measures its text column at the final row width.
+/// A minimum-content measurement here would reserve one line per CJK glyph.
+pub(super) fn settings_field(
+    key: &str,
+    width: f32,
+    title: &str,
+    helper: &str,
+    trigger: Option<View>,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> View {
+    let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+    let (start, end, padding) = if desktop {
+        (10.0, 10.0, 4.0)
+    } else {
+        (16.0, 24.0, 8.0)
+    };
+    let inner = (width - start - end).max(1.0);
+    let mut content = vec![
+        text(
+            &format!("{key}.title"),
+            title,
+            if desktop { 14.0 } else { 16.0 },
+            ColorRole::OnSurface,
+            false,
+        )
+        .with_text_format(settings_title_format()),
+    ];
+    if !helper.is_empty() {
+        content.push(supporting(&format!("{key}.helper"), helper));
+    }
+    let mut height = 0.0;
+    for node in &mut content {
+        if let Widget::Text { text, size, .. } = &node.widget {
+            let line = measure_styled(font, theme, text, *size, Some(inner), node.text_format);
+            node.layout.width = Some(inner);
+            node.layout.height = Some(line.height);
+            height += line.height;
+        }
+    }
+    if let Some(trigger) = trigger {
+        height += trigger
+            .layout
+            .height
+            .expect("dropdown trigger has a fixed height");
+        content.push(trigger);
+    }
+    let body = View::group(format!("{key}.body"), content).with_layout(Layout {
+        width: Some(inner),
+        height: Some(height),
+        ..Layout::default()
+    });
+    let inset = View::group(format!("{key}.inset"), [])
+        .with_layout(Layout {
+            width: Some(start - padding),
+            ..Layout::default()
+        })
+        .with_semantics_excluded();
+    View::group(format!("{key}.row"), [inset, body]).with_layout(Layout {
+        direction: Direction::Row,
+        width: Some(width),
+        height: Some(height + padding * 2.0),
+        padding,
+        ..Layout::default()
+    })
 }
 
 pub(super) fn toggle(
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
     key: &str,
     title: &str,
     subtitle: impl Into<String>,
@@ -237,116 +376,28 @@ pub(super) fn toggle(
     if let Some(icon) = icon {
         tile = tile.icon(icon);
     }
-    tile.switch_list_tile(key, checked)
-}
-
-pub(super) fn color_preset_row(settings: &AppSettings, width: f32, font: &mut CpuRenderer) -> View {
-    let _ = font;
-    let options_for = |parity: usize| -> Vec<(&'static str, &'static str)> {
-        settings_model::COLOR_PRESETS
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| index % 2 == parity)
-            .map(|(_, (id, label, _))| (*id, *label))
-            .collect()
-    };
-    let first = options_for(0);
-    let second = options_for(1);
-    let current = settings_model::label(
-        settings_model::dropdown_options("color_preset"),
-        &settings.color_preset,
-    );
-    let primary = AppSettingsButtonGroup {
-        tile: AppSettingsTile::new("配色")
-            .subtitle(format!("当前：{current}"))
-            .icon(MaterialIcon::PaletteOutlined),
-        options: &first,
-        selected: Some(settings.color_preset.as_str()),
+    let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+    let mut row = tile.measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
+    // Keep the shared switch hit target and let the labels grow with text scaling.
+    if let [start, .., labels, end] = row.children.as_mut_slice() {
+        row.layout.padding = if desktop { 4.0 } else { 8.0 };
+        row.layout.min_height = if desktop { 44.0 } else { 72.0 };
+        start.layout.width = Some(if desktop { 6.0 } else { 8.0 });
+        end.layout.width = Some(if desktop { 64.0 } else { 92.0 });
+        labels.layout.gap = 0.0;
+        labels.translation = None;
+        if let [title, subtitle] = labels.children.as_mut_slice() {
+            title.text_format = Some(settings_title_format());
+            subtitle.text_format = Some(TextFormat {
+                font_size: Some(12.0),
+                line_height: Some(16.0 / 12.0),
+                letter_spacing: if desktop { 0.0 } else { 0.4 },
+                platform_even_leading: true,
+                ..TextFormat::default()
+            });
+        }
     }
-    .view("settings.color.0");
-    let secondary = AppSettingsButtonGroup {
-        tile: AppSettingsTile::new("更多配色"),
-        options: &second,
-        selected: Some(settings.color_preset.as_str()),
-    }
-    .view("settings.color.1");
-    View::group("settings.color", [primary, secondary]).with_layout(Layout {
-        width: Some(width),
-        gap: 4.0,
-        ..Layout::default()
-    })
-}
-
-pub(super) fn metrics_strip(settings: &AppSettings) -> View {
-    let renderer = settings_model::label(
-        settings_model::dropdown_options("display.renderer"),
-        &settings.client_renderer,
-    );
-    let angle = settings_model::label(
-        settings_model::dropdown_options("display.angle_backend"),
-        &settings.client_angle_backend,
-    );
-    let metrics = [
-        ("目标FPS", settings.fps_limit_label()),
-        (
-            "性能浮层",
-            if settings.perf_overlay {
-                "开启"
-            } else {
-                "关闭"
-            }
-            .into(),
-        ),
-        ("渲染器", renderer.into()),
-        ("ANGLE", angle.into()),
-        ("策略", settings.performance_label()),
-    ];
-    let pills = metrics.into_iter().map(|(label, value)| {
-        View::new(
-            format!("settings.metric.{label}"),
-            Widget::Surface {
-                color: ColorRole::SurfaceContainerHighest,
-                radius: 8.0,
-            },
-        )
-        .with_layout(Layout {
-            padding: 8.0,
-            gap: 4.0,
-            ..Layout::default()
-        })
-        .with_children([
-            supporting(&format!("settings.metric.{label}.label"), label),
-            text(
-                &format!("settings.metric.{label}.value"),
-                &value,
-                14.0,
-                ColorRole::OnSurface,
-                false,
-            ),
-        ])
-    });
-    View::group(
-        "settings.performance.metrics",
-        [
-            text(
-                "settings.performance.metrics.title",
-                "性能指标",
-                14.0,
-                ColorRole::OnSurface,
-                true,
-            ),
-            View::group("settings.performance.metrics.pills", pills).with_layout(Layout {
-                direction: Direction::Row,
-                gap: 8.0,
-                ..Layout::default()
-            }),
-        ],
-    )
-    .with_layout(Layout {
-        padding: 8.0,
-        gap: 8.0,
-        ..Layout::default()
-    })
+    row
 }
 
 pub(super) fn dialog_action(key: &str, caption: &str, color: ColorRole, width: f32) -> View {
@@ -391,10 +442,12 @@ pub(super) fn dialog_action(key: &str, caption: &str, color: ColorRole, width: f
 }
 
 pub(super) fn dropdown_text_format() -> TextFormat {
+    let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
     TextFormat {
-        font_size: Some(14.0),
+        font_size: Some(if desktop { 13.0 } else { 14.0 }),
         weight: 400.0,
-        line_height: Some(20.0 / 14.0),
+        line_height: Some(if desktop { 18.0 / 13.0 } else { 20.0 / 14.0 }),
+        letter_spacing: if desktop { 0.0 } else { 0.25 },
         overflow: rustui::core::model::TextOverflow::Ellipsis,
         platform_even_leading: true,
         ..TextFormat::default()

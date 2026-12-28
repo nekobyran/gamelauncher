@@ -14,23 +14,21 @@ use std::{
 use rustui::{
     core::{
         ButtonStyle, ColorRole, Command, Direction, Input, Layout, MaterialIcon, Phase, Size,
-        Snapshot, TextFormat, View, Widget, model::HitTargetStyle,
+        Snapshot, TextFormat, View, Widget,
     },
     flutterdesign::{
-        consistent_size::AppConsistentSize,
         controls::{
             AppAnchoredDropdown, AppDialogAction, AppDialogViewport, AppDropdownItem,
             AppMaterialDialog, AppMaterialDialogModal, AppMaterialDialogMotion,
-            AppMaterialModalEvent, DialogChildMetrics, DialogPresentation, DropdownOutput,
-            DropdownUiContent, DropdownUiOptions, show_app_material_dialog_with_motion,
+            AppMaterialModalEvent, DialogChildMetrics, DropdownOutput, DropdownUiContent,
+            DropdownUiOptions, show_app_material_dialog_with_motion,
         },
         layouts::AppCategoryBar,
         settings::{
             AppSettingsCategory, AppSettingsEvent, AppSettingsKeyedCategory, AppSettingsPage,
-            AppSettingsPageViewOptions, AppSettingsSection, SETTINGS_ACTION_BREAKPOINT_DP,
-            settings_info_row,
+            AppSettingsPageViewOptions, AppSettingsSection,
         },
-        settings_tiles::{AppSettingsButtonGroup, AppSettingsTile},
+        settings_tiles::AppSettingsTile,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
@@ -43,15 +41,25 @@ use crate::{
         PcEngineRestoreResult, PcRuntimeComponentOperationResult, PcRuntimeComponentStatus,
     },
     screen_translation_settings::{
-        ScreenTranslationProfile, ScreenTranslationSettings, luna_base_uri, openai_completions_uri,
+        ScreenTranslationProfile, luna_base_uri, openai_completions_uri,
     },
     settings_model,
     state::AppSettings,
 };
 
+mod appearance;
+mod category_rows;
+use category_rows::{
+    category_toggle, info_tile, metrics_strip, slider_row, trailing_tile, translation_help,
+    translation_toggle,
+};
 #[path = "settings_ui_helpers.rs"]
 mod helpers;
 use helpers::*;
+#[path = "settings_dialogs.rs"]
+mod dialogs;
+#[path = "settings_pc_page.rs"]
+mod pc_page;
 
 const PAGE: &str = "gamelauncher.settings";
 const CATEGORIES: [(&str, &str); 11] = [
@@ -227,6 +235,7 @@ pub struct SettingsUi {
     pc_page: AppSettingsPage,
     category_page: SettingsCategoryPage,
     category_drag: Option<SettingsCategoryDrag>,
+    palette: appearance::Palette,
     category_bar_bounds: Rect,
     category_reduce_motion: bool,
     dialog: Option<AppMaterialDialogModal>,
@@ -328,6 +337,7 @@ impl SettingsUi {
             pc_page,
             category_page: SettingsCategoryPage::Full,
             category_drag: None,
+            palette: appearance::Palette::new(),
             category_bar_bounds: Rect::new(0.0, 0.0, 0.0, 0.0),
             category_reduce_motion: false,
             dialog: None,
@@ -488,10 +498,7 @@ impl SettingsUi {
                     }
                 }
                 let changed = match command {
-                    Command::Click { key }
-                        if key == "settings.pc-engine.open"
-                            || key == "settings.pc-engine.open.open" =>
-                    {
+                    Command::Click { key } if key == "settings.pc-engine.open" => {
                         return SettingsUiOutcome::OpenPcEngine;
                     }
                     Command::Click { key }
@@ -499,6 +506,11 @@ impl SettingsUi {
                             || key == "settings.virtual-controls.editor.open" =>
                     {
                         return SettingsUiOutcome::OpenVirtualControls;
+                    }
+                    Command::Click { key }
+                        if key == rustui::flutterdesign::theme::AppTextScaleSetting::RESET_KEY =>
+                    {
+                        settings_model::apply_number(settings, "settings.text_scale", 1.0)
                     }
                     Command::Click { key } if key.starts_with("settings.color.") => {
                         let value = key
@@ -511,10 +523,12 @@ impl SettingsUi {
                         settings_model::apply_string(settings, "color_preset", value)
                     }
                     Command::ChangeBool { key, value } => {
-                        settings_model::apply_bool(settings, key, *value)
+                        let field = key.strip_suffix(".switch").unwrap_or(key);
+                        settings_model::apply_bool(settings, field, *value)
                     }
                     Command::ChangeNumber { key, value } => {
-                        settings_model::apply_number(settings, key, *value)
+                        let field = key.strip_suffix(".slider").unwrap_or(key);
+                        settings_model::apply_number(settings, field, *value)
                     }
                     _ => false,
                 };
@@ -610,8 +624,7 @@ impl SettingsUi {
                             self.dismiss_dialog(false);
                         }
                         Err(error) => {
-                            self.pc_message =
-                                Some(format!("打开系统文件选择器失败：{error}"));
+                            self.pc_message = Some(format!("打开系统文件选择器失败：{error}"));
                             self.dismiss_dialog(false);
                         }
                     }
@@ -877,10 +890,7 @@ impl SettingsUi {
             return;
         }
         let service = PcEngineMaintenanceService::from_environment();
-        let ids: Vec<&'static str> = PC_RUNTIME_COMPONENTS
-            .iter()
-            .map(|(id, _, _)| *id)
-            .collect();
+        let ids: Vec<&'static str> = PC_RUNTIME_COMPONENTS.iter().map(|(id, _, _)| *id).collect();
         let (sender, receiver) = mpsc::channel();
         self.pc_components_loading = true;
         self.pc_component_error = None;
@@ -956,8 +966,7 @@ impl SettingsUi {
             match outcome {
                 PcMaintenanceOutcome::Backup(Ok(result)) => {
                     if let Some(parent) = Path::new(&result.path).parent() {
-                        settings.pc_engine.backup_path =
-                            parent.to_string_lossy().into_owned();
+                        settings.pc_engine.backup_path = parent.to_string_lossy().into_owned();
                     }
                     settings.pc_engine.last_backup_iso = Some(result.created_at);
                     self.pc_message = Some(format!(
@@ -971,8 +980,7 @@ impl SettingsUi {
                 }
                 PcMaintenanceOutcome::Clear(Ok(result)) => {
                     settings.pc_engine.last_backup_iso = None;
-                    self.pc_message =
-                        Some(format!("已清除 {} 个容器条目", result.deleted_entries));
+                    self.pc_message = Some(format!("已清除 {} 个容器条目", result.deleted_entries));
                 }
                 PcMaintenanceOutcome::Clear(Err(error)) => {
                     self.pc_message = Some(format!("清除失败：{error}"));
@@ -1022,8 +1030,7 @@ impl SettingsUi {
                                         "missing".into()
                                     },
                                 );
-                                self.pc_component_statuses
-                                    .insert(status.id.clone(), status);
+                                self.pc_component_statuses.insert(status.id.clone(), status);
                             }
                         }
                         Err(error) => {
@@ -1041,7 +1048,11 @@ impl SettingsUi {
                         }
                     }
                 }
-                PcComponentOutcome::Operation { id, install, result } => {
+                PcComponentOutcome::Operation {
+                    id,
+                    install,
+                    result,
+                } => {
                     self.pc_component_busy = false;
                     let label = pc_component_label(&id);
                     let action = if install { "安装" } else { "移除" };
@@ -1124,28 +1135,17 @@ impl SettingsUi {
         self.category_drag = None;
     }
 
-    fn category_bar_bounds(
-        width: f32,
-        header_height: f64,
-        bar_height: f64,
-        desktop: bool,
-    ) -> Rect {
+    fn category_bar_bounds(width: f32, header_height: f64, bar_height: f64, desktop: bool) -> Rect {
         let start = if desktop { 20.0 } else { 8.0 };
         let end = if desktop { 12.0 } else { 0.0 };
-        let actions = if width >= SETTINGS_ACTION_BREAKPOINT_DP {
-            200.0
-        } else if desktop {
-            64.0
-        } else {
-            96.0
-        };
-        let viewport = (f64::from(width - start - end) - f64::from(actions) - 12.0).max(0.0);
+        let actions = AppSettingsPage::action_group_width(width, desktop, None);
+        let viewport = (f64::from(width - start - end) - actions - 12.0).max(0.0);
         let top = header_height + 8.0;
         Rect::new(
             f64::from(start),
             top,
             f64::from(start) + viewport,
-            top + bar_height,
+            header_height + bar_height - 8.0,
         )
     }
 
@@ -1166,6 +1166,10 @@ impl SettingsUi {
     }
 
     pub fn intercept_input(&mut self, input: &Input) -> SettingsCategoryInput {
+        let handled = self.palette.input(input);
+        if handled != SettingsCategoryInput::Pass {
+            return handled;
+        }
         match input {
             Input::PointerButton {
                 x,
@@ -1187,8 +1191,7 @@ impl SettingsUi {
                             .active_category_page()
                             .category_bar_mut()
                             .scroll_by_drag(f64::from(dx));
-                        self.category_drag =
-                            Some(SettingsCategoryDrag::Scrolling { last_x: *x });
+                        self.category_drag = Some(SettingsCategoryDrag::Scrolling { last_x: *x });
                         if changed {
                             SettingsCategoryInput::CancelPointerAndRebuild
                         } else {
@@ -1200,8 +1203,7 @@ impl SettingsUi {
                 }
                 Some(SettingsCategoryDrag::Scrolling { last_x }) => {
                     let dx = *x - last_x;
-                    self.category_drag =
-                        Some(SettingsCategoryDrag::Scrolling { last_x: *x });
+                    self.category_drag = Some(SettingsCategoryDrag::Scrolling { last_x: *x });
                     if self
                         .active_category_page()
                         .category_bar_mut()
@@ -1263,7 +1265,7 @@ impl SettingsUi {
         self.category_page = SettingsCategoryPage::Full;
         self.category_reduce_motion = reduce_motion;
         let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
-        let row_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
+        let row_width = settings_row_width(width);
         self.page.save_enabled = true;
         self.page.restore_defaults_enabled = true;
         let categories = self.categories(settings, row_width, theme, font, reduce_motion);
@@ -1283,7 +1285,7 @@ impl SettingsUi {
                 let measured =
                     measure_styled(font, theme, &category.label, label_size, None, Some(format));
                 label_height = label_height.max(measured.height);
-                f64::from(measured.width) + 2.0
+                f64::from(measured.width)
             })
             .collect();
         let title_format = TextFormat {
@@ -1292,7 +1294,9 @@ impl SettingsUi {
             platform_even_leading: true,
             ..TextFormat::default()
         };
-        let title_width = (width - 56.0).max(0.0);
+        // AppPageHeader reserves 24 + 16 dp padding, the back slot and a 12 dp gap.
+        let back_width = if desktop { 32.0 } else { 48.0 };
+        let title_width = (width - 52.0 - back_width).max(0.0);
         let title = measure_styled(
             font,
             theme,
@@ -1314,11 +1318,14 @@ impl SettingsUi {
             Some(title_width),
             Some(subtitle_format),
         );
-        let header_height = 16.0
-            + f64::from(title.height.max(36.0))
-            + 4.0
-            + f64::from(subtitle.height.max(20.0))
-            + 18.0;
+        let header_height = if desktop {
+            56.0
+        } else {
+            16.0 + f64::from(title.height.max(36.0))
+                + 4.0
+                + f64::from(subtitle.height.max(20.0))
+                + 18.0
+        };
         let bar_height = f64::from(AppSettingsPage::category_bar_height(
             desktop,
             f64::from(label_height),
@@ -1352,1520 +1359,6 @@ impl SettingsUi {
         .with_children([page])
     }
 
-    pub fn update_pc(
-        &mut self,
-        command: &Command,
-        settings: &mut AppSettings,
-        reduce_motion: bool,
-        dialog_motion: AppMaterialDialogMotion,
-    ) -> SettingsUiOutcome {
-        self.last_reduce_motion = reduce_motion;
-        self.last_dialog_motion = dialog_motion;
-        if self.dialog.is_some() {
-            return self.update_dialog(command, settings);
-        }
-        if self.dispatch_dropdown(command, settings, reduce_motion) {
-            return SettingsUiOutcome::Changed;
-        }
-        if matches!(command, Command::Back)
-            || matches!(command, Command::Click { key } if key == &self.pc_page.header_back_key())
-        {
-            return SettingsUiOutcome::Back;
-        }
-        match self.pc_page.handle_controlled(command) {
-            Some(AppSettingsEvent::SelectCategory(index)) => {
-                if self.pc_page.set_selected(index, reduce_motion) {
-                    self.page_animating = !reduce_motion;
-                }
-                SettingsUiOutcome::Changed
-            }
-            Some(AppSettingsEvent::Save) => SettingsUiOutcome::Save,
-            Some(AppSettingsEvent::RequestRestoreConfirmation) => {
-                self.open_dialog(
-                    SettingsDialog::RestorePcEngine,
-                    reduce_motion,
-                    dialog_motion,
-                );
-                SettingsUiOutcome::Changed
-            }
-            Some(AppSettingsEvent::RestoreDefaults) | None => {
-                if matches!(
-                    command,
-                    Command::Click { key }
-                        if key == "pc.assets.manage" || key == "pc.assets.manage.open"
-                ) {
-                    return SettingsUiOutcome::OpenPcFiles;
-                }
-                if let Command::Click { key } = command {
-                    if key == "pc.components.retry" || key == "pc.assets.catalog" {
-                        self.refresh_pc_engine();
-                        return SettingsUiOutcome::Changed;
-                    }
-                    if let Some(id) = key
-                        .strip_prefix("pc.components.")
-                        .filter(|id| PC_RUNTIME_COMPONENTS.iter().any(|(known, _, _)| known == id))
-                    {
-                        if !self.pc_component_busy && !self.pc_components_loading {
-                            let status = self.pc_component_statuses.get(id);
-                            if status.is_some_and(|status| status.removable) {
-                                self.open_dialog(
-                                    SettingsDialog::ConfirmRemoveComponent { id: id.to_owned() },
-                                    reduce_motion,
-                                    dialog_motion,
-                                );
-                                return SettingsUiOutcome::Changed;
-                            }
-                            if status.is_some_and(|status| status.installable) {
-                                self.start_pc_component_operation(id.to_owned(), true);
-                                return SettingsUiOutcome::Changed;
-                            }
-                        }
-                    }
-                }
-                if !self.pc_maintenance_busy && !self.restore_picker_pending
-                    && let Command::Click { key } = command
-                {
-                    match key.as_str() {
-                        "pc.backup.now" | "pc.backup.now.open" => {
-                            self.start_pc_backup(settings.pc_engine.backup_path.clone());
-                            return SettingsUiOutcome::Changed;
-                        }
-                        "pc.backup.restore" | "pc.backup.restore.open" => {
-                            self.open_dialog(
-                                SettingsDialog::ChooseRestoreSource,
-                                reduce_motion,
-                                dialog_motion,
-                            );
-                            return SettingsUiOutcome::Changed;
-                        }
-                        "pc.assets.clear" | "pc.assets.clear.open" => {
-                            self.open_dialog(
-                                SettingsDialog::ConfirmClearContainer,
-                                reduce_motion,
-                                dialog_motion,
-                            );
-                            return SettingsUiOutcome::Changed;
-                        }
-                        _ => {}
-                    }
-                }
-                let changed = match command {
-                    Command::Click { key } if key.starts_with("pc.preset.") => {
-                        let value = key
-                            .trim_start_matches("pc.preset.")
-                            .trim_end_matches(".radio");
-                        settings.pc_engine.apply_preset(value)
-                    }
-                    Command::ChangeBool { key, value } => {
-                        settings_model::apply_bool(settings, key, *value)
-                    }
-                    Command::ChangeText { key, value } if key.starts_with("pc.field.") => {
-                        let field = key.trim_start_matches("pc.field.");
-                        let target = match field {
-                            "launch_path" => &mut settings.pc_engine.launch_path,
-                            "environment" => &mut settings.pc_engine.environment,
-                            "launch_arguments" => &mut settings.pc_engine.launch_arguments,
-                            "backup_path" => &mut settings.pc_engine.backup_path,
-                            "wine_debug_channels" => &mut settings.pc_engine.wine_debug_channels,
-                            _ => return SettingsUiOutcome::Unchanged,
-                        };
-                        if *target == *value {
-                            false
-                        } else {
-                            *target = value.clone();
-                            settings.pc_engine.normalize();
-                            true
-                        }
-                    }
-                    _ => false,
-                };
-                if changed {
-                    SettingsUiOutcome::Changed
-                } else {
-                    SettingsUiOutcome::Unchanged
-                }
-            }
-        }
-    }
-
-    pub fn view_pc_page(
-        &mut self,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        settings: &AppSettings,
-        reduce_motion: bool,
-    ) -> View {
-        self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        if self.category_page != SettingsCategoryPage::PcEngine {
-            self.category_drag = None;
-        }
-        self.category_page = SettingsCategoryPage::PcEngine;
-        self.category_reduce_motion = reduce_motion;
-        let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
-        let row_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
-        self.pc_page.save_enabled = true;
-        self.pc_page.restore_defaults_enabled = true;
-        let categories = self.pc_categories(settings, row_width, theme, font, reduce_motion);
-        self.pc_page.set_categories(categories);
-        if reduce_motion {
-            self.pc_page.advance(Duration::ZERO, true);
-            self.page_animating = false;
-        }
-        let format = AppCategoryBar::label_format(desktop);
-        let label_size = AppCategoryBar::label_size(desktop);
-        let mut label_height = 0.0_f32;
-        let widths: Vec<f64> = self
-            .pc_page
-            .categories
-            .iter()
-            .map(|category| {
-                let measured =
-                    measure_styled(font, theme, &category.label, label_size, None, Some(format));
-                label_height = label_height.max(measured.height);
-                f64::from(measured.width) + 2.0
-            })
-            .collect();
-        let title_format = TextFormat {
-            weight: 700.0,
-            line_height: Some(36.0 / 28.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let title_width = (width - 56.0).max(0.0);
-        let title = measure_styled(
-            font,
-            theme,
-            &self.pc_page.title,
-            28.0,
-            Some(title_width),
-            Some(title_format),
-        );
-        let subtitle_format = TextFormat {
-            line_height: Some(20.0 / 14.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let subtitle = measure_styled(
-            font,
-            theme,
-            self.pc_page.subtitle.as_deref().unwrap_or_default(),
-            14.0,
-            Some(title_width),
-            Some(subtitle_format),
-        );
-        let header_height = 16.0
-            + f64::from(title.height.max(36.0))
-            + 4.0
-            + f64::from(subtitle.height.max(20.0))
-            + 18.0;
-        let bar_height = f64::from(AppSettingsPage::category_bar_height(
-            desktop,
-            f64::from(label_height),
-        ));
-        self.category_bar_bounds =
-            Self::category_bar_bounds(width, header_height, bar_height, desktop);
-        let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
-        let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
-        options.header.desktop = desktop;
-        options.header.route_can_dismiss = true;
-        options.header.max_height = None;
-        options.max_label_height = f64::from(label_height);
-        options.reduce_motion = reduce_motion;
-        let page = self.pc_page.view_measured_with_logical_width(
-            &options,
-            Default::default(),
-            f64::from(width),
-        );
-        View::new(
-            "pc-engine-settings.surface",
-            Widget::Surface {
-                color: ColorRole::Surface,
-                radius: 0.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            ..Layout::default()
-        })
-        .with_children([page])
-    }
-
-    fn pc_categories(
-        &mut self,
-        settings: &AppSettings,
-        row_width: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        reduce_motion: bool,
-    ) -> Vec<AppSettingsKeyedCategory> {
-        let pc = &settings.pc_engine;
-        let maintenance_available =
-            PcEngineMaintenanceService::from_environment().is_available();
-        let mut categories = Vec::new();
-        for (key, label) in PC_CATEGORIES {
-            let mut controls = Vec::new();
-            let summary = match key {
-                "general" => {
-                    controls.push(editable_row(
-                        "launch_path",
-                        "启动文件",
-                        &pc.launch_path,
-                        "尚未指定，由游戏包入口决定",
-                        false,
-                        true,
-                    ));
-                    controls.push(self.dropdown_row_choices(
-                        "pc.language",
-                        "settings.field.pc.language",
-                        "语言环境",
-                        "",
-                        &pc.language,
-                        true,
-                        row_width,
-                        theme,
-                        font,
-                        reduce_motion,
-                        vec![
-                            ("system".into(), "跟随系统".into()),
-                            ("zh_CN".into(), "简体中文".into()),
-                            ("ja_JP".into(), "日本語".into()),
-                            ("en_US".into(), "English".into()),
-                        ],
-                    ));
-                    controls.push(editable_row(
-                        "environment",
-                        "环境变量",
-                        &pc.environment,
-                        "每行 KEY=VALUE",
-                        true,
-                        true,
-                    ));
-                    controls.push(editable_row(
-                        "launch_arguments",
-                        "启动参数",
-                        &pc.launch_arguments,
-                        "没有额外参数",
-                        false,
-                        true,
-                    ));
-                    controls.push(unsupported_row(
-                        "pc.general.soft-keyboard",
-                        "允许软键盘",
-                        "当前 Wine 宿主没有可靠的自动输入法调用接口；运行时可使用真实虚拟键位",
-                    ));
-                    controls.push(unsupported_row(
-                        "pc.general.auto-fullscreen",
-                        "自动全屏",
-                        "当前 Android Wine 路径固定使用沉浸式全屏；不提供无效开关",
-                    ));
-                    controls.push(toggle(
-                        "pc.auto_orientation",
-                        "自动横竖屏",
-                        "按游戏窗口宽高自动选择方向",
-                        None,
-                        pc.auto_orientation,
-                    ));
-                    controls.push(unsupported_row(
-                        "pc.general.run-executable",
-                        "运行启动文件",
-                        "当前宿主没有提供直接运行接口，不会伪造成功",
-                    ));
-                    if pc.launch_path.is_empty() {
-                        "使用游戏包入口".into()
-                    } else {
-                        pc.launch_path.clone()
-                    }
-                }
-                "container" => {
-                    controls.push(unsupported_row(
-                        "pc.container.name",
-                        "容器名称",
-                        "当前运行后端只有一个 app-private prefix，尚未实现多容器切换",
-                    ));
-                    controls.push(self.dropdown_row_choices(
-                        "pc.resolution",
-                        "settings.field.pc.resolution",
-                        "屏幕分辨率",
-                        "",
-                        &pc.resolution_value(),
-                        true,
-                        row_width,
-                        theme,
-                        font,
-                        reduce_motion,
-                        vec![
-                            ("960x540".into(), "960 × 540".into()),
-                            ("1280x720".into(), "1280 × 720".into()),
-                            ("1600x900".into(), "1600 × 900".into()),
-                            ("1920x1080".into(), "1920 × 1080".into()),
-                            ("2560x1440".into(), "2560 × 1440".into()),
-                        ],
-                    ));
-                    for (id, title, reason) in [
-                        (
-                            "dpi",
-                            "DPI",
-                            "运行时悬浮菜单会按设备 DPI 自适应；Wine 逻辑 DPI 尚无可靠启动后端",
-                        ),
-                        (
-                            "windows",
-                            "Windows 版本",
-                            "尚未接通 winecfg/注册表事务，不会只保存一个无效版本值",
-                        ),
-                        (
-                            "wm",
-                            "窗口管理器",
-                            "当前已验证路径固定为 Android 原生窗口 + 隐藏 Wine 桌面",
-                        ),
-                        (
-                            "virtual-desktop",
-                            "虚拟桌面",
-                            "当前宿主只使用为游戏服务的隐藏桌面；没有可验证的可见桌面入口",
-                        ),
-                        ("enter-desktop", "进入虚拟桌面", "当前宿主未开放桌面入口"),
-                    ] {
-                        controls.push(unsupported_row(
-                            &format!("pc.container.{id}"),
-                            title,
-                            reason,
-                        ));
-                    }
-                    pc.resolution_label()
-                }
-                "graphics" => {
-                    for (id, title, reason) in [
-                        (
-                            "gpu-driver",
-                            "GPU 驱动",
-                            "固定使用 WineAndroid 与设备系统图形栈；当前没有可切换的 Turnip、VirGL、ANGLE 或软件驱动载荷",
-                        ),
-                        (
-                            "gpu-vendor",
-                            "GPU 厂商伪装",
-                            "当前 WineD3D 后端没有安全的设备伪装消费者",
-                        ),
-                        (
-                            "gpu-device",
-                            "GPU 设备 ID",
-                            "当前渲染后端不接受设备 ID 覆盖，避免伪装为已应用",
-                        ),
-                    ] {
-                        controls.push(unsupported_row(&format!("pc.graphics.{id}"), title, reason));
-                    }
-                    controls.push(self.dropdown_row_choices(
-                        "pc.directx",
-                        "settings.field.pc.directx",
-                        "DirectX 路径",
-                        "",
-                        &pc.direct_x_mode,
-                        true,
-                        row_width,
-                        theme,
-                        font,
-                        reduce_motion,
-                        vec![
-                            ("wined3d".into(), "WineD3D / OpenGL".into()),
-                            ("dxvk".into(), "DXVK / Vulkan".into()),
-                            ("vkd3d".into(), "VKD3D-Proton / Vulkan".into()),
-                        ],
-                    ));
-                    if pc.direct_x_mode == "dxvk" {
-                        controls.push(self.dropdown_row_choices(
-                            "pc.dxvk_version",
-                            "settings.field.pc.dxvk_version",
-                            "DXVK 版本",
-                            "",
-                            &pc.dxvk_version,
-                            true,
-                            row_width,
-                            theme,
-                            font,
-                            reduce_motion,
-                            vec![
-                                ("default".into(), "随包默认版本".into()),
-                                ("2.6.2".into(), "DXVK 2.6.2".into()),
-                                ("3.0.1".into(), "DXVK 3.0.1".into()),
-                            ],
-                        ));
-                    } else {
-                        controls.push(unsupported_row(
-                            "pc.graphics.dxvk",
-                            "DXVK 版本",
-                            "仅在 DirectX 路径选择 DXVK 时生效",
-                        ));
-                    }
-                    if pc.direct_x_mode == "vkd3d" {
-                        controls.push(self.dropdown_row_choices(
-                            "pc.vkd3d_version",
-                            "settings.field.pc.vkd3d_version",
-                            "VKD3D 版本",
-                            "",
-                            &pc.vkd3d_version,
-                            true,
-                            row_width,
-                            theme,
-                            font,
-                            reduce_motion,
-                            vec![
-                                ("default".into(), "随包默认版本".into()),
-                                ("2.14.1".into(), "VKD3D-Proton 2.14.1".into()),
-                                ("3.0.1".into(), "VKD3D-Proton 3.0.1".into()),
-                            ],
-                        ));
-                    } else {
-                        controls.push(unsupported_row(
-                            "pc.graphics.vkd3d",
-                            "VKD3D 版本",
-                            "仅在 DirectX 路径选择 VKD3D-Proton 时生效",
-                        ));
-                    }
-                    controls.push(unsupported_row(
-                        "pc.graphics.vram",
-                        "显存容量",
-                        "尚未接通 Wine 注册表显存覆盖；由运行时真实驱动报告",
-                    ));
-                    controls.push(unsupported_row(
-                        "pc.graphics.mangohud",
-                        "MangoHUD 性能指标",
-                        "当前包未提供 MangoHUD 载荷；可使用游戏悬浮菜单的真实进程 HUD",
-                    ));
-                    if matches!(pc.direct_x_mode.as_str(), "dxvk" | "vkd3d") {
-                        controls.push(self.dropdown_row_choices(
-                            "pc.fps",
-                            "settings.field.pc.fps",
-                            "帧率限制",
-                            "",
-                            &pc.effective_fps_limit().to_string(),
-                            true,
-                            row_width,
-                            theme,
-                            font,
-                            reduce_motion,
-                            vec![
-                                ("0".into(), "不限制".into()),
-                                ("30".into(), "30 FPS".into()),
-                                ("60".into(), "60 FPS".into()),
-                                ("90".into(), "90 FPS".into()),
-                                ("120".into(), "120 FPS".into()),
-                                ("144".into(), "144 FPS".into()),
-                            ],
-                        ));
-                    } else {
-                        controls.push(unsupported_row("pc.graphics.fps", "帧率限制", "WineD3D 当前只能提示显示刷新率；真实 DXVK_FRAME_RATE/VKD3D_FRAME_RATE 限制仅对 DXVK/VKD3D 可用"));
-                    }
-                    for (id, title, reason) in [
-                        (
-                            "hdr",
-                            "HDR 色调映射",
-                            "请在游戏悬浮菜单中即时启用真实画面效果；此页不保存无消费者值",
-                        ),
-                        (
-                            "crt",
-                            "CRT 显示效果",
-                            "请在游戏悬浮菜单中即时启用真实扫描线层；此页不保存无消费者值",
-                        ),
-                        (
-                            "upscale",
-                            "超分辨率",
-                            "由上一级“超分”共享运行设置管理；支持 PixelCopy 最近邻、双线性与 API 33+ 3x3 锐化",
-                        ),
-                        (
-                            "sharpness",
-                            "清晰度",
-                            "由上一级“超分”页保存 3x3 锐化强度，并传入 Native Wine 运行时",
-                        ),
-                        (
-                            "interpolation",
-                            "插帧策略",
-                            "由上一级“多方案插帧”页管理真实前后帧 alpha 混合；不冒充光流或模型插帧",
-                        ),
-                    ] {
-                        controls.push(unsupported_row(&format!("pc.graphics.{id}"), title, reason));
-                    }
-                    pc.performance_summary()
-                }
-                "compatibility" => {
-                    for (id, title, reason) in [
-                        (
-                            "layer",
-                            "兼容层",
-                            "当前包仅提供已校验的原生 Wine 11 路径，未提供 Staging/Proton 载荷",
-                        ),
-                        (
-                            "translator",
-                            "CPU 转译器",
-                            "当前仅支持包内同 ABI 原生路径；Box64/Box86/FEX 载荷未随包提供",
-                        ),
-                        (
-                            "parameters",
-                            "转译器参数",
-                            "当前包未提供 Box/FEX 转译载荷，参数入口已禁用",
-                        ),
-                        (
-                            "dinput",
-                            "DInput DLL 顺序",
-                            "当前宿主未实现事务化 DLL override，使用 Wine 内置稳定顺序",
-                        ),
-                        (
-                            "skip-videos",
-                            "跳过不兼容视频",
-                            "没有通用且安全的视频跳过后端，不会用配置值伪装成功",
-                        ),
-                        (
-                            "audio",
-                            "音频驱动",
-                            "Wine Android 驱动由当前构件固定选择；Pulse/ALSA 未随包提供",
-                        ),
-                        (
-                            "cores",
-                            "CPU 核心限制",
-                            "当前 Android 宿主未提供可靠的进程亲和性后端；系统调度保持自动",
-                        ),
-                    ] {
-                        controls.push(unsupported_row(
-                            &format!("pc.compatibility.{id}"),
-                            title,
-                            reason,
-                        ));
-                    }
-                    "wine-11.11 · auto".into()
-                }
-                "backup" => {
-                    controls.push(unsupported_row(
-                        "pc.backup.auto",
-                        "自动容器备份",
-                        "当前没有后台调度器；请使用下方真实的立即备份与恢复操作",
-                    ));
-                    controls.push(editable_row(
-                        "backup_path",
-                        "备份目录",
-                        &pc.backup_path,
-                        "使用应用默认备份目录",
-                        false,
-                        maintenance_available,
-                    ));
-                    controls.push(settings_info_row(
-                        AppConsistentSize::default(),
-                        "pc.backup.last",
-                        "上次备份",
-                        Some(pc.last_backup_iso.as_deref().unwrap_or("尚无实际备份记录")),
-                        None,
-                        Some(MaterialIcon::History),
-                    ));
-                    controls.push(action_row(
-                        "pc.backup.now",
-                        "立即备份 Wine 容器",
-                        "保存注册表、虚拟 C 盘与游戏存档；跳过外部盘符链接",
-                        MaterialIcon::ArchiveOutlined,
-                        maintenance_available,
-                        "当前宿主没有 Android Wine 容器",
-                        false,
-                    ));
-                    controls.push(action_row(
-                        "pc.backup.restore",
-                        "从备份恢复 Wine 容器",
-                        "选择 ZIP 或 prefix 目录；校验通过后事务替换，拒绝路径穿越",
-                        MaterialIcon::SettingsBackupRestore,
-                        maintenance_available,
-                        "当前宿主没有 Android Wine 容器恢复后端",
-                        false,
-                    ));
-                    if let Some(message) = &self.pc_message {
-                        controls.push(supporting("pc.backup.message", message));
-                    }
-                    if maintenance_available {
-                        "手动备份与事务恢复".into()
-                    } else {
-                        "当前宿主不可用".into()
-                    }
-                }
-                "components" => {
-                    let busy = self.pc_component_busy || self.pc_components_loading;
-                    if self.pc_components_loading {
-                        controls.push(settings_info_row(
-                            AppConsistentSize::default(),
-                            "pc.components.loading",
-                            "正在校验随包组件与容器文件",
-                            None,
-                            None,
-                            Some(MaterialIcon::HourglassEmptyRounded),
-                        ));
-                    }
-                    if let Some(error) = self.pc_component_error.as_deref() {
-                        controls.push(action_row_label(
-                            "pc.components.retry",
-                            "组件校验失败",
-                            error,
-                            MaterialIcon::ErrorOutline,
-                            "重试",
-                            !self.pc_components_loading,
-                            "",
-                            false,
-                        ));
-                    }
-                    if let Some(message) = &self.pc_message {
-                        controls.push(supporting("pc.components.message", message));
-                    }
-                    for (id, title, description) in PC_RUNTIME_COMPONENTS {
-                        let status = self.pc_component_statuses.get(id);
-                        let state_label = match status {
-                            None => "尚未校验",
-                            Some(status) if status.installed => "已校验安装",
-                            Some(status) if status.installable => "随包可安装",
-                            _ => "不可用",
-                        };
-                        let installed = status.is_some_and(|status| status.installed);
-                        let can_install =
-                            status.is_some_and(|status| status.installable) && !busy;
-                        let can_remove = status.is_some_and(|status| status.removable) && !busy;
-                        let detail = status
-                            .map(|status| status.detail.as_str())
-                            .unwrap_or("正在等待真实组件清单校验");
-                        let subtitle = format!("{description} · {state_label}\n{detail}");
-                        let icon = if installed {
-                            MaterialIcon::VerifiedOutlined
-                        } else if status.is_some_and(|status| status.available) {
-                            MaterialIcon::Inventory2Outlined
-                        } else {
-                            MaterialIcon::BlockOutlined
-                        };
-                        let action_label = if installed { "移除" } else { "安装" };
-                        controls.push(component_action_row(
-                            &format!("pc.components.{id}"),
-                            title,
-                            &subtitle,
-                            icon,
-                            action_label,
-                            can_install || can_remove,
-                        ));
-                    }
-                    controls.push(settings_info_row(
-                        AppConsistentSize::default(),
-                        "pc.components.verified",
-                        "真实组件状态",
-                        Some("仅随包资产与容器目标 SHA-256 校验一致才显示已安装；未提供的组件不可操作"),
-                        None,
-                        Some(MaterialIcon::VerifiedUserOutlined),
-                    ));
-                    let installed = self
-                        .pc_component_statuses
-                        .values()
-                        .filter(|status| status.installed)
-                        .count();
-                    let available = self
-                        .pc_component_statuses
-                        .values()
-                        .filter(|status| status.installable)
-                        .count();
-                    format!("{installed} 个已校验 · {available} 个可安装")
-                }
-                "developer" => {
-                    controls.push(unsupported_row(
-                        "pc.developer.log-server",
-                        "日志服务器",
-                        "未内置网络日志服务，入口已禁用；下方 WINEDEBUG 仍会真实写入 Wine 日志",
-                    ));
-                    controls.push(editable_row(
-                        "wine_debug_channels",
-                        "WINEDEBUG 通道",
-                        &pc.wine_debug_channels,
-                        "-all 或 +relay,+seh",
-                        false,
-                        true,
-                    ));
-                    controls.push(unsupported_row(
-                        "pc.developer.performance-hint",
-                        "性能提示",
-                        "relay 等高频调试通道会显著降低游戏性能，仅排错时启用",
-                    ));
-                    "发布默认".into()
-                }
-                "recommended" => {
-                    for (id, title, description) in [
-                        ("balanced", "均衡", "兼顾兼容性、耗电与延迟"),
-                        ("compatibility", "兼容优先", "保守图形路径与完整兼容组件"),
-                        ("performance", "性能优先", "降低队列延迟并提高帧率上限"),
-                        ("battery_saver", "省电", "限制帧率与 CPU 核心数"),
-                    ] {
-                        controls.push(
-                            AppSettingsTile::new(title)
-                                .subtitle(description)
-                                .icon(if pc.preset == id {
-                                    MaterialIcon::RadioButtonChecked
-                                } else {
-                                    MaterialIcon::RadioButtonUnchecked
-                                })
-                                .radio(&format!("pc.preset.{id}"), pc.preset == id),
-                        );
-                    }
-                    controls.push(unsupported_row(
-                        "pc.recommended.note",
-                        "方案会修改实际参数",
-                        "应用后仍可逐项调整；缺少载荷的 DXVK/VKD3D 不会被伪装成可用",
-                    ));
-                    "方案会修改实际参数".into()
-                }
-                "assets" => {
-                    match &self.pc_catalog {
-                        None => {
-                            let reason = self
-                                .pc_catalog_error
-                                .as_deref()
-                                .unwrap_or("正在读取 PC 引擎清单");
-                            controls.push(action_row_label(
-                                "pc.assets.catalog",
-                                "无法读取 PC 引擎清单",
-                                reason,
-                                MaterialIcon::ErrorOutline,
-                                "重试",
-                                !self.pc_components_loading,
-                                "",
-                                false,
-                            ));
-                        }
-                        Some(catalog) => {
-                            for entry in &catalog.entries {
-                                let subtitle = format!("{}\n{}", entry.label, entry.detail);
-                                let trailing = format!(
-                                    "{} · {}\n{}",
-                                    entry.state.label(),
-                                    entry.size_label(),
-                                    entry.version
-                                );
-                                let icon = match entry.state {
-                                    PcEngineAssetState::Ready => MaterialIcon::CheckCircleOutline,
-                                    PcEngineAssetState::ProofRequired => {
-                                        MaterialIcon::FactCheckOutlined
-                                    }
-                                    PcEngineAssetState::ManifestOnly => {
-                                        MaterialIcon::DescriptionOutlined
-                                    }
-                                    PcEngineAssetState::Missing => MaterialIcon::ErrorOutline,
-                                };
-                                controls.push(settings_info_row(
-                                    AppConsistentSize::default(),
-                                    &format!("pc.assets.{}", entry.id),
-                                    &entry.category,
-                                    Some(&subtitle),
-                                    Some(&trailing),
-                                    Some(icon),
-                                ));
-                            }
-                            let verified = if catalog.runnable_abis.is_empty() {
-                                "无".to_owned()
-                            } else {
-                                catalog.runnable_abis.join(", ")
-                            };
-                            let generated_subtitle = format!(
-                                "ABI {} · 已验证 ABI：{}",
-                                catalog.selected_abi, verified
-                            );
-                            controls.push(settings_info_row(
-                                AppConsistentSize::default(),
-                                "pc.assets.generated",
-                                &format!("清单生成时间：{}", catalog.generated_at),
-                                Some(&generated_subtitle),
-                                None,
-                                Some(MaterialIcon::Fingerprint),
-                            ));
-                        }
-                    }
-                    controls.push(wine_file_manager_row(
-                        crate::pc_engine_file_service::PcEngineFileService::from_environment()
-                            .is_available(),
-                    ));
-                    controls.push(action_row(
-                        "pc.assets.clear",
-                        "清除 Wine 容器数据",
-                        "删除虚拟 C 盘与注册表；保留已配置引擎，下一次启动会重建容器",
-                        MaterialIcon::DeleteForeverOutlined,
-                        maintenance_available,
-                        "当前宿主没有 Android Wine 容器，入口已禁用",
-                        true,
-                    ));
-                    if let Some(message) = &self.pc_message {
-                        controls.push(supporting("pc.assets.message", message));
-                    }
-                    match &self.pc_catalog {
-                        None => "清单不可用".into(),
-                        Some(catalog) => {
-                            if catalog.has_verified_runtime() {
-                                format!("{} 已验证", catalog.selected_abi)
-                            } else {
-                                format!("{} 待验证", catalog.selected_abi)
-                            }
-                        }
-                    }
-                }
-                _ => String::new(),
-            };
-            let description = match key {
-                "general" => "启动文件、语言、环境变量与输入",
-                "container" => "分辨率、DPI、系统版本与窗口管理",
-                "graphics" => "GPU、DirectX、帧率与画质增强",
-                "compatibility" => "Wine、CPU 转译、输入与音频",
-                "backup" => "容器数据与存档备份",
-                "components" => "Mono、Gecko、字体与游戏运行库",
-                "developer" => "日志服务与 Wine 调试通道",
-                "recommended" => "均衡、兼容、性能与省电预设",
-                "assets" => "显示构件载荷与真实验证状态",
-                _ => "",
-            };
-            let mut children = vec![supporting(
-                &format!("pc.{key}.summary"),
-                &format!("{description}\n{summary}"),
-            )];
-            children.extend(controls);
-            categories.push(AppSettingsKeyedCategory::new(
-                key,
-                AppSettingsCategory {
-                    label: label.into(),
-                    sections: vec![AppSettingsSection::new(label, children)],
-                },
-            ));
-        }
-        categories
-    }
-
-    pub fn mount_dialog(
-        &self,
-        host: View,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-    ) -> View {
-        match &self.dialog_kind {
-            Some(SettingsDialog::Restore) => self.mount_message_dialog(
-                host,
-                width,
-                height,
-                theme,
-                font,
-                "settings.restore",
-                AppSettingsPage::RESTORE_TITLE,
-                RESTORE_EXPLANATION,
-                &[
-                    ("settings.restore.cancel", "取消", ColorRole::Primary),
-                    (
-                        "settings.restore.confirm",
-                        "恢复默认",
-                        ColorRole::Error,
-                    ),
-                ],
-            ),
-            Some(SettingsDialog::RestorePcEngine) => self.mount_message_dialog(
-                host,
-                width,
-                height,
-                theme,
-                font,
-                "settings.restore",
-                AppSettingsPage::RESTORE_TITLE,
-                PC_RESTORE_EXPLANATION,
-                &[
-                    ("settings.restore.cancel", "取消", ColorRole::Primary),
-                    (
-                        "settings.restore.confirm",
-                        "恢复默认",
-                        ColorRole::Error,
-                    ),
-                ],
-            ),
-            Some(SettingsDialog::ConfirmClearContainer) => self.mount_message_dialog(
-                host,
-                width,
-                height,
-                theme,
-                font,
-                "pc.clear",
-                "清除 Wine 容器数据？",
-                "将删除虚拟 C 盘、注册表及其中的存档。已配置的 Wine 引擎不会删除。",
-                &[
-                    ("pc.clear.cancel", "取消", ColorRole::Primary),
-                    ("pc.clear.confirm", "清除", ColorRole::Error),
-                ],
-            ),
-            Some(SettingsDialog::ChooseRestoreSource) => self.mount_message_dialog(
-                host,
-                width,
-                height,
-                theme,
-                font,
-                "pc.restore.source",
-                "选择恢复来源",
-                "ZIP 必须包含顶层 prefix/；目录必须包含 drive_c 与 Wine 注册表。",
-                &[
-                    ("pc.restore.cancel", "取消", ColorRole::Primary),
-                    (
-                        "pc.restore.pick_directory",
-                        "选择目录",
-                        ColorRole::Primary,
-                    ),
-                    ("pc.restore.pick_zip", "选择 ZIP", ColorRole::Primary),
-                ],
-            ),
-            Some(SettingsDialog::ConfirmRestoreContainer { source }) => {
-                let explanation = format!(
-                    "来源：{source}\n\n恢复会先完整校验并写入临时目录，再事务替换当前 prefix。失败会回滚，不会覆盖工作区或容器外文件。"
-                );
-                self.mount_message_dialog(
-                    host,
-                    width,
-                    height,
-                    theme,
-                    font,
-                    "pc.restore.confirm-dialog",
-                    "恢复并替换当前 Wine 容器？",
-                    &explanation,
-                    &[
-                        ("pc.restore.cancel", "取消", ColorRole::Primary),
-                        ("pc.restore.confirm", "确认恢复", ColorRole::Primary),
-                    ],
-                )
-            }
-            Some(SettingsDialog::ConfirmRemoveComponent { id }) => {
-                let title = format!("移除 {}？", pc_component_label(id));
-                self.mount_message_dialog(
-                    host,
-                    width,
-                    height,
-                    theme,
-                    font,
-                    "pc.component.remove",
-                    &title,
-                    "只会删除清单拥有且 SHA-256 仍一致的文件；修改过的文件会保留并报错。",
-                    &[
-                        ("pc.component.cancel", "取消", ColorRole::Primary),
-                        ("pc.component.confirm", "移除", ColorRole::Error),
-                    ],
-                )
-            }
-            Some(SettingsDialog::EditProfile { draft }) => {
-                self.mount_profile_dialog(host, width, height, theme, font, draft)
-            }
-            Some(SettingsDialog::DeleteProfile { name, error, .. }) => {
-                self.mount_delete_dialog(host, width, height, theme, font, name, error.as_deref())
-            }
-            None => host,
-        }
-    }
-
-    fn mount_message_dialog(
-        &self,
-        host: View,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        dialog_key: &str,
-        title_text: &str,
-        body_text: &str,
-        buttons: &[(&str, &str, ColorRole)],
-    ) -> View {
-        let Some(modal) = self.dialog.as_ref() else {
-            return host;
-        };
-        let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) =
-            modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width))
-        else {
-            return host;
-        };
-        let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
-        let title_format = TextFormat {
-            weight: 600.0,
-            line_height: Some(28.0 / 20.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let body_format = TextFormat {
-            line_height: Some(18.0 / 13.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let title_height = measure_styled(
-            font,
-            theme,
-            title_text,
-            20.0,
-            content_width,
-            Some(title_format),
-        )
-        .height
-        .max(28.0);
-        let body_height = measure_styled(
-            font,
-            theme,
-            body_text,
-            13.0,
-            content_width,
-            Some(body_format),
-        )
-        .height
-        .max(18.0);
-        let metrics = DialogChildMetrics {
-            icon_height: None,
-            title_height: f64::from(title_height),
-            content_height: f64::from(body_height),
-            actions_height: 32.0,
-        };
-        let action_width = |caption: &str, font: &mut CpuRenderer| -> f32 {
-            let format = TextFormat {
-                weight: 500.0,
-                line_height: Some(18.0 / 13.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            };
-            measure_styled(font, theme, caption, 13.0, None, Some(format)).width + 20.0
-        };
-        let actions: Vec<AppDialogAction> = buttons
-            .iter()
-            .map(|(key, label, color)| {
-                let width = action_width(label, font);
-                AppDialogAction {
-                    view: dialog_action(key, label, *color, width),
-                    width,
-                }
-            })
-            .collect();
-        let intrinsic = DrawSize::new(
-            360.0,
-            AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
-        );
-        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
-            return host;
-        };
-        let body_size = Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
-        let dialog = AppMaterialDialog {
-            semantic_title: title_text.into(),
-            ..AppMaterialDialog::default()
-        };
-        let title = text(
-            &format!("{dialog_key}.title"),
-            title_text,
-            20.0,
-            ColorRole::OnSurface,
-            true,
-        )
-        .with_text_format(title_format);
-        let explanation = text(
-            &format!("{dialog_key}.explanation"),
-            body_text,
-            13.0,
-            ColorRole::OnSurface,
-            false,
-        )
-        .with_text_format(body_format);
-        let child = dialog.view(
-            dialog_key,
-            body_size,
-            metrics,
-            None,
-            title,
-            explanation,
-            actions,
-        );
-        modal.mount_at_width(
-            dialog_key,
-            host,
-            child,
-            viewport,
-            intrinsic,
-            f64::from(width),
-        )
-    }
-
-    fn mount_profile_dialog(
-        &self,
-        host: View,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        draft: &ProfileDraft,
-    ) -> View {
-        let Some(modal) = self.dialog.as_ref() else {
-            return host;
-        };
-        let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) =
-            modal.geometry_at_width(viewport, DrawSize::new(520.0, 0.0), f64::from(width))
-        else {
-            return host;
-        };
-        let content_width = (probe.body.width() - 48.0).max(200.0) as f32;
-        let title_format = TextFormat {
-            weight: 600.0,
-            line_height: Some(28.0 / 20.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let action_width = |caption: &str, font: &mut CpuRenderer| -> f32 {
-            let format = TextFormat {
-                weight: 500.0,
-                line_height: Some(18.0 / 13.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            };
-            measure_styled(font, theme, caption, 13.0, None, Some(format)).width + 20.0
-        };
-        let cancel_width = action_width("取消", font);
-        let save_width = action_width("保存", font);
-        let actions = vec![
-            AppDialogAction {
-                view: dialog_action(
-                    "translation.profile.cancel",
-                    "取消",
-                    ColorRole::Primary,
-                    cancel_width,
-                ),
-                width: cancel_width,
-            },
-            AppDialogAction {
-                view: dialog_action(
-                    "translation.profile.save",
-                    "保存",
-                    ColorRole::Primary,
-                    save_width,
-                ),
-                width: save_width,
-            },
-        ];
-        let mut fields: Vec<View> = vec![
-            input(
-                "translation.profile.name",
-                "名称",
-                &draft.name,
-                "请输入名称",
-                false,
-            ),
-            chip_choice(
-                "translation.profile.provider",
-                &draft.provider,
-                &[
-                    ("openai-compatible", "OpenAI 兼容"),
-                    ("luna-http", "LunaTranslator 本地服务"),
-                ],
-                font,
-            ),
-            supporting("translation.profile.ocr-helper", "文字识别方式"),
-            chip_choice(
-                "translation.profile.ocr",
-                &draft.ocr_mode,
-                &[
-                    ("remote-provider", "服务端 OCR / 视觉模型"),
-                    ("on-device", "本机离线 OCR"),
-                ],
-                font,
-            ),
-            input(
-                "translation.profile.endpoint",
-                if draft.provider == "luna-http" {
-                    "Luna 服务地址"
-                } else {
-                    "API 地址"
-                },
-                &draft.endpoint,
-                if draft.provider == "luna-http" {
-                    "http://127.0.0.1:"
-                } else {
-                    "https://api.example.com/v1"
-                },
-                false,
-            ),
-        ];
-        if draft.provider == "openai-compatible" {
-            fields.push(input(
-                "translation.profile.model",
-                "模型",
-                &draft.model,
-                "请输入模型名称",
-                false,
-            ));
-            fields.push(input(
-                "translation.profile.credential",
-                "API 凭据",
-                &draft.credential,
-                if draft.credential_stored {
-                    "已保存；留空保持不变"
-                } else {
-                    "输入后保存"
-                },
-                false,
-            ));
-        } else {
-            if draft.ocr_mode == "remote-provider" {
-                fields.push(input(
-                    "translation.profile.luna_ocr_id",
-                    "OCR ID（可选）",
-                    &draft.luna_ocr_id,
-                    "",
-                    false,
-                ));
-            }
-            fields.push(input(
-                "translation.profile.luna_translator_id",
-                "翻译器 ID（可选）",
-                &draft.luna_translator_id,
-                "",
-                false,
-            ));
-        }
-        let language_row = View::group(
-            "translation.profile.languages",
-            [
-                input(
-                    "translation.profile.source_language",
-                    "源语言",
-                    &draft.source_language,
-                    "auto",
-                    false,
-                )
-                .with_layout(Layout {
-                    grow: 1.0,
-                    width: None,
-                    ..Layout::default()
-                }),
-                input(
-                    "translation.profile.target_language",
-                    "目标语言",
-                    &draft.target_language,
-                    "简体中文",
-                    false,
-                )
-                .with_layout(Layout {
-                    grow: 1.0,
-                    width: None,
-                    ..Layout::default()
-                }),
-            ],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            gap: 12.0,
-            width: Some(content_width),
-            ..Layout::default()
-        });
-        fields.push(language_row);
-        let mut content_height = 500.0;
-        if draft.provider == "openai-compatible" && draft.ocr_mode == "remote-provider" {
-            fields.push(input(
-                "translation.profile.system_prompt",
-                "系统提示词",
-                &draft.system_prompt,
-                "",
-                true,
-            ));
-            content_height += 112.0;
-        }
-        if let Some(error) = &draft.error {
-            fields.push(text(
-                "translation.profile.error",
-                error,
-                13.0,
-                ColorRole::Error,
-                false,
-            ));
-            content_height += 24.0;
-        }
-        let content = View::group("translation.profile.form", fields).with_layout(Layout {
-            width: Some(content_width),
-            gap: 12.0,
-            stretch_children: true,
-            ..Layout::default()
-        });
-        let metrics = DialogChildMetrics {
-            icon_height: None,
-            title_height: 28.0,
-            content_height,
-            actions_height: 32.0,
-        };
-        let intrinsic = DrawSize::new(
-            520.0,
-            AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
-        );
-        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
-            return host;
-        };
-        let title_text = if draft.editing {
-            "编辑 API"
-        } else {
-            "添加 API"
-        };
-        let dialog = AppMaterialDialog {
-            semantic_title: title_text.into(),
-            ..AppMaterialDialog::default()
-        };
-        let title = text(
-            "translation.profile.title",
-            title_text,
-            20.0,
-            ColorRole::OnSurface,
-            true,
-        )
-        .with_text_format(title_format);
-        let child = dialog.view(
-            "translation.profile.dialog",
-            Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32),
-            metrics,
-            None,
-            title,
-            content,
-            actions,
-        );
-        modal.mount_at_width(
-            "translation.profile.dialog",
-            host,
-            child,
-            viewport,
-            intrinsic,
-            f64::from(width),
-        )
-    }
-
-    fn mount_delete_dialog(
-        &self,
-        host: View,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        name: &str,
-        error: Option<&str>,
-    ) -> View {
-        let Some(modal) = self.dialog.as_ref() else {
-            return host;
-        };
-        let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) =
-            modal.geometry_at_width(viewport, DrawSize::new(360.0, 0.0), f64::from(width))
-        else {
-            return host;
-        };
-        let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
-        let body_text = format!("“{name}”及其本机凭据将被删除。");
-        let body_format = TextFormat {
-            line_height: Some(18.0 / 13.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let body_height = measure_styled(
-            font,
-            theme,
-            &body_text,
-            13.0,
-            content_width,
-            Some(body_format),
-        )
-        .height
-        .max(18.0);
-        let action_width = |caption: &str, font: &mut CpuRenderer| -> f32 {
-            let format = TextFormat {
-                weight: 500.0,
-                line_height: Some(18.0 / 13.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            };
-            measure_styled(font, theme, caption, 13.0, None, Some(format)).width + 20.0
-        };
-        let cancel_width = action_width("取消", font);
-        let delete_width = action_width("删除", font);
-        let actions = vec![
-            AppDialogAction {
-                view: dialog_action(
-                    "translation.profile.confirm_cancel",
-                    "取消",
-                    ColorRole::Primary,
-                    cancel_width,
-                ),
-                width: cancel_width,
-            },
-            AppDialogAction {
-                view: dialog_action(
-                    "translation.profile.confirm_delete",
-                    "删除",
-                    ColorRole::Error,
-                    delete_width,
-                ),
-                width: delete_width,
-            },
-        ];
-        let metrics = DialogChildMetrics {
-            icon_height: None,
-            title_height: 28.0,
-            content_height: f64::from(body_height) + if error.is_some() { 22.0 } else { 0.0 },
-            actions_height: 32.0,
-        };
-        let intrinsic = DrawSize::new(
-            360.0,
-            AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
-        );
-        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
-            return host;
-        };
-        let body = text(
-            "translation.profile.delete-body",
-            &body_text,
-            13.0,
-            ColorRole::OnSurface,
-            false,
-        )
-        .with_text_format(body_format);
-        let content = if let Some(error) = error {
-            View::group(
-                "translation.profile.delete-content",
-                [
-                    body,
-                    text(
-                        "translation.profile.delete-error",
-                        error,
-                        13.0,
-                        ColorRole::Error,
-                        false,
-                    ),
-                ],
-            )
-            .with_layout(Layout {
-                gap: 6.0,
-                ..Layout::default()
-            })
-        } else {
-            body
-        };
-        let dialog = AppMaterialDialog {
-            semantic_title: "删除 API 配置？".into(),
-            ..AppMaterialDialog::default()
-        };
-        let title = text(
-            "translation.profile.delete-title",
-            "删除 API 配置？",
-            20.0,
-            ColorRole::OnSurface,
-            true,
-        );
-        let child = dialog.view(
-            "translation.profile.delete-dialog",
-            Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32),
-            metrics,
-            None,
-            title,
-            content,
-            actions,
-        );
-        modal.mount_at_width(
-            "translation.profile.delete-dialog",
-            host,
-            child,
-            viewport,
-            intrinsic,
-            f64::from(width),
-        )
-    }
-
     pub fn mount_overlay(
         &mut self,
         host: View,
@@ -2888,7 +1381,7 @@ impl SettingsUi {
             let mut measure = |label: &str, mut style: TextStyle| {
                 style.size = theme.text_dp(style.size);
                 let metrics = font.measure_styled_text(label, style);
-                DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
+                DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
             };
             if let Some(overlay) =
                 state
@@ -2911,6 +1404,7 @@ impl SettingsUi {
     }
 
     pub fn sync_overlay_snapshot(&mut self, snapshot: &Snapshot) -> bool {
+        self.palette.sync(snapshot);
         let mut changed = false;
         for state in self.dropdowns.values_mut() {
             let trigger_key = format!("{}/trigger", state.base);
@@ -2998,19 +1492,25 @@ impl SettingsUi {
                 "touch" => self.touch(settings, row_width, theme, font, reduce_motion),
                 "wine" => self.wine(settings, row_width, theme, font, reduce_motion),
                 "pcEngine" => vec![
-                    AppSettingsTile::new("打开 PC 引擎设置")
-                        .subtitle(
-                            "启动、容器、GPU、DirectX、兼容性、备份、运行组件、开发者与推荐方案",
-                        )
-                        .icon(MaterialIcon::DeveloperBoard)
-                        .open("settings.pc-engine.open", "打开"),
-                    settings_info_row(
-                        AppConsistentSize::default(),
+                    info_tile(
+                        row_width,
+                        theme,
+                        font,
+                        "settings.pc-engine",
+                        "打开 PC 引擎设置",
+                        "启动、容器、GPU、DirectX、兼容性、备份、运行组件、开发者与推荐方案",
+                        Some(MaterialIcon::DeveloperBoard),
+                        true,
+                    ),
+                    info_tile(
+                        row_width,
+                        theme,
+                        font,
                         "settings.pc-engine.manifest-note",
                         "引擎文件状态以构件清单为准",
-                        Some("缺少 DXVK、VKD3D 或启动证明时明确显示未安装/待验证，不伪装可用"),
-                        None,
+                        "缺少 DXVK、VKD3D 或启动证明时明确显示未安装/待验证，不伪装可用",
                         Some(MaterialIcon::VerifiedOutlined),
+                        false,
                     ),
                 ],
                 _ => Vec::new(),
@@ -3043,12 +1543,21 @@ impl SettingsUi {
                 } else {
                     "动画开启"
                 };
-                let acrylic = if settings.windows_acrylic_enabled {
+                #[cfg(target_os = "android")]
+                let background = if settings.android_material_you_enabled
+                    && crate::android_host::wallpaper_accent().is_some()
+                {
+                    "Material You"
+                } else {
+                    "固定配色"
+                };
+                #[cfg(not(target_os = "android"))]
+                let background = if settings.windows_acrylic_enabled {
                     "Desktop Acrylic 偏好已保存"
                 } else {
                     "普通窗口背景"
                 };
-                format!("{preset} · {motion} · {acrylic}")
+                format!("{preset} · {motion} · {background}")
             }
             "display" => format!(
                 "{} · {}",
@@ -3079,7 +1588,7 @@ impl SettingsUi {
             .into(),
             "floatingMenu" => settings.floating_ball_label(),
             "screenTranslation" => "OpenAI 兼容 API · LunaTranslator 本地服务".into(),
-            "virtualControls" => settings.virtual_controls_label(),
+            "virtualControls" => settings.virtual_controls_settings_label(),
             "touch" => settings.touch_label(),
             "wine" => format!(
                 "Native Wine 11 / WineAndroid 系统图形栈 · {}",
@@ -3101,16 +1610,14 @@ impl SettingsUi {
         font: &mut CpuRenderer,
         reduce_motion: bool,
     ) -> Vec<View> {
-        let mut rows = vec![color_preset_row(settings, row_width, font)];
-        rows.push(AppSettingsTile::new("界面文字缩放").slider_with_label(
-            "settings.text_scale",
-            settings.text_scale,
-            0.85,
-            1.5,
-            0.05,
-            format!("{:.0}%", settings.text_scale * 100.0),
-        ));
+        let mut rows = vec![self.palette.view(settings, row_width, theme, font)];
+        if crate::game_launcher_layout::DESKTOP_LAYOUT {
+            rows.push(appearance::text_scale_row(settings, row_width, theme, font));
+        }
         rows.push(toggle(
+            row_width,
+            theme,
+            font,
             "appearance.follow_system_theme",
             "跟随系统主题",
             "系统切换时自动同步明暗色；关闭后使用浅色主题。",
@@ -3118,6 +1625,9 @@ impl SettingsUi {
             settings.follow_system_theme,
         ));
         rows.push(toggle(
+            row_width,
+            theme,
+            font,
             "appearance.reduce_motion",
             "减少动画",
             if settings.reduce_motion {
@@ -3150,13 +1660,39 @@ impl SettingsUi {
             font,
             reduce_motion,
         ));
+        #[cfg(target_os = "windows")]
         rows.push(toggle(
+            row_width,
+            theme,
+            font,
             "appearance.acrylic",
             "Windows 亚克力背景",
-            "保留偏好；当前使用 CPU 渲染表面，需窗口合成确认后才显示为已应用。",
+            "保留亚克力偏好，窗口合成未启用时使用普通背景。",
             Some(MaterialIcon::BlurOnOutlined),
             settings.windows_acrylic_enabled,
         ));
+        #[cfg(target_os = "android")]
+        {
+            let available = crate::android_host::wallpaper_accent().is_some();
+            let note = if available {
+                "使用系统壁纸生成的动态配色。"
+            } else {
+                "当前设备不支持系统动态配色。"
+            };
+            rows.push(
+                toggle(
+                    row_width,
+                    theme,
+                    font,
+                    "appearance.material_you",
+                    "Material You",
+                    note,
+                    Some(MaterialIcon::ColorLensOutlined),
+                    available && settings.android_material_you_enabled,
+                )
+                .disabled(!available),
+            );
+        }
         rows
     }
 
@@ -3178,6 +1714,9 @@ impl SettingsUi {
         );
         vec![
             toggle(
+                row_width,
+                theme,
+                font,
                 "display.screen_adaptive",
                 "屏幕自适应",
                 settings.display_tuning_label(),
@@ -3185,6 +1724,9 @@ impl SettingsUi {
                 settings.screen_adaptive_enabled,
             ),
             toggle(
+                row_width,
+                theme,
+                font,
                 "display.auto_landscape",
                 "自动横屏",
                 format!(
@@ -3216,13 +1758,14 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            settings_field(
                 "settings.display.graphics-evidence-info",
+                row_width,
                 "客户端渲染证据",
-                Some("平台能力与运行证明由实际引擎启动日志提供；本页只保存用户偏好。"),
+                &settings.client_graphics_evidence(),
                 None,
-                None,
+                theme,
+                font,
             ),
             self.dropdown_row(
                 "display.vsync",
@@ -3236,9 +1779,12 @@ impl SettingsUi {
                 reduce_motion,
             ),
             toggle(
+                row_width,
+                theme,
+                font,
                 "display.graphics_evidence",
                 "图形证据导出",
-                settings.keyboard_policy_label(),
+                settings.graphics_policy_label(),
                 None,
                 settings.graphics_evidence_export_enabled,
             ),
@@ -3254,12 +1800,14 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> Vec<View> {
         vec![
-            metrics_strip(settings),
-            toggle(
+            metrics_strip(settings, row_width, theme, font),
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "performance.fps_limit",
                 "帧率限制",
                 settings.fps_limit_label(),
-                None,
                 settings.fps_limit_enabled,
             ),
             self.dropdown_row(
@@ -3317,32 +1865,40 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "performance.low_latency",
                 "低延迟",
                 settings.performance_label(),
-                None,
                 settings.low_latency_mode,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "performance.battery_saver",
                 "省电",
                 "",
-                None,
                 settings.battery_saver_mode,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "performance.low_memory",
                 "低内存模式",
                 settings.performance_tuning_label(),
-                None,
                 settings.low_memory_mode,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "performance.package_size_optimization",
                 "体积优化开关",
                 settings.package_size_optimization_label(),
-                None,
                 settings.package_size_optimization_enabled,
             ),
         ]
@@ -3368,23 +1924,27 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            AppSettingsTile::new("空间超分强度").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "空间超分强度",
                 "upscale.sharpness",
                 settings.upscale_sharpness_percent as f32,
                 0.0,
                 100.0,
-                1.0,
                 format!("{}%", settings.upscale_sharpness_percent),
             ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            info_tile(
+                row_width,
+                theme,
+                font,
                 "settings.upscale.info",
                 "原生实时超分",
-                Some(
-                    "Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在 API 33+ 通过 AGSL 执行。每次运行都会记录输入/输出校验和与实际处理计数；不支持时直接关闭并报告原因。",
-                ),
-                None,
+                &format!("{}
+Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在 API 33+ 通过 AGSL 执行。每次运行都会记录输入/输出校验和与实际处理计数；不支持时直接关闭并报告原因。", settings.upscale_availability_reason()),
                 Some(MaterialIcon::Memory),
+                false,
             ),
         ]
     }
@@ -3457,18 +2017,18 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            info_tile(
+                row_width,
+                theme,
+                font,
                 "settings.interpolation.info",
                 settings_model::label(
                     settings_model::dropdown_options("interpolation.mode"),
                     &settings.frame_interpolation_mode,
                 ),
-                Some(
-                    "帧混合、运动自适应与块运动补偿都会生成新的中间帧，并用原生合成帧计数和校验和验真；不可用平台失败关闭。RIFE 本地模型属于运行组件的离线文件插帧工具，不冒充实时驱动插帧。",
-                ),
-                None,
+                &settings.interpolation_description(),
                 Some(MaterialIcon::SlowMotionVideo),
+                false,
             ),
         ]
     }
@@ -3482,20 +2042,26 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> Vec<View> {
         vec![
-            AppSettingsTile::new("悬浮球透明度").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "悬浮球透明度",
                 "floating.opacity",
                 settings.floating_ball_opacity as f32,
                 0.45,
                 1.0,
-                0.01,
                 format!("{:.2}", settings.floating_ball_opacity),
             ),
-            AppSettingsTile::new("悬浮球大小").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "悬浮球大小",
                 "floating.scale",
                 settings.floating_ball_scale as f32,
                 0.75,
                 1.35,
-                0.01,
                 format!("{:.2}", settings.floating_ball_scale),
             ),
             self.dropdown_row(
@@ -3509,27 +2075,35 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "floating.side_bar_enabled",
                 "游戏内功能栏",
                 settings.runtime_side_bar_label(),
-                None,
                 settings.runtime_side_bar_enabled,
             ),
-            AppSettingsTile::new("功能栏宽度").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "功能栏宽度",
                 "floating.side_bar_width",
                 settings.runtime_side_bar_width as f32,
                 260.0,
                 420.0,
-                1.0,
                 format!("{:.0}px", settings.runtime_side_bar_width),
             ),
-            AppSettingsTile::new("功能栏透明度").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "功能栏透明度",
                 "floating.side_bar_opacity",
                 settings.runtime_side_bar_opacity as f32,
                 0.72,
                 1.0,
-                0.01,
                 format!("{:.2}", settings.runtime_side_bar_opacity),
             ),
             self.dropdown_row(
@@ -3566,12 +2140,62 @@ impl SettingsUi {
             .into_iter()
             .map(|value| (value.to_string(), value.to_string()))
             .collect();
-        let mut rows = vec![
-            AppSettingsTile::new("自动翻译")
-                .subtitle("Windows 与 Android Wine 按间隔识别；相同画面不会重复请求。")
-                .icon(MaterialIcon::Translate)
-                .disabled(!has_profiles)
-                .switch_list_tile("translation.auto", translation.auto_translate_enabled),
+        let mut opaque = text(
+            "translation.opacity",
+            "不透明",
+            12.0,
+            ColorRole::OnSurfaceVariant,
+            false,
+        );
+        let tone = TextFormat {
+            font_size: Some(12.0),
+            line_height: Some(16.0 / 12.0),
+            platform_even_leading: true,
+            ..TextFormat::default()
+        };
+        let size = measure_styled(font, theme, "不透明", 12.0, None, Some(tone));
+        opaque.text_format = Some(tone);
+        opaque.layout.width = Some(size.width.ceil());
+        opaque.layout.height = Some(size.height);
+        let mut add = crate::game_launcher_layout::MaterialIconButton::new(
+            "translation.add",
+            "添加 API",
+            MaterialIcon::AddRounded,
+        )
+        .page_action();
+        let add_size = add.layout.width.unwrap_or(48.0);
+        let radius = add_size * 0.5;
+        let bg = View::new(
+            "translation.add.background",
+            Widget::Surface {
+                color: ColorRole::SecondaryContainer,
+                radius,
+            },
+        )
+        .with_layout(Layout {
+            width: Some(add_size),
+            height: Some(add_size),
+            absolute: Some(rustui::core::AbsolutePosition {
+                left: 0.0,
+                top: 0.0,
+            }),
+            ..Layout::default()
+        })
+        .with_semantics_excluded()
+        .with_input_excluded();
+        add.children.insert(0, bg);
+        let mut controls = vec![
+            translation_toggle(
+                "translation.auto",
+                "自动翻译",
+                "Windows 与 Android Wine 按间隔识别；相同画面不会重复请求。",
+                MaterialIcon::Translate,
+                translation.auto_translate_enabled,
+                has_profiles,
+                row_width,
+                theme,
+                font,
+            ),
             self.dropdown_row_choices(
                 "translation.interval",
                 "settings.field.translation.interval",
@@ -3585,21 +2209,27 @@ impl SettingsUi {
                 reduce_motion,
                 interval_choices,
             ),
-            AppSettingsTile::new("覆盖原文文字")
-                .subtitle("只按 OCR 的真实文字框替换原像素；没有坐标时不创建伪造字幕框。")
-                .icon(MaterialIcon::LayersOutlined)
-                .disabled(!has_profiles)
-                .switch_list_tile(
-                    "translation.replace_regions",
-                    translation.replace_text_regions_enabled,
-                ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            translation_toggle(
+                "translation.replace_regions",
+                "覆盖原文文字",
+                "只按 OCR 的真实文字框替换原像素；没有坐标时不创建伪造字幕框。",
+                MaterialIcon::LayersOutlined,
+                translation.replace_text_regions_enabled,
+                has_profiles,
+                row_width,
+                theme,
+                font,
+            ),
+            trailing_tile(
                 "translation.overlay-opacity",
                 "原文遮盖背景",
-                Some("区域替换始终使用不透明背景，确保图片中的原文字像素被完整遮盖。"),
-                Some("不透明"),
-                Some(MaterialIcon::OpacityOutlined),
+                "区域替换始终使用不透明背景，确保图片中的原文字像素被完整遮盖。",
+                MaterialIcon::OpacityOutlined,
+                opaque,
+                row_width,
+                theme,
+                font,
+                true,
             ),
             self.dropdown_row_choices(
                 "translation.max_regions",
@@ -3614,21 +2244,39 @@ impl SettingsUi {
                 reduce_motion,
                 region_choices,
             ),
-            AppSettingsTile::new("API 配置")
-                .subtitle(if has_profiles {
+            View::new("translation.divider", Widget::Divider).with_layout(Layout {
+                width: Some(row_width),
+                height: Some(1.0),
+                ..Layout::default()
+            }),
+            trailing_tile(
+                "translation.profiles",
+                "API 配置",
+                &if has_profiles {
                     format!("{} 个配置", translation.profiles.len())
                 } else {
-                    "尚未添加；凭据只保存在系统安全存储。".into()
-                })
-                .icon(MaterialIcon::KeyOutlined)
-                .open("translation.add", "添加 API"),
+                    "尚未添加；凭据只保存在系统安全存储。".to_string()
+                },
+                MaterialIcon::KeyOutlined,
+                add,
+                row_width,
+                theme,
+                font,
+                true,
+            ),
         ];
-        if translation.profiles.is_empty() {
-            rows.push(supporting(
-                "translation.empty",
-                "可连接 OpenAI 兼容视觉模型，或本机 LunaTranslator HTTP 服务。",
-            ));
-        } else {
+        if !has_profiles {
+            controls.push(translation_help(row_width, theme, font));
+        }
+        let mut rows = vec![
+            View::group("screen-translation-settings-panel", controls).with_layout(Layout {
+                width: Some(row_width),
+                gap: 0.0,
+                stretch_children: true,
+                ..Layout::default()
+            }),
+        ];
+        if has_profiles {
             for profile in &translation.profiles {
                 let selected = translation.active_profile_id.as_deref() == Some(&profile.id);
                 rows.push(
@@ -3665,7 +2313,7 @@ impl SettingsUi {
                         ],
                     )
                     .with_layout(Layout {
-                        direction: Direction::Row,
+                        direction: Direction::Wrap,
                         padding: 6.0,
                         gap: 8.0,
                         ..Layout::default()
@@ -3692,15 +2340,23 @@ impl SettingsUi {
     ) -> Vec<View> {
         let enabled = settings.virtual_controls_enabled;
         let mut rows = vec![
-            AppSettingsTile::new("虚拟控制方案编辑器")
-                .subtitle("打开方案列表，编辑布局、控件、手势与保存状态")
-                .icon(MaterialIcon::DashboardCustomizeOutlined)
-                .open("settings.virtual-controls.editor", "打开"),
-            toggle(
+            info_tile(
+                row_width,
+                theme,
+                font,
+                "settings.virtual-controls.editor",
+                "虚拟控制方案编辑器",
+                "新建、复制、导入导出并拖拽编辑按钮、摇杆、触摸板与组合键",
+                Some(MaterialIcon::DashboardCustomizeOutlined),
+                true,
+            ),
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "virtual.enabled",
                 "启用虚拟按键",
-                settings.virtual_controls_label(),
-                None,
+                settings.virtual_controls_settings_label(),
                 enabled,
             ),
             self.dropdown_row(
@@ -3725,63 +2381,82 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            AppSettingsTile::new("按键透明度").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "按键透明度",
                 "virtual.opacity",
                 settings.virtual_controls_opacity as f32,
                 0.35,
                 1.0,
-                0.01,
                 format!("{:.2}", settings.virtual_controls_opacity),
             ),
-            AppSettingsTile::new("按键大小").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "按键大小",
                 "virtual.scale",
                 settings.virtual_controls_scale as f32,
                 0.75,
                 1.35,
-                0.01,
                 format!("{:.2}", settings.virtual_controls_scale),
             ),
-            AppSettingsTile::new("安全边距").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "安全边距",
                 "virtual.safe_margin",
                 settings.virtual_controls_safe_margin as f32,
                 8.0,
                 48.0,
-                1.0,
                 format!("{:.0}px", settings.virtual_controls_safe_margin),
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "virtual.haptic",
                 "按键触感",
                 "",
-                None,
                 settings.virtual_controls_haptic_feedback_enabled,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "virtual.edit_mode",
                 "拖拽编辑布局",
                 "运行时允许拖拽微调按键位置；关闭时锁定 Moonlight/阿西西预设",
-                None,
                 settings.virtual_controls_edit_mode_enabled,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "virtual.combo_keys",
                 "组合键层",
                 "保留 A+B、Start/Menu 等组合键映射入口，平台壳只负责注入",
-                None,
                 settings.virtual_controls_combo_keys_enabled,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "virtual.long_press",
                 "长按保持",
                 "按住按钮持续注入 key down，松手统一 key up，适配 Galgame 菜单与手柄动作",
-                None,
                 settings.virtual_controls_long_press_enabled,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "virtual.rapid_fire",
                 "连发层",
                 "为 A/B/确认键预留连发节奏，平台不支持时 fail-fast 记录而不伪装输入",
-                None,
                 settings.virtual_controls_rapid_fire_enabled,
             ),
             self.dropdown_row(
@@ -3851,42 +2526,54 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            info_tile(
+                row_width,
+                theme,
+                font,
                 "settings.touch.description",
                 settings.touch_mode_label(),
-                Some(settings.touch_description()),
-                None,
+                settings.touch_description(),
                 Some(MaterialIcon::MouseOutlined),
+                false,
             ),
-            AppSettingsTile::new("触屏灵敏度").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "触屏灵敏度",
                 "touch.sensitivity",
                 settings.touch_sensitivity as f32,
                 0.5,
                 2.0,
-                0.01,
                 format!("{:.2}", settings.touch_sensitivity),
             ),
-            AppSettingsTile::new("触屏死区").slider_with_label(
+            slider_row(
+                row_width,
+                theme,
+                font,
+                "触屏死区",
                 "touch.dead_zone",
                 settings.touch_dead_zone as f32,
                 0.0,
                 24.0,
-                0.1,
                 format!("{:.1}", settings.touch_dead_zone),
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "touch.gesture_menu",
                 "边缘手势菜单",
                 "",
-                None,
                 settings.touch_gesture_menu_enabled,
             ),
-            toggle(
+            category_toggle(
+                row_width,
+                theme,
+                font,
                 "touch.haptic",
                 "触屏触感",
                 "",
-                None,
                 settings.touch_haptic_feedback_enabled,
             ),
         ]
@@ -3901,21 +2588,25 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> Vec<View> {
         vec![
-            settings_info_row(
-                AppConsistentSize::default(),
+            info_tile(
+                row_width,
+                theme,
+                font,
                 "settings.wine.layer",
                 "兼容层：Native Wine 11（当前构件）",
-                Some("当前 APK 不包含可切换的 Wine Staging/Proton 载荷"),
-                None,
+                "当前 APK 不包含可切换的 Wine Staging/Proton 载荷",
                 Some(MaterialIcon::LockOutline),
+                false,
             ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            info_tile(
+                row_width,
+                theme,
+                font,
                 "settings.wine.graphics",
                 "图形驱动：WineAndroid 系统图形栈（固定）",
-                Some("未接入 Turnip/Zink、VirGL、Venus、ANGLE 或软件驱动切换"),
-                None,
+                "未接入 Turnip/Zink、VirGL、Venus、ANGLE 或软件驱动切换",
                 Some(MaterialIcon::DeveloperBoard),
+                false,
             ),
             self.dropdown_row(
                 "wine.directx",
@@ -3928,13 +2619,15 @@ impl SettingsUi {
                 font,
                 reduce_motion,
             ),
-            settings_info_row(
-                AppConsistentSize::default(),
+            info_tile(
+                row_width,
+                theme,
+                font,
                 "settings.wine.config",
                 "Wine 配置",
-                Some(&settings.wine_detail_label()),
+                &settings.wine_detail_label(),
                 None,
-                None,
+                false,
             ),
         ]
     }
@@ -3993,6 +2686,39 @@ impl SettingsUi {
             .collect();
         let item_ids: Vec<String> = items.iter().map(|item| item.value.clone()).collect();
         let viewport = self.viewport;
+        let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+        let start = if desktop { 10.0 } else { 16.0 };
+        let end = if desktop { 10.0 } else { 24.0 };
+        let leading = match field {
+            "appearance.page_animation" => Some(MaterialIcon::ViewCarouselOutlined),
+            "appearance.top_animation" => Some(MaterialIcon::OpenInNewOutlined),
+            "translation.interval" => Some(MaterialIcon::TimerOutlined),
+            "translation.max_regions" => Some(MaterialIcon::ViewQuiltOutlined),
+            _ => None,
+        };
+        // Match the dropdown's own 12dp start, 8dp gap, 20dp arrow and 12dp
+        // end padding. Keep subpixel width through text fitting: rounding the
+        // label before comparing against its own space can truncate "4 s".
+        let trigger_width = if leading.is_some() {
+            let selected = items
+                .iter()
+                .find(|item| item.value == current)
+                .map_or("请选择", |item| item.label.as_str());
+            let label_width = measure_styled(
+                font,
+                theme,
+                selected,
+                14.0,
+                None,
+                Some(dropdown_text_format()),
+            )
+            .width;
+            (f64::from(label_width) + 52.0)
+                .max(66.0)
+                .min((f64::from(width) * 0.45).max(1.0))
+        } else {
+            f64::from((width - start - end).max(1.0))
+        };
         let state =
             self.dropdowns
                 .entry(field.to_owned())
@@ -4000,7 +2726,7 @@ impl SettingsUi {
                     base: base.to_owned(),
                     menu: AppAnchoredDropdown::new(items.clone()),
                     item_ids: item_ids.clone(),
-                    trigger: Rect::new(0.0, 0.0, f64::from(width), 48.0),
+                    trigger: Rect::new(0.0, 0.0, trigger_width, 40.0),
                 });
         state.base = base.to_owned();
         state.item_ids = item_ids;
@@ -4009,7 +2735,7 @@ impl SettingsUi {
         state.menu.label = None;
         state.menu.placeholder = "请选择".into();
         state.menu.enabled = enabled;
-        let local = Rect::new(0.0, 0.0, f64::from(width), 48.0);
+        let local = Rect::new(0.0, 0.0, trigger_width, 40.0);
         let mut options = DropdownUiOptions::new(&state.base, local, viewport);
         options.reduced_motion = reduce_motion;
         options.item_ids = &state.item_ids;
@@ -4017,42 +2743,20 @@ impl SettingsUi {
         let mut measure = |label: &str, mut style: TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
+            DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
         };
-        let trigger =
+        let mut trigger =
             state
                 .menu
                 .trigger_view_styled(options, &DropdownUiContent::default(), &mut measure);
-        let mut labels = vec![text(
-            &format!("settings.field.{field}.title"),
-            title,
-            14.0,
-            ColorRole::OnSurface,
-            false,
-        )];
-        if !helper.is_empty() {
-            labels.push(supporting(
-                &format!("settings.field.{field}.helper"),
-                helper,
-            ));
+        if let Some(icon) = leading {
+            trigger.layout.width = Some(trigger_width as f32);
+            trigger.layout.height = Some(40.0);
+            return trailing_tile(
+                base, title, helper, icon, trigger, width, theme, font, enabled,
+            );
         }
-        View::group(
-            &format!("settings.field.{field}.row"),
-            [
-                View::group(format!("settings.field.{field}.labels"), labels).with_layout(Layout {
-                    gap: 2.0,
-                    ..Layout::default()
-                }),
-                trigger,
-            ],
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            padding: 12.0,
-            gap: 6.0,
-            ..Layout::default()
-        })
-        .disabled(!enabled)
+        settings_field(base, width, title, helper, Some(trigger), theme, font).disabled(!enabled)
     }
 }
 

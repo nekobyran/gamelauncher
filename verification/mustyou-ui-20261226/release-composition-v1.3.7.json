@@ -1,0 +1,30 @@
+{
+  "version": "1.3.7",
+  "launcherBytes": {
+    "MustYou-1.3.7-windows-x64.zip": 417993054,
+    "MustYou-1.3.7-android-arm64-v8a.apk": 480019070,
+    "MustYou-1.3.7-corresponding-source.zip": 13723970
+  },
+  "windowsExeBytes": 27296256,
+  "identicalAndroidTemplates": {
+    "wine-android-shell-arm64-v8a.apk": 368467967,
+    "krkr-android-shell-arm64-v8a.apk": 12484038
+  },
+  "identicalKrkrLibraries": {
+    "libc++_shared.so": 9236352,
+    "libSDL2.so": 7312112,
+    "libomp.so": 1233712,
+    "libengine_api.so": 45239792,
+    "libengine_api_compat.so": 5280
+  },
+  "androidArm64MinimumLoadAlignment": {
+    "libmlkit_google_ocr_pipeline.so": 16384,
+    "librustui.so": 16384,
+    "libc++_shared.so": 16384,
+    "libengine_api_compat.so": 16384,
+    "libengine_api.so": 16384,
+    "libomp.so": 16384,
+    "libSDL2.so": 16384
+  },
+  "extraEmbeddedApks": 0
+}

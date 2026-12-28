@@ -2,6 +2,8 @@ mod ai_workbench;
 mod ai_workbench_ui;
 #[cfg(target_os = "android")]
 mod android_host;
+mod android_package;
+mod apk_binary;
 mod app;
 mod browser_ui;
 mod catalog;
@@ -21,6 +23,10 @@ mod graphics_pipeline;
 mod home_ui;
 mod krkr_engine;
 mod krkr_runtime;
+mod local_vision;
+#[cfg(all(test, windows))]
+#[path = "../../../test/longterm/MustYouModelAcceptance.rs"]
+mod model_acceptance;
 mod local_cover;
 mod metadata_scraper;
 mod official_game_catalog;
@@ -30,12 +36,12 @@ mod package_editor;
 mod package_editor_ui;
 mod package_executor;
 mod package_history_ui;
-mod platform_launcher;
 mod pc_engine_asset_catalog;
 mod pc_engine_file_manager_ui;
 mod pc_engine_file_service;
 mod pc_engine_maintenance;
 mod pc_engine_settings;
+mod platform_launcher;
 mod resource_catalog_service;
 mod resource_detail;
 mod resource_detail_search;
@@ -58,6 +64,7 @@ mod runtime_overlay;
 mod runtime_overlay_launch;
 mod runtime_overlay_widgets;
 mod runtime_overlay_window;
+mod runtime_packaging_shell;
 mod scrape_select_ui;
 mod screen_translation;
 mod screen_translation_settings;
@@ -80,7 +87,23 @@ use rustui::{native::WindowApp, platform::RunOptions};
 use crate::app::LauncherApp;
 use crate::state::{AppSettings, AppState};
 
+fn launcher_options() -> RunOptions {
+    let options = RunOptions::new("Game Launcher", 1280.0, 820.0);
+    #[cfg(feature = "flutter-skia")]
+    let options = RunOptions {
+        renderer: rustui::platform::RendererKind::Skia,
+        ..options
+    };
+    options
+}
+
 pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--package-game")) {
+        let path = args.next().ok_or("--package-game 需要编辑器 JSON 文件")?;
+        package_executor::run_package_file(std::path::Path::new(&path))?;
+        return Ok(());
+    }
     #[cfg(windows)]
     if let Some(info) = crate::runtime_overlay_window::parse_overlay_info(std::env::args()) {
         crate::runtime_overlay_window::run_runtime_overlay(info)
@@ -88,7 +111,7 @@ pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let state = AppState::new(AppSettings::load());
-    LauncherApp::new(state).run(RunOptions::new("Game Launcher", 1280.0, 820.0))?;
+    LauncherApp::new(state).run(launcher_options())?;
     Ok(())
 }
 
@@ -100,9 +123,7 @@ pub fn android_main(android_app: rustui::platform::AndroidApp) {
         return;
     }
     let state = AppState::new(AppSettings::load());
-    if let Err(error) = LauncherApp::new(state)
-        .run_android(android_app, RunOptions::new("Game Launcher", 1280.0, 820.0))
-    {
+    if let Err(error) = LauncherApp::new(state).run_android(android_app, launcher_options()) {
         eprintln!("Must You Android host: {error}");
     }
 }

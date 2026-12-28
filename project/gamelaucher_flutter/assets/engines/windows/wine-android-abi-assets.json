@@ -1,0 +1,2358 @@
+{
+  "schema": 3,
+  "generatedAt": "2026-10-11 08:48:40 +08:00",
+  "engine": "windows-wine",
+  "sourceOfTruth": "native-wine-source",
+  "buildSystem": "official-wine-android",
+  "sourceRoot": "resource/code/windows-compat/wine",
+  "stagingRoot": "resource/code/windows-compat/wine-staging",
+  "wineVersion": "Wine version 11.11",
+  "wineCommit": "5c2b0ca0940875a89c305635988de19a539ba82f",
+  "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+  "source": {
+    "sourceOfTruth": "native-wine-source",
+    "sourceRoot": "resource/code/windows-compat/wine",
+    "stagingRoot": "resource/code/windows-compat/wine-staging",
+    "wineVersion": "Wine version 11.11",
+    "wineCommit": "5c2b0ca0940875a89c305635988de19a539ba82f",
+    "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+    "wineActivityJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineActivity.java",
+    "wineActivityJavaStructure": "bytes:size=136245;head=2F2A0D0A202A2057696E65416374697669747920636C6173730D0A202A0D0A20;tail=697369626C655F7265637420293B207D7D20293B0D0A202020207D0D0A7D0D0A",
+    "wineScreenTranslatorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineScreenTranslator.java",
+    "wineScreenTranslatorJavaStructure": "bytes:size=48788;head=2F2A0A202A204C61756E636865722D6F776E65642073637265656E207472616E;tail=29207B20737570657228206D65737361676520293B207D0A202020207D0A7D0A",
+    "nativeCodeAnchorSource": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+    "nativeCodeAnchorSourceStructure": "bytes:size=841;head=2F2A0A202A2047616D654C61756E63686572206E61746976652057696E652041;tail=657273696F6E28766F6964290A7B0A2020202072657475726E2031753B0A7D0A"
+  },
+  "license": {
+    "policy": "official Wine source license files are shipped as source trace evidence; do not redistribute Winlator APK/source as engine payload",
+    "wineLicense": "resource/code/windows-compat/wine/LICENSE",
+    "wineLicenseStructure": "bytes:size=841;head=436F707972696768742028632920313939332D32303236207468652057696E65;tail=722C20426F73746F6E2C204D412030323131302D313330312C205553412E0D0A",
+    "wineCopyingLib": "resource/code/windows-compat/wine/COPYING.LIB",
+    "wineCopyingLibStructure": "bytes:size=26936;head=09092020474E55204C45535345522047454E4552414C205055424C4943204C49;tail=0D0A0D0A54686174277320616C6C20746865726520697320746F206974210D0A",
+    "winlatorPolicy": "reference-only;no_external_bridge_package;no-winlator-apk-fallback"
+  },
+  "requiredRuntime": {
+    "schema": "native-wine-android-required-runtime/v1",
+    "runtimePayloadState": "required",
+    "androidAbis": [
+      "x86",
+      "x86_64",
+      "armeabi-v7a",
+      "arm64-v8a"
+    ],
+    "artifactManifest": "native-wine-artifact.json",
+    "launchProofManifest": "native-wine-launch-proof.json",
+    "nativeCodeAnchorLibrary": "libgamelaucherwineabi.so",
+    "requiredRuntimeFiles": [
+      "bin/wineserver",
+      "bin/wine",
+      "lib/wine/ntdll.so",
+      "lib/wine/win32u.so",
+      "lib/wine/wineandroid.so",
+      "lib/wine/winevulkan.so"
+    ],
+    "runtimePayloadPolicy": "runtimePayloadReady must come from staged official Wine APK/runtime payload evidence per ABI",
+    "launchProofPolicy": "native-wine-launch-proof.json is required before an ABI can be runnable"
+  },
+  "rendererBackends": {
+    "schema": "native-wine-renderer-backend-capability/v1",
+    "availabilityGate": "fail-fast-no-ui-ready-claim-without-runtime-payload-and-launch-proof",
+    "noUiClaimWithoutEvidence": true,
+    "source": "official-wine-runtime-plus-open-source-translator-payloads",
+    "backends": [
+      {
+        "id": "wined3d",
+        "label": "WineD3D/OpenGL",
+        "directxTranslator": "WineD3D",
+        "graphicsApi": "OpenGL/GDI",
+        "requiredRuntimeAssets": [
+          "wine_wined3d_opengl",
+          "platform_opengl_driver"
+        ],
+        "availability": "proof-required",
+        "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+      },
+      {
+        "id": "dxvk",
+        "label": "DXVK/Vulkan",
+        "directxTranslator": "DXVK",
+        "graphicsApi": "D3D9-D3D11 -> Vulkan",
+        "requiredRuntimeAssets": [
+          "dxvk_vulkan_translator",
+          "platform_vulkan_loader"
+        ],
+        "availability": "proof-required",
+        "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+      },
+      {
+        "id": "vkd3d-proton",
+        "label": "VKD3D-Proton/Vulkan",
+        "directxTranslator": "VKD3D-Proton",
+        "graphicsApi": "D3D12 -> Vulkan",
+        "requiredRuntimeAssets": [
+          "vkd3d_proton_translator",
+          "platform_vulkan_loader"
+        ],
+        "availability": "proof-required",
+        "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+      },
+      {
+        "id": "software-llvmpipe",
+        "label": "Software/LLVMpipe",
+        "directxTranslator": "WineD3D",
+        "graphicsApi": "software raster OpenGL",
+        "requiredRuntimeAssets": [
+          "mesa_llvmpipe",
+          "software_raster_runtime"
+        ],
+        "availability": "proof-required",
+        "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+      }
+    ]
+  },
+  "rendererBackendPayloadAudit": {
+    "schema": "native-wine-android-renderer-backend-payload-audit/v1",
+    "policy": "renderer backend options are selectable only when payload exists and matching device/driver/launch proof is captured; UI must not claim ready from payload-only evidence",
+    "targetBackends": [
+      "wined3d",
+      "dxvk",
+      "vkd3d-proton",
+      "software-llvmpipe"
+    ],
+    "slots": [
+      {
+        "abi": "x86",
+        "artifactPayload": "release/native_wine/android/x86/wine-debug.apk",
+        "apkEntryCount": 1093,
+        "backends": [
+          {
+            "id": "wined3d",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "assets/x86/lib/wine/i386-windows/wined3d.dll"
+            ],
+            "matchedEntries": "assets/x86/lib/wine/i386-windows/wined3d.dll",
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "payloadEvidence": "dxvk_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "DXVK dxgi/d3d9/d3d10/d3d11 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/dxvk/2.6.2/LICENSE",
+              "assets/translators/dxvk/2.6.2/payload.json",
+              "assets/translators/dxvk/2.6.2/x32/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x32/dxgi.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x64/dxgi.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "VKD3D-Proton D3D12 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/vkd3d-proton/2.14.1/COPYING",
+              "assets/translators/vkd3d-proton/2.14.1/LICENSE",
+              "assets/translators/vkd3d-proton/2.14.1/payload.json",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12core.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12core.dll",
+              "assets/translators/vkd3d-proton/3.0.1/COPYING",
+              "assets/translators/vkd3d-proton/3.0.1/LICENSE",
+              "assets/translators/vkd3d-proton/3.0.1/payload.json",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12core.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "payloadEvidence": "software_raster_payload_missing",
+            "payloadPresent": false,
+            "requiredEntries": [
+              "Mesa llvmpipe/lavapipe/swrast software renderer payload"
+            ],
+            "matchedEntries": [],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ],
+        "allBackendsRequireLaunchProof": true,
+        "noUiReadyClaim": true
+      },
+      {
+        "abi": "x86_64",
+        "artifactPayload": "release/native_wine/android/x86_64/wine-debug.apk",
+        "apkEntryCount": 1859,
+        "backends": [
+          {
+            "id": "wined3d",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "assets/x86_64/lib/wine/x86_64-windows/wined3d.dll"
+            ],
+            "matchedEntries": "assets/x86_64/lib/wine/x86_64-windows/wined3d.dll",
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "payloadEvidence": "dxvk_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "DXVK dxgi/d3d9/d3d10/d3d11 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/dxvk/2.6.2/LICENSE",
+              "assets/translators/dxvk/2.6.2/payload.json",
+              "assets/translators/dxvk/2.6.2/x32/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x32/dxgi.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x64/dxgi.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "VKD3D-Proton D3D12 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/vkd3d-proton/2.14.1/COPYING",
+              "assets/translators/vkd3d-proton/2.14.1/LICENSE",
+              "assets/translators/vkd3d-proton/2.14.1/payload.json",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12core.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12core.dll",
+              "assets/translators/vkd3d-proton/3.0.1/COPYING",
+              "assets/translators/vkd3d-proton/3.0.1/LICENSE",
+              "assets/translators/vkd3d-proton/3.0.1/payload.json",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12core.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "payloadEvidence": "software_raster_payload_missing",
+            "payloadPresent": false,
+            "requiredEntries": [
+              "Mesa llvmpipe/lavapipe/swrast software renderer payload"
+            ],
+            "matchedEntries": [],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ],
+        "allBackendsRequireLaunchProof": true,
+        "noUiReadyClaim": true
+      },
+      {
+        "abi": "armeabi-v7a",
+        "artifactPayload": "release/native_wine/android/armeabi-v7a/wine-debug.apk",
+        "apkEntryCount": 1028,
+        "backends": [
+          {
+            "id": "wined3d",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "assets/armeabi-v7a/lib/wine/arm-windows/wined3d.dll"
+            ],
+            "matchedEntries": "assets/armeabi-v7a/lib/wine/arm-windows/wined3d.dll",
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "payloadEvidence": "dxvk_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "DXVK dxgi/d3d9/d3d10/d3d11 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/dxvk/2.6.2/LICENSE",
+              "assets/translators/dxvk/2.6.2/payload.json",
+              "assets/translators/dxvk/2.6.2/x32/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x32/dxgi.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x64/dxgi.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "VKD3D-Proton D3D12 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/vkd3d-proton/2.14.1/COPYING",
+              "assets/translators/vkd3d-proton/2.14.1/LICENSE",
+              "assets/translators/vkd3d-proton/2.14.1/payload.json",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12core.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12core.dll",
+              "assets/translators/vkd3d-proton/3.0.1/COPYING",
+              "assets/translators/vkd3d-proton/3.0.1/LICENSE",
+              "assets/translators/vkd3d-proton/3.0.1/payload.json",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12core.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "payloadEvidence": "software_raster_payload_missing",
+            "payloadPresent": false,
+            "requiredEntries": [
+              "Mesa llvmpipe/lavapipe/swrast software renderer payload"
+            ],
+            "matchedEntries": [],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ],
+        "allBackendsRequireLaunchProof": true,
+        "noUiReadyClaim": true
+      },
+      {
+        "abi": "arm64-v8a",
+        "artifactPayload": "release/native_wine/android/arm64-v8a/wine-debug.apk",
+        "apkEntryCount": 1031,
+        "backends": [
+          {
+            "id": "wined3d",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "assets/arm64-v8a/lib/wine/aarch64-windows/wined3d.dll"
+            ],
+            "matchedEntries": "assets/arm64-v8a/lib/wine/aarch64-windows/wined3d.dll",
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "payloadEvidence": "dxvk_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "DXVK dxgi/d3d9/d3d10/d3d11 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/dxvk/2.6.2/LICENSE",
+              "assets/translators/dxvk/2.6.2/payload.json",
+              "assets/translators/dxvk/2.6.2/x32/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x32/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x32/dxgi.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d10core.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d11.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d8.dll",
+              "assets/translators/dxvk/2.6.2/x64/d3d9.dll",
+              "assets/translators/dxvk/2.6.2/x64/dxgi.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "payloadPresent": true,
+            "requiredEntries": [
+              "VKD3D-Proton D3D12 translator payload"
+            ],
+            "matchedEntries": [
+              "assets/translators/vkd3d-proton/2.14.1/COPYING",
+              "assets/translators/vkd3d-proton/2.14.1/LICENSE",
+              "assets/translators/vkd3d-proton/2.14.1/payload.json",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x64/d3d12core.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12.dll",
+              "assets/translators/vkd3d-proton/2.14.1/x86/d3d12core.dll",
+              "assets/translators/vkd3d-proton/3.0.1/COPYING",
+              "assets/translators/vkd3d-proton/3.0.1/LICENSE",
+              "assets/translators/vkd3d-proton/3.0.1/payload.json",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12.dll",
+              "assets/translators/vkd3d-proton/3.0.1/x64/d3d12core.dll"
+            ],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-present-proof-required",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "payloadEvidence": "software_raster_payload_missing",
+            "payloadPresent": false,
+            "requiredEntries": [
+              "Mesa llvmpipe/lavapipe/swrast software renderer payload"
+            ],
+            "matchedEntries": [],
+            "platformDriverProofRequired": true,
+            "launchProofRequired": true,
+            "availability": "payload-missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ],
+        "allBackendsRequireLaunchProof": true,
+        "noUiReadyClaim": true
+      }
+    ],
+    "notLaunchProof": true
+  },
+  "sizeAndDependencyAudit": {
+    "schema": "native-wine-android-size-dependency-audit/v1",
+    "sizeBudgetPolicy": "per-ABI staged APK must stay under maxApkSizeBytes unless explicitly reviewed; size evidence is not launch proof",
+    "maxApkSizeBytes": 450000000,
+    "totalArtifactSizeBytes": 605978084,
+    "stripPolicy": "native-code anchor is stripped with llvm-strip --strip-unneeded; full Wine runtime strip state remains artifact evidence and must not be assumed",
+    "dependencyPolicy": "required runtime dependency entries are audited from official Wine APK assets plus libgamelaucherwineabi.so anchor",
+    "slots": [
+      {
+        "abi": "x86",
+        "artifactPayload": "release/native_wine/android/x86/wine-debug.apk",
+        "artifactSizeBytes": 132158547,
+        "maxApkSizeBytes": 450000000,
+        "sizeBudgetStatus": "within_budget",
+        "runtimePayloadEntryCount": 1093,
+        "runtimePayloadReady": true,
+        "nativeCodeAnchorReady": false,
+        "nativeCodeAnchorSizeBytes": 3260,
+        "nativeCodeAnchorStripPolicy": "compiled with -Os/-ffunction-sections/-fdata-sections and stripped with llvm-strip --strip-unneeded during BuildAndroidAbi",
+        "runtimeDependencyEntries": [
+          {
+            "id": "wineserver",
+            "apkEntry": "assets/x86/bin/wineserver",
+            "present": true
+          },
+          {
+            "id": "ntdll",
+            "apkEntry": "assets/x86/lib/wine/i386-unix/ntdll.so",
+            "present": true
+          },
+          {
+            "id": "win32u",
+            "apkEntry": "assets/x86/lib/wine/i386-unix/win32u.so",
+            "present": true
+          },
+          {
+            "id": "wineandroid",
+            "apkEntry": "assets/x86/lib/wine/i386-unix/wineandroid.so",
+            "present": true
+          },
+          {
+            "id": "native-code-anchor",
+            "apkEntry": "lib/x86/libgamelaucherwineabi.so",
+            "present": true
+          }
+        ],
+        "dependencyAuditReady": false,
+        "apkCompressionProfile": {
+          "schema": "native-wine-android-apk-compression-profile/v1",
+          "abi": "x86",
+          "apkPresent": true,
+          "apkPath": "release/native_wine/android/x86/wine-debug.apk",
+          "entryCount": 1093,
+          "totalUncompressedBytes": 344766073,
+          "totalCompressedBytes": 131748285,
+          "compressionPercent": 38.21,
+          "categories": [
+            {
+              "category": "runtime-bin",
+              "entryCount": 14,
+              "uncompressedBytes": 3185736,
+              "compressedBytes": 1504206,
+              "compressionPercent": 47.22
+            },
+            {
+              "category": "runtime-lib-wine",
+              "entryCount": 862,
+              "uncompressedBytes": 204740644,
+              "compressedBytes": 72418282,
+              "compressionPercent": 35.37
+            },
+            {
+              "category": "runtime-share",
+              "entryCount": 0,
+              "uncompressedBytes": 0,
+              "compressedBytes": 0,
+              "compressionPercent": 0
+            },
+            {
+              "category": "native-libs",
+              "entryCount": 3,
+              "uncompressedBytes": 1118344,
+              "compressedBytes": 1118344,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "dex",
+              "entryCount": 2,
+              "uncompressedBytes": 198028,
+              "compressedBytes": 198028,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "android-resources",
+              "entryCount": 8,
+              "uncompressedBytes": 46949,
+              "compressedBytes": 45073,
+              "compressionPercent": 96.0
+            },
+            {
+              "category": "apk-metadata",
+              "entryCount": 3,
+              "uncompressedBytes": 118699,
+              "compressedBytes": 51447,
+              "compressionPercent": 43.34
+            },
+            {
+              "category": "other",
+              "entryCount": 201,
+              "uncompressedBytes": 135357673,
+              "compressedBytes": 56412905,
+              "compressionPercent": 41.68
+            }
+          ],
+          "largestEntries": [
+            {
+              "entry": "assets/share/wine/nls/icudtl.dat",
+              "category": "other",
+              "uncompressedBytes": 31079968,
+              "compressedBytes": 13030290
+            },
+            {
+              "entry": "assets/x86/lib/wine/i386-windows/shell32.dll",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 9469952,
+              "compressedBytes": 4746162
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 8097806,
+              "compressedBytes": 3506040
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7786510,
+              "compressedBytes": 3400308
+            },
+            {
+              "entry": "assets/x86/lib/wine/i386-windows/aero.msstyles",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 7577600,
+              "compressedBytes": 415097
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x64/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 7393294,
+              "compressedBytes": 3234695
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x64/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7221262,
+              "compressedBytes": 3155690
+            },
+            {
+              "entry": "assets/translators/vkd3d-proton/3.0.1/x86/d3d12core.dll",
+              "category": "other",
+              "uncompressedBytes": 6471694,
+              "compressedBytes": 2873507
+            }
+          ],
+          "notLaunchProof": true
+        },
+        "notLaunchProof": true
+      },
+      {
+        "abi": "x86_64",
+        "artifactPayload": "release/native_wine/android/x86_64/wine-debug.apk",
+        "artifactSizeBytes": 216549188,
+        "maxApkSizeBytes": 450000000,
+        "sizeBudgetStatus": "within_budget",
+        "runtimePayloadEntryCount": 1859,
+        "runtimePayloadReady": true,
+        "nativeCodeAnchorReady": false,
+        "nativeCodeAnchorSizeBytes": 4136,
+        "nativeCodeAnchorStripPolicy": "compiled with -Os/-ffunction-sections/-fdata-sections and stripped with llvm-strip --strip-unneeded during BuildAndroidAbi",
+        "runtimeDependencyEntries": [
+          {
+            "id": "wineserver",
+            "apkEntry": "assets/x86_64/bin/wineserver",
+            "present": true
+          },
+          {
+            "id": "ntdll",
+            "apkEntry": "assets/x86_64/lib/wine/x86_64-unix/ntdll.so",
+            "present": true
+          },
+          {
+            "id": "win32u",
+            "apkEntry": "assets/x86_64/lib/wine/x86_64-unix/win32u.so",
+            "present": true
+          },
+          {
+            "id": "wineandroid",
+            "apkEntry": "assets/x86_64/lib/wine/x86_64-unix/wineandroid.so",
+            "present": true
+          },
+          {
+            "id": "native-code-anchor",
+            "apkEntry": "lib/x86_64/libgamelaucherwineabi.so",
+            "present": true
+          }
+        ],
+        "dependencyAuditReady": false,
+        "apkCompressionProfile": {
+          "schema": "native-wine-android-apk-compression-profile/v1",
+          "abi": "x86_64",
+          "apkPresent": true,
+          "apkPath": "release/native_wine/android/x86_64/wine-debug.apk",
+          "entryCount": 1859,
+          "totalUncompressedBytes": 622564185,
+          "totalCompressedBytes": 215973252,
+          "compressionPercent": 34.69,
+          "categories": [
+            {
+              "category": "runtime-bin",
+              "entryCount": 14,
+              "uncompressedBytes": 3852632,
+              "compressedBytes": 1609556,
+              "compressionPercent": 41.78
+            },
+            {
+              "category": "runtime-lib-wine",
+              "entryCount": 1628,
+              "uncompressedBytes": 481695554,
+              "compressedBytes": 156417234,
+              "compressionPercent": 32.47
+            },
+            {
+              "category": "runtime-share",
+              "entryCount": 0,
+              "uncompressedBytes": 0,
+              "compressedBytes": 0,
+              "compressionPercent": 0
+            },
+            {
+              "category": "native-libs",
+              "entryCount": 3,
+              "uncompressedBytes": 1202216,
+              "compressedBytes": 1202216,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "dex",
+              "entryCount": 2,
+              "uncompressedBytes": 198028,
+              "compressedBytes": 198028,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "android-resources",
+              "entryCount": 8,
+              "uncompressedBytes": 46949,
+              "compressedBytes": 45073,
+              "compressionPercent": 96.0
+            },
+            {
+              "category": "apk-metadata",
+              "entryCount": 3,
+              "uncompressedBytes": 211133,
+              "compressedBytes": 88240,
+              "compressionPercent": 41.79
+            },
+            {
+              "category": "other",
+              "entryCount": 201,
+              "uncompressedBytes": 135357673,
+              "compressedBytes": 56412905,
+              "compressionPercent": 41.68
+            }
+          ],
+          "largestEntries": [
+            {
+              "entry": "assets/share/wine/nls/icudtl.dat",
+              "category": "other",
+              "uncompressedBytes": 31079968,
+              "compressedBytes": 13030290
+            },
+            {
+              "entry": "assets/x86_64/lib/wine/x86_64-windows/shell32.dll",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 10174464,
+              "compressedBytes": 4911504
+            },
+            {
+              "entry": "assets/x86_64/lib/wine/i386-windows/shell32.dll",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 9469952,
+              "compressedBytes": 4746161
+            },
+            {
+              "entry": "assets/x86_64/lib/wine/x86_64-windows/icu.dll",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 9093120,
+              "compressedBytes": 2869584
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 8097806,
+              "compressedBytes": 3506040
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7786510,
+              "compressedBytes": 3400308
+            },
+            {
+              "entry": "assets/x86_64/lib/wine/i386-windows/aero.msstyles",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 7577600,
+              "compressedBytes": 415097
+            },
+            {
+              "entry": "assets/x86_64/lib/wine/x86_64-windows/aero.msstyles",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 7577600,
+              "compressedBytes": 415099
+            }
+          ],
+          "notLaunchProof": true
+        },
+        "notLaunchProof": true
+      },
+      {
+        "abi": "armeabi-v7a",
+        "artifactPayload": "release/native_wine/android/armeabi-v7a/wine-debug.apk",
+        "artifactSizeBytes": 125136463,
+        "maxApkSizeBytes": 450000000,
+        "sizeBudgetStatus": "within_budget",
+        "runtimePayloadEntryCount": 1028,
+        "runtimePayloadReady": true,
+        "nativeCodeAnchorReady": false,
+        "nativeCodeAnchorSizeBytes": 3036,
+        "nativeCodeAnchorStripPolicy": "compiled with -Os/-ffunction-sections/-fdata-sections and stripped with llvm-strip --strip-unneeded during BuildAndroidAbi",
+        "runtimeDependencyEntries": [
+          {
+            "id": "wineserver",
+            "apkEntry": "assets/armeabi-v7a/bin/wineserver",
+            "present": true
+          },
+          {
+            "id": "ntdll",
+            "apkEntry": "assets/armeabi-v7a/lib/wine/arm-unix/ntdll.so",
+            "present": true
+          },
+          {
+            "id": "win32u",
+            "apkEntry": "assets/armeabi-v7a/lib/wine/arm-unix/win32u.so",
+            "present": true
+          },
+          {
+            "id": "wineandroid",
+            "apkEntry": "assets/armeabi-v7a/lib/wine/arm-unix/wineandroid.so",
+            "present": true
+          },
+          {
+            "id": "native-code-anchor",
+            "apkEntry": "lib/armeabi-v7a/libgamelaucherwineabi.so",
+            "present": true
+          }
+        ],
+        "dependencyAuditReady": false,
+        "apkCompressionProfile": {
+          "schema": "native-wine-android-apk-compression-profile/v1",
+          "abi": "armeabi-v7a",
+          "apkPresent": true,
+          "apkPath": "release/native_wine/android/armeabi-v7a/wine-debug.apk",
+          "entryCount": 1028,
+          "totalUncompressedBytes": 317156740,
+          "totalCompressedBytes": 124693888,
+          "compressionPercent": 39.32,
+          "categories": [
+            {
+              "category": "runtime-bin",
+              "entryCount": 14,
+              "uncompressedBytes": 3026632,
+              "compressedBytes": 1405996,
+              "compressionPercent": 46.45
+            },
+            {
+              "category": "runtime-lib-wine",
+              "entryCount": 797,
+              "uncompressedBytes": 177673652,
+              "compressedBytes": 65846704,
+              "compressionPercent": 37.06
+            },
+            {
+              "category": "runtime-share",
+              "entryCount": 0,
+              "uncompressedBytes": 0,
+              "compressedBytes": 0,
+              "compressionPercent": 0
+            },
+            {
+              "category": "native-libs",
+              "entryCount": 3,
+              "uncompressedBytes": 736688,
+              "compressedBytes": 736688,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "dex",
+              "entryCount": 2,
+              "uncompressedBytes": 198028,
+              "compressedBytes": 198028,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "android-resources",
+              "entryCount": 8,
+              "uncompressedBytes": 46949,
+              "compressedBytes": 45073,
+              "compressionPercent": 96.0
+            },
+            {
+              "category": "apk-metadata",
+              "entryCount": 3,
+              "uncompressedBytes": 117118,
+              "compressedBytes": 48494,
+              "compressionPercent": 41.41
+            },
+            {
+              "category": "other",
+              "entryCount": 201,
+              "uncompressedBytes": 135357673,
+              "compressedBytes": 56412905,
+              "compressionPercent": 41.68
+            }
+          ],
+          "largestEntries": [
+            {
+              "entry": "assets/share/wine/nls/icudtl.dat",
+              "category": "other",
+              "uncompressedBytes": 31079968,
+              "compressedBytes": 13030290
+            },
+            {
+              "entry": "assets/armeabi-v7a/lib/wine/arm-windows/shell32.dll",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 9293824,
+              "compressedBytes": 4728691
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 8097806,
+              "compressedBytes": 3506040
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7786510,
+              "compressedBytes": 3400308
+            },
+            {
+              "entry": "assets/armeabi-v7a/lib/wine/arm-windows/aero.msstyles",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 7577600,
+              "compressedBytes": 415097
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x64/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 7393294,
+              "compressedBytes": 3234695
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x64/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7221262,
+              "compressedBytes": 3155690
+            },
+            {
+              "entry": "assets/translators/vkd3d-proton/3.0.1/x86/d3d12core.dll",
+              "category": "other",
+              "uncompressedBytes": 6471694,
+              "compressedBytes": 2873507
+            }
+          ],
+          "notLaunchProof": true
+        },
+        "notLaunchProof": true
+      },
+      {
+        "abi": "arm64-v8a",
+        "artifactPayload": "release/native_wine/android/arm64-v8a/wine-debug.apk",
+        "artifactSizeBytes": 132133886,
+        "maxApkSizeBytes": 450000000,
+        "sizeBudgetStatus": "within_budget",
+        "runtimePayloadEntryCount": 1031,
+        "runtimePayloadReady": true,
+        "nativeCodeAnchorReady": false,
+        "nativeCodeAnchorSizeBytes": 4216,
+        "nativeCodeAnchorStripPolicy": "compiled with -Os/-ffunction-sections/-fdata-sections and stripped with llvm-strip --strip-unneeded during BuildAndroidAbi",
+        "runtimeDependencyEntries": [
+          {
+            "id": "wineserver",
+            "apkEntry": "assets/arm64-v8a/bin/wineserver",
+            "present": true
+          },
+          {
+            "id": "ntdll",
+            "apkEntry": "assets/arm64-v8a/lib/wine/aarch64-unix/ntdll.so",
+            "present": true
+          },
+          {
+            "id": "win32u",
+            "apkEntry": "assets/arm64-v8a/lib/wine/aarch64-unix/win32u.so",
+            "present": true
+          },
+          {
+            "id": "wineandroid",
+            "apkEntry": "assets/arm64-v8a/lib/wine/aarch64-unix/wineandroid.so",
+            "present": true
+          },
+          {
+            "id": "native-code-anchor",
+            "apkEntry": "lib/arm64-v8a/libgamelaucherwineabi.so",
+            "present": true
+          }
+        ],
+        "dependencyAuditReady": false,
+        "apkCompressionProfile": {
+          "schema": "native-wine-android-apk-compression-profile/v1",
+          "abi": "arm64-v8a",
+          "apkPresent": true,
+          "apkPath": "release/native_wine/android/arm64-v8a/wine-debug.apk",
+          "entryCount": 1031,
+          "totalUncompressedBytes": 692379058,
+          "totalCompressedBytes": 131701194,
+          "compressionPercent": 19.02,
+          "categories": [
+            {
+              "category": "runtime-bin",
+              "entryCount": 14,
+              "uncompressedBytes": 4051616,
+              "compressedBytes": 1620857,
+              "compressionPercent": 40.01
+            },
+            {
+              "category": "runtime-lib-wine",
+              "entryCount": 800,
+              "uncompressedBytes": 551405064,
+              "compressedBytes": 72174845,
+              "compressionPercent": 13.09
+            },
+            {
+              "category": "runtime-share",
+              "entryCount": 0,
+              "uncompressedBytes": 0,
+              "compressedBytes": 0,
+              "compressionPercent": 0
+            },
+            {
+              "category": "native-libs",
+              "entryCount": 3,
+              "uncompressedBytes": 1159496,
+              "compressedBytes": 1159496,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "dex",
+              "entryCount": 2,
+              "uncompressedBytes": 239228,
+              "compressedBytes": 239228,
+              "compressionPercent": 100.0
+            },
+            {
+              "category": "android-resources",
+              "entryCount": 8,
+              "uncompressedBytes": 46949,
+              "compressedBytes": 45072,
+              "compressionPercent": 96.0
+            },
+            {
+              "category": "apk-metadata",
+              "entryCount": 3,
+              "uncompressedBytes": 119032,
+              "compressedBytes": 48767,
+              "compressionPercent": 40.97
+            },
+            {
+              "category": "other",
+              "entryCount": 201,
+              "uncompressedBytes": 135357673,
+              "compressedBytes": 56412929,
+              "compressionPercent": 41.68
+            }
+          ],
+          "largestEntries": [
+            {
+              "entry": "assets/share/wine/nls/icudtl.dat",
+              "category": "other",
+              "uncompressedBytes": 31079968,
+              "compressedBytes": 13030290
+            },
+            {
+              "entry": "assets/arm64-v8a/lib/wine/aarch64-windows/shell32.dll",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 9764864,
+              "compressedBytes": 4735257
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 8097806,
+              "compressedBytes": 3506040
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x32/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7786510,
+              "compressedBytes": 3400308
+            },
+            {
+              "entry": "assets/arm64-v8a/lib/wine/aarch64-windows/aero.msstyles",
+              "category": "runtime-lib-wine",
+              "uncompressedBytes": 7667712,
+              "compressedBytes": 415750
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x64/d3d11.dll",
+              "category": "other",
+              "uncompressedBytes": 7393294,
+              "compressedBytes": 3234695
+            },
+            {
+              "entry": "assets/translators/dxvk/3.0.1/x64/d3d9.dll",
+              "category": "other",
+              "uncompressedBytes": 7221262,
+              "compressedBytes": 3155690
+            },
+            {
+              "entry": "assets/translators/vkd3d-proton/3.0.1/x86/d3d12core.dll",
+              "category": "other",
+              "uncompressedBytes": 6471694,
+              "compressedBytes": 2873507
+            }
+          ],
+          "notLaunchProof": true
+        },
+        "notLaunchProof": true
+      }
+    ],
+    "sharedAssetDeduplicationAudit": {
+      "schema": "native-wine-android-shared-asset-deduplication-audit/v1",
+      "policy": "detect identical assets/share entries duplicated across ABI APKs for future reviewed full-engine bundle deduplication; do not remove from per-ABI official Wine APK artifacts without review",
+      "duplicateCandidateCount": 162,
+      "reportedCandidateLimit": 20,
+      "totalPotentialCompressedSavingsBytes": 48389361,
+      "totalPotentialUncompressedSavingsBytes": 113604810,
+      "candidates": [
+        {
+          "entry": "assets/share/wine/nls/icudtl.dat",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=31079968;head=9000DA271400000000000200436D6E44010000000300000020436F7079726967;tail=0A00000000000000040000000A000000D46C1B800000AAAAAAAAAAAAAAAAAAAA",
+          "perCopyCompressedBytes": 13030290,
+          "perCopyUncompressedBytes": 31079968,
+          "potentialCompressedSavingsBytes": 39090870,
+          "potentialUncompressedSavingsBytes": 93239904,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/sortdefault.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=3394804;head=1000000010001700789C1700E0C2170000000000030602020406020205060202;tail=010000168000000001000016810000000100001A870000000100001A88000000",
+          "perCopyCompressedBytes": 1879580,
+          "perCopyUncompressedBytes": 3394804,
+          "potentialCompressedSavingsBytes": 5638740,
+          "potentialUncompressedSavingsBytes": 10184412,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/locale.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=794914;head=2000000000000000000000000000000088260000107C0A007A990B0022210C00;tail=00000000A10000005A004D0000000000CE0000005A00570000000000CF000000",
+          "perCopyCompressedBytes": 246235,
+          "perCopyUncompressedBytes": 794914,
+          "potentialCompressedSavingsBytes": 738705,
+          "potentialUncompressedSavingsBytes": 2384742,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_936.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=196642;head=0D00A80302003F003F003F003F0081FE00000000000000000000038000000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 92097,
+          "perCopyUncompressedBytes": 196642,
+          "potentialCompressedSavingsBytes": 276291,
+          "potentialUncompressedSavingsBytes": 589926,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_950.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=196642;head=0D00B60302003F003F003F003F0081FE00000000000000000000038000000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 82404,
+          "perCopyUncompressedBytes": 196642,
+          "potentialCompressedSavingsBytes": 247212,
+          "potentialUncompressedSavingsBytes": 589926,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_10002.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=195618;head=0D00122702003F003F003F003F0081FC00000000000000000000037E00000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 81183,
+          "perCopyUncompressedBytes": 195618,
+          "potentialCompressedSavingsBytes": 243549,
+          "potentialUncompressedSavingsBytes": 586854,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/fonts/tahoma.ttf",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=143884;head=000100000014010000040040424446205C36C3AA00015B1C0000101945424454;tail=0000002200000001000000000000000000000000000000000000000000000000",
+          "perCopyCompressedBytes": 80437,
+          "perCopyUncompressedBytes": 143884,
+          "potentialCompressedSavingsBytes": 241311,
+          "potentialUncompressedSavingsBytes": 431652,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/fonts/tahomabd.ttf",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=137836;head=000100000014010000040040424446205325CE440001589C0000102D45424454;tail=000000D300000001000000000000000000000000000000000000000000000000",
+          "perCopyCompressedBytes": 79576,
+          "perCopyUncompressedBytes": 137836,
+          "potentialCompressedSavingsBytes": 238728,
+          "potentialUncompressedSavingsBytes": 413508,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_949.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=196642;head=0D00B50302003F003F003F003F0081FE00000000000000000000038000000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 73366,
+          "perCopyUncompressedBytes": 196642,
+          "potentialCompressedSavingsBytes": 220098,
+          "potentialUncompressedSavingsBytes": 589926,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_1361.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=189986;head=0D00510502003F003F003F003F0084D3D8DEE0F9000000000000037300000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 73024,
+          "perCopyUncompressedBytes": 189986,
+          "potentialCompressedSavingsBytes": 219072,
+          "potentialUncompressedSavingsBytes": 569958,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_20932.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=180770;head=0D00C45102003F00FB303F00A6A18E8EA1FE0000000000000000036100000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 62982,
+          "perCopyUncompressedBytes": 180770,
+          "potentialCompressedSavingsBytes": 188946,
+          "potentialUncompressedSavingsBytes": 542310,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/normidna.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=86468;head=6E006F0072006D00690064006E0061002E006E006C0070000000000000000000;tail=A31E211F0103251F7B3099307C306C0031033B1EB9030003761F000000000000",
+          "perCopyCompressedBytes": 44516,
+          "perCopyUncompressedBytes": 86468,
+          "potentialCompressedSavingsBytes": 133548,
+          "potentialUncompressedSavingsBytes": 259404,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_10001.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=162850;head=0D00112702003F00FB303F004581819FE0FC0000000000000000033E00000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 42593,
+          "perCopyUncompressedBytes": 162850,
+          "potentialCompressedSavingsBytes": 127779,
+          "potentialUncompressedSavingsBytes": 488550,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_932.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=162850;head=0D00A40302003F00FB303F004581819FE0FC0000000000000000033E00000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 42432,
+          "perCopyUncompressedBytes": 162850,
+          "potentialCompressedSavingsBytes": 127296,
+          "potentialUncompressedSavingsBytes": 488550,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_20949.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=177698;head=0D00D55102003F003F003F003F00A1ACB0C8CAFD000000000000035B00000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 41595,
+          "perCopyUncompressedBytes": 177698,
+          "potentialCompressedSavingsBytes": 124785,
+          "potentialUncompressedSavingsBytes": 533094,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_10003.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=177698;head=0D00132702003F003F003F003F00A1ACB0C8CAFD000000000000035B00000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 41586,
+          "perCopyUncompressedBytes": 177698,
+          "potentialCompressedSavingsBytes": 124758,
+          "potentialUncompressedSavingsBytes": 533094,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/normnfkc.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=82910;head=6E006F0072006D006E0066006B0063002E006E006C0070000000000000000000;tail=7C3041000403000143000C030C016C0031033B1EB9030003761F000000000000",
+          "perCopyCompressedBytes": 41550,
+          "perCopyUncompressedBytes": 82910,
+          "potentialCompressedSavingsBytes": 124650,
+          "potentialUncompressedSavingsBytes": 248730,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/normnfkd.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=76294;head=6E006F0072006D006E0066006B0064002E006E006C0070000000000000000000;tail=2999A799C299FE99CE4B409CFD9CCE4CED4C679DF84C564DFE9E059F0F9F169F",
+          "perCopyCompressedBytes": 36553,
+          "perCopyUncompressedBytes": 76294,
+          "potentialCompressedSavingsBytes": 109659,
+          "potentialUncompressedSavingsBytes": 228882,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/c_10008.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=173602;head=0D00182702003F003F003F003F00A1A9B0F70000000000000000035300000100;tail=3F003F003F003F003F003F003F003F003F003F003F003F003F003F003F003F00",
+          "perCopyCompressedBytes": 35121,
+          "perCopyUncompressedBytes": 173602,
+          "potentialCompressedSavingsBytes": 105363,
+          "potentialUncompressedSavingsBytes": 520806,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        },
+        {
+          "entry": "assets/share/wine/nls/normnfc.nls",
+          "duplicateAbiCount": 4,
+          "abis": [
+            "x86",
+            "x86_64",
+            "armeabi-v7a",
+            "arm64-v8a"
+          ],
+          "structure": "bytes:size=60194;head=6E006F0072006D006E00660063002E006E006C00700000000000000000000000;tail=7C3041000403000143000C030C016C0031033B1EB9030003761F000000000000",
+          "perCopyCompressedBytes": 22667,
+          "perCopyUncompressedBytes": 60194,
+          "potentialCompressedSavingsBytes": 68001,
+          "potentialUncompressedSavingsBytes": 180582,
+          "action": "review-required-shared-full-engine-bundle-dedup-only",
+          "notLaunchProof": true
+        }
+      ],
+      "reviewRequired": true,
+      "mutatesArtifacts": false,
+      "notLaunchProof": true
+    },
+    "notLaunchProof": true
+  },
+  "engineBundleContract": {
+    "schema": "native-wine-android-engine-bundle-contract/v1",
+    "engineId": "windows-wine",
+    "sourceOfTruth": "native-wine-source",
+    "packagingModel": "flutter-shell-plus-official-wine-runtime-and-selected-windows-game",
+    "stableBundlePolicy": "stable full-engine build may include all verified built ABI artifacts but must keep runnableAndroidAbis empty until fresh same-game launch proof exists",
+    "perPlatformPolicy": "each host normally packages its own platform; Windows host may additionally build Android direct-install packages",
+    "androidPackageOnlyStatus": "artifact-matrix-incomplete",
+    "androidDirectInstallStatus": "launch-proof-required",
+    "targetAndroidAbis": [
+      "x86",
+      "x86_64",
+      "armeabi-v7a",
+      "arm64-v8a"
+    ],
+    "builtArtifactAndroidAbis": [],
+    "runnableAndroidAbis": [],
+    "launchVerifiedAndroidAbis": [],
+    "proofRequiredAndroidAbis": [
+      "x86",
+      "x86_64",
+      "armeabi-v7a",
+      "arm64-v8a"
+    ],
+    "selectedGameProofRoute": "same-as-direct-package-selected-windows-game",
+    "sameSelectedGameRouteAsDirectPackage": true,
+    "requiredManifestInputs": [
+      "native-wine-artifact.json",
+      "native-wine-launch-proof.json",
+      "rendererBackendPayloadAudit",
+      "sizeAndDependencyAudit"
+    ],
+    "rendererBackendPayloadAuditSchema": "native-wine-android-renderer-backend-payload-audit/v1",
+    "sizeAndDependencyAuditSchema": "native-wine-android-size-dependency-audit/v1",
+    "rendererBackendSlots": [
+      {
+        "abi": "x86",
+        "backendAvailability": [
+          {
+            "id": "wined3d",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "dxvk_markers_present",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "availability": "payload-missing",
+            "payloadEvidence": "software_raster_payload_missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ]
+      },
+      {
+        "abi": "x86_64",
+        "backendAvailability": [
+          {
+            "id": "wined3d",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "dxvk_markers_present",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "availability": "payload-missing",
+            "payloadEvidence": "software_raster_payload_missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ]
+      },
+      {
+        "abi": "armeabi-v7a",
+        "backendAvailability": [
+          {
+            "id": "wined3d",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "dxvk_markers_present",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "availability": "payload-missing",
+            "payloadEvidence": "software_raster_payload_missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ]
+      },
+      {
+        "abi": "arm64-v8a",
+        "backendAvailability": [
+          {
+            "id": "wined3d",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "wine_wined3d_dll_present",
+            "failFastCode": "native_wine_renderer_wined3d_opengl_unverified"
+          },
+          {
+            "id": "dxvk",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "dxvk_markers_present",
+            "failFastCode": "native_wine_renderer_dxvk_vulkan_unverified"
+          },
+          {
+            "id": "vkd3d-proton",
+            "availability": "payload-present-proof-required",
+            "payloadEvidence": "vkd3d_proton_markers_present",
+            "failFastCode": "native_wine_renderer_vkd3d_proton_unverified"
+          },
+          {
+            "id": "software-llvmpipe",
+            "availability": "payload-missing",
+            "payloadEvidence": "software_raster_payload_missing",
+            "failFastCode": "native_wine_renderer_software_llvmpipe_unverified"
+          }
+        ]
+      }
+    ],
+    "noFakeRunnableAbis": true,
+    "noExternalLauncherSubstitution": true,
+    "noUiReadyClaimWithoutEvidence": true,
+    "notLaunchProof": true
+  },
+  "crossPlatformRuntimeContract": {
+    "schema": "native-wine-cross-platform-runtime-contract/v1",
+    "engineId": "windows-wine",
+    "sourceOfTruth": "native-wine-source",
+    "sourceRoot": "resource/code/windows-compat/wine",
+    "selectedGameProofRoute": "same-as-direct-package-selected-windows-game",
+    "hostPackagingPolicy": "each host packages its own platform; Windows host may additionally build Android direct-install packages",
+    "desktopLaunchEvidenceRequired": true,
+    "noExternalLauncherSubstitution": true,
+    "noFakeDesktopLaunchProof": true,
+    "noIosRunnableClaim": true,
+    "android": {
+      "packageOnlyStatus": "artifact-matrix-incomplete",
+      "directInstallStatus": "launch-proof-required",
+      "targetAbis": [
+        "x86",
+        "x86_64",
+        "armeabi-v7a",
+        "arm64-v8a"
+      ],
+      "builtArtifactAndroidAbis": [],
+      "launchVerifiedAndroidAbis": [],
+      "proofRequiredAndroidAbis": [
+        "x86",
+        "x86_64",
+        "armeabi-v7a",
+        "arm64-v8a"
+      ]
+    },
+    "desktopPlatforms": [
+      {
+        "platform": "windows",
+        "packageAction": "PackageWindowsExe",
+        "smokeAction": "SmokeWindowsDirectPackage",
+        "runtimeRoute": "host-wine-runtime-proof-required",
+        "launchEvidence": "target-host direct-package launch proof",
+        "status": "proof-required",
+        "failFastCode": "native_wine_desktop_windows_launch_proof_required"
+      },
+      {
+        "platform": "linux",
+        "packageAction": "PackageLinuxBundle",
+        "smokeAction": "SmokeLinuxDirectPackage",
+        "runtimeRoute": "host-wine-runtime-proof-required",
+        "launchEvidence": "target-host direct-package launch proof",
+        "status": "proof-required",
+        "failFastCode": "native_wine_desktop_linux_launch_proof_required"
+      },
+      {
+        "platform": "macos",
+        "packageAction": "PackageMacOSApp",
+        "smokeAction": "SmokeMacOSDirectPackage",
+        "runtimeRoute": "host-wine-runtime-proof-required",
+        "launchEvidence": "target-host direct-package launch proof",
+        "status": "proof-required",
+        "failFastCode": "native_wine_desktop_macos_launch_proof_required"
+      }
+    ],
+    "ios": {
+      "packageAction": "PackageIOSApp",
+      "smokeAction": "SmokeIOSDirectPackage",
+      "status": "fail-fast-unsupported-native-wine-process-runtime",
+      "limitation": "iOS app bundle can carry settings/evidence contract only; native Wine process runtime is not claimed runnable",
+      "failFastCode": "native_wine_ios_runtime_unavailable",
+      "launchVerified": false
+    },
+    "requiredFixture": {
+      "schema": "native-wine-selected-game-proof-contract/v2",
+      "selectedGameInputBoundary": "external-user-selected-windows-game",
+      "acceptedInputGate": "command/Invoke-WindowsGameFixture.ps1",
+      "identityIndependent": true,
+      "structuralStartFileRequired": true
+    },
+    "notLaunchProof": true
+  },
+  "targetAndroidAbis": [
+    "x86",
+    "x86_64",
+    "armeabi-v7a",
+    "arm64-v8a"
+  ],
+  "builtArtifactAndroidAbis": [],
+  "nativeCodeAnchorReadyAndroidAbis": [],
+  "runnableAndroidAbis": [],
+  "assetAndroidAbis": [],
+  "launchVerifiedAndroidAbis": [],
+  "missingRuntimePayloadAndroidAbis": [],
+  "missingNativeCodeAnchorAndroidAbis": [
+    "x86",
+    "x86_64",
+    "armeabi-v7a",
+    "arm64-v8a"
+  ],
+  "missingLaunchEvidenceAndroidAbis": [
+    "x86",
+    "x86_64",
+    "armeabi-v7a",
+    "arm64-v8a"
+  ],
+  "unsupportedAndroidAbiCode": "engine_native_wine_android_unbuilt",
+  "launchEvidencePolicy": "an ABI is runnable only after native Wine Android artifacts include complete runtime payload and real startup evidence is recorded",
+  "runnableAndroidAbiPolicy": "runnableAndroidAbis must match launchVerifiedAndroidAbis",
+  "bridgeSelectionPolicy": "native-wine-only;no-winlator-apk-fallback;explicit-build-slot-fail-fast",
+  "nativeCodeAnchorPolicy": "official Wine Gradle jniLibs native-code anchor is required per built ABI but never counts as launch proof",
+  "artifactEvidencePolicy": "builtArtifactAndroidAbis are source-built official Wine artifacts with complete runtimePayload evidence, native-code ABI anchor evidence, and matching WineActivity.java/WineFramePostProcessor.java/native anchor source structure evidence; assetAndroidAbis stay empty until matching launch proof exists",
+  "buildSlots": [
+    {
+      "abi": "x86",
+      "status": "native Wine Android artifact source fingerprint stale",
+      "assetStatus": "stale_source_fingerprint",
+      "launchStatus": "blocked_stale_native_wine_artifact_source",
+      "verifiedRunnable": false,
+      "bundled": false,
+      "artifactBuilt": false,
+      "launchProofVerified": false,
+      "launchProofFreshForArtifact": false,
+      "artifactGeneratedAt": "2026-07-28 00:00:03 +08:00",
+      "launchProofGeneratedAt": "",
+      "sourceFingerprintMatches": false,
+      "sourceFingerprintStale": true,
+      "artifactManifestPresent": true,
+      "artifactPayloadPresent": true,
+      "expectedArtifactRoot": "release/native_wine/android/x86",
+      "artifactManifest": "release/native_wine/android/x86/native-wine-artifact.json",
+      "artifactPayload": "release/native_wine/android/x86/wine-debug.apk",
+      "buildSystem": "official-wine-android",
+      "sourceRoot": "resource/code/windows-compat/wine",
+      "stagingRoot": "resource/code/windows-compat/wine-staging",
+      "wineVersion": "Wine version 11.11",
+      "wineCommit": "5c2b0ca0940875a89c305635988de19a539ba82f",
+      "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+      "sourceFingerprint": {
+        "wineActivityJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineActivity.java",
+        "wineActivityJavaStructure": "",
+        "wineRuntimeOverlayJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineRuntimeOverlay.java",
+        "wineRuntimeOverlayJavaStructure": "",
+        "wineFramePostProcessorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineFramePostProcessor.java",
+        "wineFramePostProcessorJavaStructure": "",
+        "wineScreenTranslatorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineScreenTranslator.java",
+        "wineScreenTranslatorJavaStructure": "",
+        "wineAndroidDriverInit": "resource/code/windows-compat/wine/dlls/wineandroid.drv/init.c",
+        "wineAndroidDriverInitStructure": "",
+        "wineAndroidDriverDevice": "resource/code/windows-compat/wine/dlls/wineandroid.drv/device.c",
+        "wineAndroidDriverDeviceStructure": "",
+        "wineAndroidDriverWindow": "resource/code/windows-compat/wine/dlls/wineandroid.drv/window.c",
+        "wineAndroidDriverWindowStructure": "",
+        "wineAndroidDriverKeyboard": "resource/code/windows-compat/wine/dlls/wineandroid.drv/keyboard.c",
+        "wineAndroidDriverKeyboardStructure": "",
+        "wineAndroidDriverHeader": "resource/code/windows-compat/wine/dlls/wineandroid.drv/android.h",
+        "wineAndroidDriverHeaderStructure": "",
+        "translatorPayloadCatalog": "resource/runtime/windows-translators/translator-payloads.json",
+        "translatorPayloadCatalogStructure": "",
+        "nativeCodeAnchorSource": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "nativeCodeAnchorSourceStructure": ""
+      },
+      "sizeBytes": "132158547",
+      "payloadStructure": {
+        "schema": "native-wine-android-payload-structure/v1",
+        "path": "release/native_wine/android/x86/wine-debug.apk",
+        "platform": "android",
+        "nativeAbi": "x86",
+        "sizeBytes": 132158547,
+        "entryCount": 1093,
+        "nativeCodeEntryCount": 3,
+        "wineModuleEntry": "assets/x86/lib/wine/i386-unix/wineandroid.so",
+        "wineModulePresent": true,
+        "wineModuleElfMachine": 3,
+        "wineModuleElfStructure": "class=1;data=1;type=3;machine=3;ehsize=52;phentsize=32;phnum=9;shentsize=40;shnum=26;shstrndx=24;size=73820",
+        "anchorEntry": "lib/x86/libgamelaucherwineabi.so",
+        "anchorPresent": true,
+        "notLaunchProof": true,
+        "signature": "release/native_wine/android/x86/wine-debug.apk|android|x86|132158547|1093|3|assets/x86/lib/wine/i386-unix/wineandroid.so|True|class=1;data=1;type=3;machine=3;ehsize=52;phentsize=32;phnum=9;shentsize=40;shnum=26;shstrndx=24;size=73820|lib/x86/libgamelaucherwineabi.so|True"
+      },
+      "payloadStructureReady": false,
+      "runtimePayloadReady": true,
+      "runtimePayload": {
+        "apkEntryCount": 1093,
+        "assetsFilesSum": true,
+        "assetsSumsSum": true,
+        "wineServer": true,
+        "ntdll": true,
+        "win32u": true,
+        "wineandroid": true,
+        "winevulkan": true,
+        "freetype": true,
+        "jpeg": true,
+        "jpegElfMagic": true,
+        "jpegSizeBytes": 315044,
+        "jpegSha256": "205c69b7f7c30d4683789d34e45b96a99e28e54ac15b92dbaeb20c9b8ccddaaf",
+        "jpegSource": "release/native_wine/android-deps/jpeg/x86/install/lib/libjpeg.so",
+        "jpegSourceSha256": "a7d66fbb3da3bf0e02947ec1307701b750bcc156d1a008aa2ef8da18dbed799d",
+        "jpegMatchesSource": true,
+        "nativePeNtdll": true,
+        "nativePeKernel32": true,
+        "nativePeExplorer": true,
+        "nativePeRequired": true,
+        "wow64Required": false,
+        "wow64Ntdll": true,
+        "wow64Kernel32": true,
+        "wow64Rundll32": true,
+        "wow64Ready": true,
+        "requiredWineServer": "assets/x86/bin/wineserver",
+        "requiredNtdll": "assets/x86/lib/wine/i386-unix/ntdll.so",
+        "requiredWin32u": "assets/x86/lib/wine/i386-unix/win32u.so",
+        "requiredWineandroid": "assets/x86/lib/wine/i386-unix/wineandroid.so",
+        "requiredWinevulkan": "assets/x86/lib/wine/i386-unix/winevulkan.so",
+        "requiredFreetype": "lib/x86/libfreetype.so",
+        "requiredJpeg": "lib/x86/libgamelaucherwinejpeg.so",
+        "requiredNativePeNtdll": "assets/x86/lib/wine/i386-windows/ntdll.dll",
+        "requiredNativePeKernel32": "assets/x86/lib/wine/i386-windows/kernel32.dll",
+        "requiredNativePeExplorer": "assets/x86/lib/wine/i386-windows/explorer.exe",
+        "requiredWow64Ntdll": "",
+        "requiredWow64Kernel32": "",
+        "requiredWow64Rundll32": "",
+        "ready": true
+      },
+      "nativeCodeAnchorReady": false,
+      "nativeCodeAnchor": {
+        "schema": "native-wine-android-native-code-anchor/v1",
+        "libraryName": "libgamelaucherwineabi.so",
+        "abi": "x86",
+        "apkEntry": "lib/x86/libgamelaucherwineabi.so",
+        "apkEntryPresent": true,
+        "elfMagic": true,
+        "sizeBytes": 3260,
+        "sha256": "2f31b60c970c50c62f801c1c72efeda8f2429c7b59ab3e9082531f76ff74950d",
+        "source": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "sourceSha256": "4291a417d6c4c91abb37715a44db23d5f5c2dd36ffe12fbd21d729ae648d4964",
+        "ready": true,
+        "notLaunchProof": true
+      },
+      "launchProof": "release/native_wine/android/x86/native-wine-launch-proof.json",
+      "failFastCode": "engine_native_wine_android_artifact_stale_source"
+    },
+    {
+      "abi": "x86_64",
+      "status": "native Wine Android artifact source fingerprint stale",
+      "assetStatus": "stale_source_fingerprint",
+      "launchStatus": "blocked_stale_native_wine_artifact_source",
+      "verifiedRunnable": false,
+      "bundled": false,
+      "artifactBuilt": false,
+      "launchProofVerified": false,
+      "launchProofFreshForArtifact": false,
+      "artifactGeneratedAt": "2026-07-28 00:13:00 +08:00",
+      "launchProofGeneratedAt": "2026-07-12 08:53:13 +08:00",
+      "sourceFingerprintMatches": false,
+      "sourceFingerprintStale": true,
+      "artifactManifestPresent": true,
+      "artifactPayloadPresent": true,
+      "expectedArtifactRoot": "release/native_wine/android/x86_64",
+      "artifactManifest": "release/native_wine/android/x86_64/native-wine-artifact.json",
+      "artifactPayload": "release/native_wine/android/x86_64/wine-debug.apk",
+      "buildSystem": "official-wine-android",
+      "sourceRoot": "resource/code/windows-compat/wine",
+      "stagingRoot": "resource/code/windows-compat/wine-staging",
+      "wineVersion": "Wine version 11.11",
+      "wineCommit": "5c2b0ca0940875a89c305635988de19a539ba82f",
+      "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+      "sourceFingerprint": {
+        "wineActivityJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineActivity.java",
+        "wineActivityJavaStructure": "",
+        "wineRuntimeOverlayJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineRuntimeOverlay.java",
+        "wineRuntimeOverlayJavaStructure": "",
+        "wineFramePostProcessorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineFramePostProcessor.java",
+        "wineFramePostProcessorJavaStructure": "",
+        "wineScreenTranslatorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineScreenTranslator.java",
+        "wineScreenTranslatorJavaStructure": "",
+        "wineAndroidDriverInit": "resource/code/windows-compat/wine/dlls/wineandroid.drv/init.c",
+        "wineAndroidDriverInitStructure": "",
+        "wineAndroidDriverDevice": "resource/code/windows-compat/wine/dlls/wineandroid.drv/device.c",
+        "wineAndroidDriverDeviceStructure": "",
+        "wineAndroidDriverWindow": "resource/code/windows-compat/wine/dlls/wineandroid.drv/window.c",
+        "wineAndroidDriverWindowStructure": "",
+        "wineAndroidDriverKeyboard": "resource/code/windows-compat/wine/dlls/wineandroid.drv/keyboard.c",
+        "wineAndroidDriverKeyboardStructure": "",
+        "wineAndroidDriverHeader": "resource/code/windows-compat/wine/dlls/wineandroid.drv/android.h",
+        "wineAndroidDriverHeaderStructure": "",
+        "translatorPayloadCatalog": "resource/runtime/windows-translators/translator-payloads.json",
+        "translatorPayloadCatalogStructure": "",
+        "nativeCodeAnchorSource": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "nativeCodeAnchorSourceStructure": ""
+      },
+      "sizeBytes": "216549188",
+      "payloadStructure": {
+        "schema": "native-wine-android-payload-structure/v1",
+        "path": "release/native_wine/android/x86_64/wine-debug.apk",
+        "platform": "android",
+        "nativeAbi": "x86_64",
+        "sizeBytes": 216549188,
+        "entryCount": 1859,
+        "nativeCodeEntryCount": 3,
+        "wineModuleEntry": "assets/x86_64/lib/wine/x86_64-unix/wineandroid.so",
+        "wineModulePresent": true,
+        "wineModuleElfMachine": 62,
+        "wineModuleElfStructure": "class=2;data=1;type=3;machine=62;ehsize=14400;phentsize=1;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=81600",
+        "anchorEntry": "lib/x86_64/libgamelaucherwineabi.so",
+        "anchorPresent": true,
+        "notLaunchProof": true,
+        "signature": "release/native_wine/android/x86_64/wine-debug.apk|android|x86_64|216549188|1859|3|assets/x86_64/lib/wine/x86_64-unix/wineandroid.so|True|class=2;data=1;type=3;machine=62;ehsize=14400;phentsize=1;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=81600|lib/x86_64/libgamelaucherwineabi.so|True"
+      },
+      "payloadStructureReady": false,
+      "runtimePayloadReady": true,
+      "runtimePayload": {
+        "apkEntryCount": 1859,
+        "assetsFilesSum": true,
+        "assetsSumsSum": true,
+        "wineServer": true,
+        "ntdll": true,
+        "win32u": true,
+        "wineandroid": true,
+        "winevulkan": true,
+        "freetype": true,
+        "jpeg": true,
+        "jpegElfMagic": true,
+        "jpegSizeBytes": 374008,
+        "jpegSha256": "ebbcd6662d7fc1fc8c5ace2c0dbe844af49ea29949def808032ea9adf1a7fed0",
+        "jpegSource": "project/gamelaucher_flutter/android/app/src/main/jniLibs/x86_64/libjpeg.so",
+        "jpegSourceSha256": "8e7f94c6780e0c21b90532efa2a3099d472635d958c726230e3e45400bef63a2",
+        "jpegMatchesSource": true,
+        "nativePeNtdll": true,
+        "nativePeKernel32": true,
+        "nativePeExplorer": true,
+        "nativePeRequired": true,
+        "wow64Required": true,
+        "wow64Ntdll": true,
+        "wow64Kernel32": true,
+        "wow64Rundll32": true,
+        "wow64Ready": true,
+        "requiredWineServer": "assets/x86_64/bin/wineserver",
+        "requiredNtdll": "assets/x86_64/lib/wine/x86_64-unix/ntdll.so",
+        "requiredWin32u": "assets/x86_64/lib/wine/x86_64-unix/win32u.so",
+        "requiredWineandroid": "assets/x86_64/lib/wine/x86_64-unix/wineandroid.so",
+        "requiredWinevulkan": "assets/x86_64/lib/wine/x86_64-unix/winevulkan.so",
+        "requiredFreetype": "lib/x86_64/libfreetype.so",
+        "requiredJpeg": "lib/x86_64/libgamelaucherwinejpeg.so",
+        "requiredNativePeNtdll": "assets/x86_64/lib/wine/x86_64-windows/ntdll.dll",
+        "requiredNativePeKernel32": "assets/x86_64/lib/wine/x86_64-windows/kernel32.dll",
+        "requiredNativePeExplorer": "assets/x86_64/lib/wine/x86_64-windows/explorer.exe",
+        "requiredWow64Ntdll": "assets/x86_64/lib/wine/i386-windows/ntdll.dll",
+        "requiredWow64Kernel32": "assets/x86_64/lib/wine/i386-windows/kernel32.dll",
+        "requiredWow64Rundll32": "assets/x86_64/lib/wine/i386-windows/rundll32.exe",
+        "ready": true
+      },
+      "nativeCodeAnchorReady": false,
+      "nativeCodeAnchor": {
+        "schema": "native-wine-android-native-code-anchor/v1",
+        "libraryName": "libgamelaucherwineabi.so",
+        "abi": "x86_64",
+        "apkEntry": "lib/x86_64/libgamelaucherwineabi.so",
+        "apkEntryPresent": true,
+        "elfMagic": true,
+        "sizeBytes": 4136,
+        "sha256": "14c57d3ef7f5b92589e64a32bf20f43a1628368df3f2396bfa8fbff99973c1cf",
+        "source": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "sourceSha256": "4291a417d6c4c91abb37715a44db23d5f5c2dd36ffe12fbd21d729ae648d4964",
+        "ready": true,
+        "notLaunchProof": true
+      },
+      "launchProof": "release/native_wine/android/x86_64/native-wine-launch-proof.json",
+      "failFastCode": "engine_native_wine_android_artifact_stale_source"
+    },
+    {
+      "abi": "armeabi-v7a",
+      "status": "native Wine Android artifact source fingerprint stale",
+      "assetStatus": "stale_source_fingerprint",
+      "launchStatus": "blocked_stale_native_wine_artifact_source",
+      "verifiedRunnable": false,
+      "bundled": false,
+      "artifactBuilt": false,
+      "launchProofVerified": false,
+      "launchProofFreshForArtifact": false,
+      "artifactGeneratedAt": "2026-07-27 23:23:47 +08:00",
+      "launchProofGeneratedAt": "",
+      "sourceFingerprintMatches": false,
+      "sourceFingerprintStale": true,
+      "artifactManifestPresent": true,
+      "artifactPayloadPresent": true,
+      "expectedArtifactRoot": "release/native_wine/android/armeabi-v7a",
+      "artifactManifest": "release/native_wine/android/armeabi-v7a/native-wine-artifact.json",
+      "artifactPayload": "release/native_wine/android/armeabi-v7a/wine-debug.apk",
+      "buildSystem": "official-wine-android",
+      "sourceRoot": "resource/code/windows-compat/wine",
+      "stagingRoot": "resource/code/windows-compat/wine-staging",
+      "wineVersion": "Wine version 11.11",
+      "wineCommit": "5c2b0ca0940875a89c305635988de19a539ba82f",
+      "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+      "sourceFingerprint": {
+        "wineActivityJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineActivity.java",
+        "wineActivityJavaStructure": "",
+        "wineRuntimeOverlayJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineRuntimeOverlay.java",
+        "wineRuntimeOverlayJavaStructure": "",
+        "wineFramePostProcessorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineFramePostProcessor.java",
+        "wineFramePostProcessorJavaStructure": "",
+        "wineScreenTranslatorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineScreenTranslator.java",
+        "wineScreenTranslatorJavaStructure": "",
+        "wineAndroidDriverInit": "resource/code/windows-compat/wine/dlls/wineandroid.drv/init.c",
+        "wineAndroidDriverInitStructure": "",
+        "wineAndroidDriverDevice": "resource/code/windows-compat/wine/dlls/wineandroid.drv/device.c",
+        "wineAndroidDriverDeviceStructure": "",
+        "wineAndroidDriverWindow": "resource/code/windows-compat/wine/dlls/wineandroid.drv/window.c",
+        "wineAndroidDriverWindowStructure": "",
+        "wineAndroidDriverKeyboard": "resource/code/windows-compat/wine/dlls/wineandroid.drv/keyboard.c",
+        "wineAndroidDriverKeyboardStructure": "",
+        "wineAndroidDriverHeader": "resource/code/windows-compat/wine/dlls/wineandroid.drv/android.h",
+        "wineAndroidDriverHeaderStructure": "",
+        "translatorPayloadCatalog": "resource/runtime/windows-translators/translator-payloads.json",
+        "translatorPayloadCatalogStructure": "",
+        "nativeCodeAnchorSource": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "nativeCodeAnchorSourceStructure": ""
+      },
+      "sizeBytes": "125136463",
+      "payloadStructure": {
+        "schema": "native-wine-android-payload-structure/v1",
+        "path": "release/native_wine/android/armeabi-v7a/wine-debug.apk",
+        "platform": "android",
+        "nativeAbi": "armeabi-v7a",
+        "sizeBytes": 125136463,
+        "entryCount": 1028,
+        "nativeCodeEntryCount": 3,
+        "wineModuleEntry": "assets/armeabi-v7a/lib/wine/arm-unix/wineandroid.so",
+        "wineModulePresent": true,
+        "wineModuleElfMachine": 40,
+        "wineModuleElfStructure": "class=1;data=1;type=3;machine=40;ehsize=52;phentsize=32;phnum=9;shentsize=40;shnum=27;shstrndx=25;size=66976",
+        "anchorEntry": "lib/armeabi-v7a/libgamelaucherwineabi.so",
+        "anchorPresent": true,
+        "notLaunchProof": true,
+        "signature": "release/native_wine/android/armeabi-v7a/wine-debug.apk|android|armeabi-v7a|125136463|1028|3|assets/armeabi-v7a/lib/wine/arm-unix/wineandroid.so|True|class=1;data=1;type=3;machine=40;ehsize=52;phentsize=32;phnum=9;shentsize=40;shnum=27;shstrndx=25;size=66976|lib/armeabi-v7a/libgamelaucherwineabi.so|True"
+      },
+      "payloadStructureReady": false,
+      "runtimePayloadReady": true,
+      "runtimePayload": {
+        "apkEntryCount": 1028,
+        "assetsFilesSum": true,
+        "assetsSumsSum": true,
+        "wineServer": true,
+        "ntdll": true,
+        "win32u": true,
+        "wineandroid": true,
+        "winevulkan": true,
+        "freetype": true,
+        "jpeg": true,
+        "jpegElfMagic": true,
+        "jpegSizeBytes": 202116,
+        "jpegSha256": "048ab5e8aa667defc3e2765b7e873c30a27e5976c0e9305a43bc518f11d079ee",
+        "jpegSource": "project/gamelaucher_flutter/android/app/src/main/jniLibs/armeabi-v7a/libjpeg.so",
+        "jpegSourceSha256": "845ea853df4ffe43e815ae6bf41f69a57b4e5d3d4c40f6c6cfd86128f16df229",
+        "jpegMatchesSource": true,
+        "nativePeNtdll": true,
+        "nativePeKernel32": true,
+        "nativePeExplorer": true,
+        "nativePeRequired": true,
+        "wow64Required": false,
+        "wow64Ntdll": true,
+        "wow64Kernel32": true,
+        "wow64Rundll32": true,
+        "wow64Ready": true,
+        "requiredWineServer": "assets/armeabi-v7a/bin/wineserver",
+        "requiredNtdll": "assets/armeabi-v7a/lib/wine/arm-unix/ntdll.so",
+        "requiredWin32u": "assets/armeabi-v7a/lib/wine/arm-unix/win32u.so",
+        "requiredWineandroid": "assets/armeabi-v7a/lib/wine/arm-unix/wineandroid.so",
+        "requiredWinevulkan": "assets/armeabi-v7a/lib/wine/arm-unix/winevulkan.so",
+        "requiredFreetype": "lib/armeabi-v7a/libfreetype.so",
+        "requiredJpeg": "lib/armeabi-v7a/libgamelaucherwinejpeg.so",
+        "requiredNativePeNtdll": "assets/armeabi-v7a/lib/wine/arm-windows/ntdll.dll",
+        "requiredNativePeKernel32": "assets/armeabi-v7a/lib/wine/arm-windows/kernel32.dll",
+        "requiredNativePeExplorer": "assets/armeabi-v7a/lib/wine/arm-windows/explorer.exe",
+        "requiredWow64Ntdll": "",
+        "requiredWow64Kernel32": "",
+        "requiredWow64Rundll32": "",
+        "ready": true
+      },
+      "nativeCodeAnchorReady": false,
+      "nativeCodeAnchor": {
+        "schema": "native-wine-android-native-code-anchor/v1",
+        "libraryName": "libgamelaucherwineabi.so",
+        "abi": "armeabi-v7a",
+        "apkEntry": "lib/armeabi-v7a/libgamelaucherwineabi.so",
+        "apkEntryPresent": true,
+        "elfMagic": true,
+        "sizeBytes": 3036,
+        "sha256": "bd300d37b96cbc131f8d14473fcba1b2db63882681418c1054211b0548c73c50",
+        "source": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "sourceSha256": "4291a417d6c4c91abb37715a44db23d5f5c2dd36ffe12fbd21d729ae648d4964",
+        "ready": true,
+        "notLaunchProof": true
+      },
+      "launchProof": "release/native_wine/android/armeabi-v7a/native-wine-launch-proof.json",
+      "failFastCode": "engine_native_wine_android_artifact_stale_source"
+    },
+    {
+      "abi": "arm64-v8a",
+      "status": "native Wine Android artifact source fingerprint stale",
+      "assetStatus": "stale_source_fingerprint",
+      "launchStatus": "blocked_stale_native_wine_artifact_source",
+      "verifiedRunnable": false,
+      "bundled": false,
+      "artifactBuilt": false,
+      "launchProofVerified": false,
+      "launchProofFreshForArtifact": false,
+      "artifactGeneratedAt": "2026-09-01 00:40:37 +08:00",
+      "launchProofGeneratedAt": "",
+      "sourceFingerprintMatches": false,
+      "sourceFingerprintStale": true,
+      "artifactManifestPresent": true,
+      "artifactPayloadPresent": true,
+      "expectedArtifactRoot": "release/native_wine/android/arm64-v8a",
+      "artifactManifest": "release/native_wine/android/arm64-v8a/native-wine-artifact.json",
+      "artifactPayload": "release/native_wine/android/arm64-v8a/wine-debug.apk",
+      "buildSystem": "official-wine-android",
+      "sourceRoot": "resource/code/windows-compat/wine",
+      "stagingRoot": "resource/code/windows-compat/wine-staging",
+      "wineVersion": "Wine version 11.16",
+      "wineCommit": "8da89f8493b21ebfbe344a54dbef0cde23c7ea59",
+      "wineStagingCommit": "a4396d1ae2543892dfa5c5b9b2d499294a29f718",
+      "sourceFingerprint": {
+        "wineActivityJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineActivity.java",
+        "wineActivityJavaStructure": "",
+        "wineRuntimeOverlayJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineRuntimeOverlay.java",
+        "wineRuntimeOverlayJavaStructure": "",
+        "wineFramePostProcessorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineFramePostProcessor.java",
+        "wineFramePostProcessorJavaStructure": "",
+        "wineScreenTranslatorJava": "resource/code/windows-compat/wine/dlls/wineandroid.drv/WineScreenTranslator.java",
+        "wineScreenTranslatorJavaStructure": "",
+        "wineAndroidDriverInit": "resource/code/windows-compat/wine/dlls/wineandroid.drv/init.c",
+        "wineAndroidDriverInitStructure": "",
+        "wineAndroidDriverDevice": "resource/code/windows-compat/wine/dlls/wineandroid.drv/device.c",
+        "wineAndroidDriverDeviceStructure": "",
+        "wineAndroidDriverWindow": "resource/code/windows-compat/wine/dlls/wineandroid.drv/window.c",
+        "wineAndroidDriverWindowStructure": "",
+        "wineAndroidDriverKeyboard": "resource/code/windows-compat/wine/dlls/wineandroid.drv/keyboard.c",
+        "wineAndroidDriverKeyboardStructure": "",
+        "wineAndroidDriverHeader": "resource/code/windows-compat/wine/dlls/wineandroid.drv/android.h",
+        "wineAndroidDriverHeaderStructure": "",
+        "translatorPayloadCatalog": "resource/runtime/windows-translators/translator-payloads.json",
+        "translatorPayloadCatalogStructure": "",
+        "nativeCodeAnchorSource": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "nativeCodeAnchorSourceStructure": ""
+      },
+      "sizeBytes": "132133886",
+      "payloadStructure": {
+        "schema": "native-wine-android-payload-structure/v1",
+        "path": "release/native_wine/android/arm64-v8a/wine-debug.apk",
+        "platform": "android",
+        "nativeAbi": "arm64-v8a",
+        "sizeBytes": 132133886,
+        "entryCount": 1031,
+        "nativeCodeEntryCount": 3,
+        "wineModuleEntry": "assets/arm64-v8a/lib/wine/aarch64-unix/wineandroid.so",
+        "wineModulePresent": true,
+        "wineModuleElfMachine": 183,
+        "wineModuleElfStructure": "class=2;data=1;type=3;machine=183;ehsize=19928;phentsize=1;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=87256",
+        "anchorEntry": "lib/arm64-v8a/libgamelaucherwineabi.so",
+        "anchorPresent": true,
+        "notLaunchProof": true,
+        "signature": "release/native_wine/android/arm64-v8a/wine-debug.apk|android|arm64-v8a|132133886|1031|3|assets/arm64-v8a/lib/wine/aarch64-unix/wineandroid.so|True|class=2;data=1;type=3;machine=183;ehsize=19928;phentsize=1;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=87256|lib/arm64-v8a/libgamelaucherwineabi.so|True"
+      },
+      "payloadStructureReady": false,
+      "runtimePayloadReady": true,
+      "runtimePayload": {
+        "apkEntryCount": 1031,
+        "assetsFilesSum": true,
+        "assetsSumsSum": true,
+        "wineServer": true,
+        "ntdll": true,
+        "win32u": true,
+        "wineandroid": true,
+        "winevulkan": true,
+        "freetype": true,
+        "jpeg": true,
+        "jpegElfMagic": true,
+        "jpegSizeBytes": 383952,
+        "jpegSha256": "6a8c2281c98c26b2720269387c39bbacbdebf153e0df1b02a1eff7217545372a",
+        "jpegSource": "project/gamelaucher_flutter/android/app/src/main/jniLibs/arm64-v8a/libjpeg.so",
+        "jpegSourceSha256": "14157e223e53534472c9ba8b6d8b06dc8a6180d295219630bcf8609f31ce75e8",
+        "jpegMatchesSource": true,
+        "nativePeNtdll": true,
+        "nativePeNtdllRaw": false,
+        "nativePeNtdllCompressed": true,
+        "nativePeNtdllCompressedAsset": "assets/arm64-v8a/lib/wine/aarch64-windows/ntdll.dll.gamelaucher-gz",
+        "nativePeNtdllCompressedPeMagic": true,
+        "nativePeNtdllDecodedSizeBytes": 3801088,
+        "nativePeNtdllDecodedSha256": "8449a8b84d82922938104b05f84682f63291714ab6a6132b365da9c0a38a048d",
+        "nativePeKernel32": true,
+        "nativePeExplorer": true,
+        "nativePeRequired": true,
+        "wow64Required": false,
+        "wow64Ntdll": true,
+        "wow64Kernel32": true,
+        "wow64Rundll32": true,
+        "wow64Ready": true,
+        "requiredWineServer": "assets/arm64-v8a/bin/wineserver",
+        "requiredNtdll": "assets/arm64-v8a/lib/wine/aarch64-unix/ntdll.so",
+        "requiredWin32u": "assets/arm64-v8a/lib/wine/aarch64-unix/win32u.so",
+        "requiredWineandroid": "assets/arm64-v8a/lib/wine/aarch64-unix/wineandroid.so",
+        "requiredWinevulkan": "assets/arm64-v8a/lib/wine/aarch64-unix/winevulkan.so",
+        "requiredFreetype": "lib/arm64-v8a/libfreetype.so",
+        "requiredJpeg": "lib/arm64-v8a/libgamelaucherwinejpeg.so",
+        "requiredNativePeNtdll": "assets/arm64-v8a/lib/wine/aarch64-windows/ntdll.dll",
+        "acceptedCompressedNativePeNtdll": "assets/arm64-v8a/lib/wine/aarch64-windows/ntdll.dll.gamelaucher-gz",
+        "requiredNativePeKernel32": "assets/arm64-v8a/lib/wine/aarch64-windows/kernel32.dll",
+        "requiredNativePeExplorer": "assets/arm64-v8a/lib/wine/aarch64-windows/explorer.exe",
+        "requiredWow64Ntdll": "",
+        "requiredWow64Kernel32": "",
+        "requiredWow64Rundll32": "",
+        "ready": true
+      },
+      "nativeCodeAnchorReady": false,
+      "nativeCodeAnchor": {
+        "schema": "native-wine-android-native-code-anchor/v1",
+        "libraryName": "libgamelaucherwineabi.so",
+        "abi": "arm64-v8a",
+        "apkEntry": "lib/arm64-v8a/libgamelaucherwineabi.so",
+        "apkEntryPresent": true,
+        "elfMagic": true,
+        "sizeBytes": 4216,
+        "sha256": "1015d16c052088571b457908243233e306a1ae798b1a55db636d3d6df8c395dc",
+        "source": "resource/code/windows-compat/wine/dlls/wineandroid.drv/gamelaucher_wine_abi_anchor.c",
+        "sourceSha256": "685c79c4d545d2bb9a967180dba9dba66f5bbdac82da447f06fccdd950ab2c0e",
+        "ready": true,
+        "notLaunchProof": true
+      },
+      "launchProof": "release/native_wine/android/arm64-v8a/native-wine-launch-proof.json",
+      "failFastCode": "engine_native_wine_android_artifact_stale_source"
+    }
+  ],
+  "bridgeAssets": [],
+  "artifactVerificationBlockers": [
+    "native Wine Android artifact manifest Wine commit mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest Wine version mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest missing WineActivity.java structure evidence for ABI: arm64-v8a",
+    "native Wine Android artifact manifest WineRuntimeOverlay.java source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest WineFramePostProcessor.java source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest WineScreenTranslator.java source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest wineandroid.drv init.c source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest wineandroid.drv device.c source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest wineandroid.drv window.c source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest wineandroid.drv keyboard.c source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest wineandroid.drv android.h source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest build.gradle.in source fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest translator payload catalog fingerprint mismatch for ABI: arm64-v8a",
+    "native Wine Android artifact manifest missing native-code anchor source structure evidence for ABI: arm64-v8a",
+    "native Wine Android artifact manifest packaged libjpeg source fingerprint mismatch for ABI: arm64-v8a field=packagedJpegSourceStructure expected=class=2;data=1;type=3;machine=183;ehsize=61984;phentsize=14;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=981408 actual=",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: arm64-v8a field=win32uOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: arm64-v8a field=wineAndroidOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: arm64-v8a field=openGl32SourceStructure",
+    "missing native Wine Android build manifest for ABI: arm64-v8a at release/native_wine/android-build/arm64-v8a/native-wine-android-build.json",
+    "native Wine Android artifact manifest missing payload structure evidence for ABI: arm64-v8a path=wine-debug.apk",
+    "native Wine Android artifact cannot be linked to missing build manifest for ABI: arm64-v8a path=wine-debug.apk",
+    "native Wine Android artifact runtimePayload.jpegStructure mismatch for ABI: arm64-v8a path=wine-debug.apk expected=class=2;data=1;type=3;machine=183;ehsize=54800;phentsize=5;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=383952 actual=",
+    "native Wine Android artifact runtimePayload.jpegSourceStructure mismatch for ABI: arm64-v8a path=wine-debug.apk expected=class=2;data=1;type=3;machine=183;ehsize=61984;phentsize=14;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=981408 actual=",
+    "native Wine Android artifact nativeCodeAnchor.sourceStructure mismatch for ABI: arm64-v8a path=wine-debug.apk expected=bytes:size=841;head=2F2A0A202A2047616D654C61756E63686572206E61746976652057696E652041;tail=657273696F6E28766F6964290A7B0A2020202072657475726E2031753B0A7D0A actual=",
+    "native Wine Android artifact nativeCodeAnchor.elfStructure mismatch for ABI: arm64-v8a path=wine-debug.apk expected=class=2;data=1;type=3;machine=183;ehsize=2808;phentsize=0;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=4216 actual=",
+    "native Wine Android artifact manifest missing WineActivity.java structure evidence for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest WineRuntimeOverlay.java source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest WineFramePostProcessor.java source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest WineScreenTranslator.java source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest wineandroid.drv init.c source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest wineandroid.drv device.c source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest wineandroid.drv window.c source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest wineandroid.drv keyboard.c source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest wineandroid.drv android.h source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest build.gradle.in source fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest translator payload catalog fingerprint mismatch for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest missing native-code anchor source structure evidence for ABI: armeabi-v7a",
+    "native Wine Android artifact manifest packaged libjpeg source fingerprint mismatch for ABI: armeabi-v7a field=packagedJpegSourceStructure expected=class=1;data=1;type=3;machine=40;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=32;shstrndx=30;size=779308 actual=",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: armeabi-v7a field=win32uOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: armeabi-v7a field=wineAndroidOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: armeabi-v7a field=openGl32SourceStructure",
+    "missing native Wine Android build manifest for ABI: armeabi-v7a at release/native_wine/android-build/armeabi-v7a/native-wine-android-build.json",
+    "native Wine Android artifact manifest missing payload structure evidence for ABI: armeabi-v7a path=wine-debug.apk",
+    "native Wine Android artifact cannot be linked to missing build manifest for ABI: armeabi-v7a path=wine-debug.apk",
+    "native Wine Android artifact runtimePayload.jpegStructure mismatch for ABI: armeabi-v7a path=wine-debug.apk expected=class=1;data=1;type=3;machine=40;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=24;shstrndx=23;size=202116 actual=",
+    "native Wine Android artifact runtimePayload.jpegSourceStructure mismatch for ABI: armeabi-v7a path=wine-debug.apk expected=class=1;data=1;type=3;machine=40;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=32;shstrndx=30;size=779308 actual=",
+    "native Wine Android artifact nativeCodeAnchor.sourceStructure mismatch for ABI: armeabi-v7a path=wine-debug.apk expected=bytes:size=841;head=2F2A0A202A2047616D654C61756E63686572206E61746976652057696E652041;tail=657273696F6E28766F6964290A7B0A2020202072657475726E2031753B0A7D0A actual=",
+    "native Wine Android artifact nativeCodeAnchor.elfStructure mismatch for ABI: armeabi-v7a path=wine-debug.apk expected=class=1;data=1;type=3;machine=40;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=21;shstrndx=20;size=3036 actual=",
+    "native Wine Android artifact manifest missing WineActivity.java structure evidence for ABI: x86",
+    "native Wine Android artifact manifest WineRuntimeOverlay.java source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest WineFramePostProcessor.java source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest WineScreenTranslator.java source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest wineandroid.drv init.c source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest wineandroid.drv device.c source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest wineandroid.drv window.c source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest wineandroid.drv keyboard.c source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest wineandroid.drv android.h source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest build.gradle.in source fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest translator payload catalog fingerprint mismatch for ABI: x86",
+    "native Wine Android artifact manifest missing native-code anchor source structure evidence for ABI: x86",
+    "native Wine Android artifact manifest packaged libjpeg source fingerprint mismatch for ABI: x86 field=packagedJpegSourceStructure expected=class=1;data=1;type=3;machine=3;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=32;shstrndx=30;size=1193968 actual=",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: x86 field=win32uOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: x86 field=wineAndroidOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: x86 field=openGl32SourceStructure",
+    "missing native Wine Android build manifest for ABI: x86 at release/native_wine/android-build/x86/native-wine-android-build.json",
+    "native Wine Android artifact manifest missing payload structure evidence for ABI: x86 path=wine-debug.apk",
+    "native Wine Android artifact cannot be linked to missing build manifest for ABI: x86 path=wine-debug.apk",
+    "native Wine Android artifact runtimePayload.jpegStructure mismatch for ABI: x86 path=wine-debug.apk expected=class=1;data=1;type=3;machine=3;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=24;shstrndx=23;size=315044 actual=",
+    "native Wine Android artifact runtimePayload.jpegSourceStructure mismatch for ABI: x86 path=wine-debug.apk expected=class=1;data=1;type=3;machine=3;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=32;shstrndx=30;size=1193968 actual=",
+    "native Wine Android artifact nativeCodeAnchor.sourceStructure mismatch for ABI: x86 path=wine-debug.apk expected=bytes:size=841;head=2F2A0A202A2047616D654C61756E63686572206E61746976652057696E652041;tail=657273696F6E28766F6964290A7B0A2020202072657475726E2031753B0A7D0A actual=",
+    "native Wine Android artifact nativeCodeAnchor.elfStructure mismatch for ABI: x86 path=wine-debug.apk expected=class=1;data=1;type=3;machine=3;ehsize=52;phentsize=32;phnum=8;shentsize=40;shnum=21;shstrndx=20;size=3260 actual=",
+    "native Wine Android artifact manifest missing WineActivity.java structure evidence for ABI: x86_64",
+    "native Wine Android artifact manifest WineRuntimeOverlay.java source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest WineFramePostProcessor.java source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest WineScreenTranslator.java source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest wineandroid.drv init.c source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest wineandroid.drv device.c source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest wineandroid.drv window.c source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest wineandroid.drv keyboard.c source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest wineandroid.drv android.h source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest build.gradle.in source fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest translator payload catalog fingerprint mismatch for ABI: x86_64",
+    "native Wine Android artifact manifest missing native-code anchor source structure evidence for ABI: x86_64",
+    "native Wine Android artifact manifest packaged libjpeg source fingerprint mismatch for ABI: x86_64 field=packagedJpegSourceStructure expected=class=2;data=1;type=3;machine=62;ehsize=13464;phentsize=14;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=932888 actual=",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: x86_64 field=win32uOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: x86_64 field=wineAndroidOpenGlSourceStructure",
+    "native Wine Android artifact manifest OpenGL bridge source fingerprint mismatch for ABI: x86_64 field=openGl32SourceStructure",
+    "missing native Wine Android build manifest for ABI: x86_64 at release/native_wine/android-build/x86_64/native-wine-android-build.json",
+    "native Wine Android artifact manifest missing payload structure evidence for ABI: x86_64 path=wine-debug.apk",
+    "native Wine Android artifact cannot be linked to missing build manifest for ABI: x86_64 path=wine-debug.apk",
+    "native Wine Android artifact runtimePayload.jpegStructure mismatch for ABI: x86_64 path=wine-debug.apk expected=class=2;data=1;type=3;machine=62;ehsize=44856;phentsize=5;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=374008 actual=",
+    "native Wine Android artifact runtimePayload.jpegSourceStructure mismatch for ABI: x86_64 path=wine-debug.apk expected=class=2;data=1;type=3;machine=62;ehsize=13464;phentsize=14;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=932888 actual=",
+    "native Wine Android artifact nativeCodeAnchor.sourceStructure mismatch for ABI: x86_64 path=wine-debug.apk expected=bytes:size=841;head=2F2A0A202A2047616D654C61756E63686572206E61746976652057696E652041;tail=657273696F6E28766F6964290A7B0A2020202072657475726E2031753B0A7D0A actual=",
+    "native Wine Android artifact nativeCodeAnchor.elfStructure mismatch for ABI: x86_64 path=wine-debug.apk expected=class=2;data=1;type=3;machine=62;ehsize=2792;phentsize=0;phnum=0;shentsize=0;shnum=0;shstrndx=0;size=4136 actual="
+  ]
+}

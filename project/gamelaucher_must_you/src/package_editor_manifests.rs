@@ -501,6 +501,9 @@ pub(super) fn build_runtime_snapshot(
         json!(data.wine_compatibility_layer),
     );
     map.insert("runtimeWineScreenSize".into(), json!(data.wine_screen_size));
+    if !data.wine_language.is_empty() {
+        map.insert("runtimeWineLanguage".into(), json!(data.wine_language));
+    }
     map.insert(
         "runtimeWineDisplayRenderer".into(),
         json!(data.wine_display_renderer),
@@ -633,7 +636,7 @@ fn metadata_default(
             "WineD3D",
             "D3D -> OpenGL/GDI",
             "opengl-gdi-fallback",
-            "launcher-owned-wined3d",
+            if data.wine_graphics_driver == "virgl" { "launcher-owned-virgl-wined3d" } else { "launcher-owned-wined3d" },
         ),
     };
     let text = match key {

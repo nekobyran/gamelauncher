@@ -2,7 +2,7 @@
 //!
 //! Step one browses directories and allow-listed game entry files with
 //! FlutterDesign selection tiles. Step two requires the user to choose a
-//! runtime engine explicitly. No engine is inferred.
+//! runtime engine explicitly. Packaging keeps the editor's engine and skips step two.
 
 use std::{
     fs,
@@ -13,7 +13,7 @@ use std::{
 use rustui::{
     core::{
         ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, Size, TextFormat, View,
-        Widget,
+        Widget, model::TextOverflow,
     },
     flutterdesign::{
         controls::{
@@ -23,11 +23,15 @@ use rustui::{
         },
         settings::{AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition},
     },
-    material::{AppExpressiveButton, Theme, measure_styled},
+    material::{AppButtonSize, AppExpressiveButton, Theme, measure_styled},
     render::{CpuRenderer, Size as DrawSize},
 };
 
-use crate::package_editor::GameEngineType;
+use crate::{game_launcher_layout::MaterialIconButton, package_editor::GameEngineType};
+
+#[path = "package_source_candidates.rs"]
+mod package_source_candidates;
+pub(crate) use package_source_candidates::package_start_files;
 
 const DIALOG_KEY: &str = "game-source-picker";
 const UP_KEY: &str = "game-source-picker-up";
@@ -39,10 +43,8 @@ const CONFIRM_KEY: &str = "game-source-picker-confirm";
 const ENGINE_PREFIX: &str = "game-source-engine-";
 const ENTRY_PREFIX: &str = "game-source-picker-entry-";
 const ROOT_PREFIX: &str = "game-source-picker-root-";
-const CONTENT_HEIGHT: f32 = 420.0;
 #[cfg(target_os = "android")]
-const ANDROID_PERMISSION_ERROR: &str =
-    "需要授予“所有文件访问”权限；授权后返回并点按重试";
+const ANDROID_PERMISSION_ERROR: &str = "需要授予“所有文件访问”权限；授权后返回并点按重试";
 
 const LAUNCH_EXTENSIONS: [&str; 30] = [
     "exe", "bat", "cmd", "com", "html", "htm", "xp3", "tjs", "iet", "nt2", "nt3", "nsa", "sar",
@@ -111,6 +113,7 @@ const AUXILIARY_STEMS: [&str; 30] = [
 enum PickerStep {
     Browser,
     Engine,
+    Archive,
 }
 
 #[derive(Clone, Debug)]
@@ -133,6 +136,7 @@ pub enum GameSourcePickerOutcome {
 }
 
 pub struct GameSourcePickerUi {
+    pub(super) system_insets: rustui::platform::AndroidSystemInsets,
     modal: Option<AppMaterialDialogModal>,
     step: PickerStep,
     current_dir: String,
@@ -140,11 +144,98 @@ pub struct GameSourcePickerUi {
     entries: Vec<SourceEntry>,
     selected_path: Option<String>,
     selected_engine: Option<GameEngineType>,
+    package_engine: Option<GameEngineType>,
     error: Option<String>,
+    confirm_label: &'static str,
+    unpack: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
 }
 
 impl GameSourcePickerUi {
     pub fn open(reduce_motion: bool, dialog_motion: AppMaterialDialogMotion) -> Self {
+        Self::open_browser(None, reduce_motion, dialog_motion)
+    }
+
+    pub fn open_for_download(
+        path: Option<String>,
+        reduce_motion: bool,
+        dialog_motion: AppMaterialDialogMotion,
+    ) -> Self {
+        let mut picker = Self::open(reduce_motion, dialog_motion);
+        picker.confirm_label = "导入到游戏库";
+        if let Some(path) = path {
+            if Path::new(&path).is_file() {
+                picker.select_source(path);
+            } else {
+                picker.error = Some(format!("下载文件已移动或不可用 {path}"));
+            }
+        }
+        picker
+    }
+
+    pub fn is_extracting(&self) -> bool {
+        self.unpack.is_some()
+    }
+
+    pub fn poll_import(&mut self) -> Option<Result<(PathBuf, GameEngineType, String), String>> {
+        use std::sync::mpsc::TryRecvError;
+        let result = match self.unpack.as_ref()?.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err("解压任务意外结束".into()),
+        };
+        self.unpack = None;
+        match result {
+            Ok(path) => {
+                let title = self
+                    .selected_path
+                    .as_deref()
+                    .and_then(|value| Path::new(value).file_stem())
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Some(Ok((
+                    path,
+                    self.selected_engine.expect("confirmed archive engine"),
+                    title,
+                )))
+            }
+            Err(error) => {
+                self.error = Some(error.clone());
+                Some(Err(error))
+            }
+        }
+    }
+
+    fn extract(&mut self, path: String) {
+        let output = crate::state::app_data_dir().join("imports");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.error = None;
+        match std::thread::Builder::new()
+            .name("game-archive-import".into())
+            .spawn(move || {
+                let result = crate::official_game_download::extract_zip_for_import(
+                    Path::new(&path),
+                    &output,
+                );
+                let _ = sender.send(result);
+            }) {
+            Ok(_) => self.unpack = Some(receiver),
+            Err(error) => self.error = Some(format!("无法开始解压 {error}")),
+        }
+    }
+
+    pub fn open_for_package(
+        engine: GameEngineType,
+        reduce_motion: bool,
+        dialog_motion: AppMaterialDialogMotion,
+    ) -> Self {
+        Self::open_browser(Some(engine), reduce_motion, dialog_motion)
+    }
+
+    fn open_browser(
+        package_engine: Option<GameEngineType>,
+        reduce_motion: bool,
+        dialog_motion: AppMaterialDialogMotion,
+    ) -> Self {
         let roots = existing_roots();
         #[cfg(target_os = "android")]
         let current_dir = roots
@@ -165,6 +256,7 @@ impl GameSourcePickerUi {
         );
         modal.apply_app_barrier(false);
         let mut ui = Self {
+            system_insets: Default::default(),
             modal: Some(modal),
             step: PickerStep::Browser,
             current_dir,
@@ -172,6 +264,9 @@ impl GameSourcePickerUi {
             entries: Vec::new(),
             selected_path: None,
             selected_engine: None,
+            package_engine,
+            confirm_label: "确认添加",
+            unpack: None,
             error: None,
         };
         ui.reload();
@@ -214,6 +309,9 @@ impl GameSourcePickerUi {
     }
 
     pub fn handle_command(&mut self, command: &Command) -> GameSourcePickerOutcome {
+        if self.is_extracting() {
+            return GameSourcePickerOutcome::Unchanged;
+        }
         match command {
             Command::Back => return self.cancel(),
             Command::Click { key } if key == CANCEL_KEY => return self.cancel(),
@@ -229,10 +327,7 @@ impl GameSourcePickerUi {
             }
             Command::Click { key } if key == SELECT_DIRECTORY_KEY => {
                 if self.error.is_none() {
-                    self.selected_path = Some(self.current_dir.clone());
-                    self.selected_engine = None;
-                    self.step = PickerStep::Engine;
-                    return GameSourcePickerOutcome::Changed;
+                    return self.select_source(self.current_dir.clone());
                 }
             }
             Command::Click { key } if key == BACK_KEY => {
@@ -244,6 +339,18 @@ impl GameSourcePickerUi {
             Command::Click { key } if key == CONFIRM_KEY => {
                 if let (Some(path), Some(engine)) = (&self.selected_path, self.selected_engine) {
                     let path = path.clone();
+                    if self.step == PickerStep::Archive {
+                        self.extract(path);
+                        return GameSourcePickerOutcome::Changed;
+                    }
+                    if Path::new(&path)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+                    {
+                        self.error = None;
+                        self.step = PickerStep::Archive;
+                        return GameSourcePickerOutcome::Changed;
+                    }
                     self.modal = None;
                     return GameSourcePickerOutcome::Selected { path, engine };
                 }
@@ -265,9 +372,7 @@ impl GameSourcePickerUi {
                     if entry.is_directory {
                         self.open_directory(entry.path);
                     } else {
-                        self.selected_path = Some(entry.path);
-                        self.selected_engine = None;
-                        self.step = PickerStep::Engine;
+                        return self.select_source(entry.path);
                     }
                     return GameSourcePickerOutcome::Changed;
                 }
@@ -282,6 +387,17 @@ impl GameSourcePickerUi {
             _ => {}
         }
         GameSourcePickerOutcome::Unchanged
+    }
+
+    fn select_source(&mut self, path: String) -> GameSourcePickerOutcome {
+        if let Some(engine) = self.package_engine {
+            self.modal = None;
+            return GameSourcePickerOutcome::Selected { path, engine };
+        }
+        self.selected_path = Some(path);
+        self.selected_engine = None;
+        self.step = PickerStep::Engine;
+        GameSourcePickerOutcome::Changed
     }
 
     fn cancel(&mut self) -> GameSourcePickerOutcome {
@@ -303,7 +419,7 @@ impl GameSourcePickerUi {
             self.error = Some(ANDROID_PERMISSION_ERROR.into());
             return;
         }
-        match list_directory(&self.current_dir) {
+        match list_directory(&self.current_dir, self.package_engine) {
             Ok(entries) => {
                 self.entries = entries;
                 self.error = None;
@@ -326,34 +442,87 @@ impl GameSourcePickerUi {
         let Some(modal) = self.modal.as_ref() else {
             return host;
         };
-        let viewport = AppDialogViewport::new(Size::new(width, height));
-        let Some(probe) =
-            modal.geometry_at_width(viewport, DrawSize::new(660.0, 0.0), f64::from(width))
-        else {
+        let viewport = AppDialogViewport {
+            safe_top: self.system_insets.top as f32,
+            safe_bottom: self.system_insets.bottom as f32,
+            safe_left: self.system_insets.left as f32,
+            safe_right: self.system_insets.right as f32,
+            ..AppDialogViewport::new(Size::new(width, height))
+        };
+        let archive = self.step == PickerStep::Archive;
+        let title_text = if archive {
+            let name = self
+                .selected_path
+                .as_deref()
+                .and_then(|p| Path::new(p).file_name())
+                .map(|s| s.to_string_lossy())
+                .unwrap_or_default();
+            format!("解压 {name}？")
+        } else {
+            "游戏文件选择器".to_owned()
+        };
+        let preferred_width = if archive {
+            (width - 32.0).min(568.0)
+        } else if width < 700.0 {
+            width - 32.0
+        } else {
+            (width - 48.0).min(900.0)
+        };
+        let Some(probe) = modal.geometry_at_width(
+            viewport,
+            DrawSize::new(f64::from(preferred_width), 0.0),
+            f64::from(width),
+        ) else {
             return host;
         };
         let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
+        let (title_size, title_line, weight) = if crate::game_launcher_layout::DESKTOP_LAYOUT {
+            (20.0, 28.0, 600.0)
+        } else {
+            (24.0, 32.0, 400.0)
+        };
         let title_format = TextFormat {
-            weight: 600.0,
-            line_height: Some(28.0 / 20.0),
+            weight,
+            line_height: Some(title_line / title_size),
             platform_even_leading: true,
             ..TextFormat::default()
         };
         let title_height = measure_styled(
             font,
             theme,
-            "游戏文件选择器",
-            20.0,
+            &title_text,
+            title_size,
             content_width,
             Some(title_format),
         )
         .height
-        .max(28.0);
-        let metrics = DialogChildMetrics {
+        .max(title_line);
+        let mut metrics = DialogChildMetrics {
             icon_height: None,
             title_height: f64::from(title_height),
-            content_height: f64::from(CONTENT_HEIGHT),
+            content_height: f64::from((height * 0.5).clamp(160.0, 600.0)),
             actions_height: 48.0,
+        };
+        let archive_text = if archive {
+            let engine = self.selected_engine.expect("selected engine").label();
+            let mut description = format!(
+                "已明确选择 {engine} 引擎。ZIP 需要先解压为真实游戏目录，此过程不会再次识别或替换引擎。"
+            );
+            if let Some(error) = &self.error {
+                description.push_str(
+                    "
+",
+                );
+                description.push_str(error);
+            }
+            metrics.content_height = f64::from(
+                measure_styled(font, theme, &description, 14.0, content_width, None)
+                    .height
+                    .max(44.0),
+            );
+            description
+        } else {
+            String::new()
         };
         let action_width = |caption: &str, font: &mut CpuRenderer| -> f32 {
             let format = TextFormat {
@@ -366,7 +535,7 @@ impl GameSourcePickerUi {
         };
         let mut actions = Vec::new();
         if self.step == PickerStep::Engine {
-            let width = action_width("重新选择", font);
+            let width = action_width("重新选择", font) + 32.0;
             actions.push(AppDialogAction {
                 view: AppExpressiveButton::new("重新选择", ButtonStyle::Text)
                     .icon(MaterialIcon::ArrowBackRounded)
@@ -378,46 +547,88 @@ impl GameSourcePickerUi {
         let cancel_width = action_width("取消", font);
         actions.push(AppDialogAction {
             view: AppExpressiveButton::new("取消", ButtonStyle::Text)
+                .disabled(self.is_extracting())
                 .width(cancel_width)
                 .view(CANCEL_KEY),
             width: cancel_width,
         });
-        if self.step == PickerStep::Engine {
-            let confirm_width = action_width("确认添加", font);
+        if self.step != PickerStep::Browser {
+            let caption = if archive {
+                "解压并添加"
+            } else {
+                self.confirm_label
+            };
+            let confirm_width = action_width(caption, font) + 32.0;
             actions.push(AppDialogAction {
-                view: AppExpressiveButton::new("确认添加", ButtonStyle::Filled)
-                    .icon(MaterialIcon::AddRounded)
-                    .disabled(self.selected_engine.is_none())
+                view: AppExpressiveButton::new(caption, ButtonStyle::Filled)
+                    .icon(if archive {
+                        MaterialIcon::UnarchiveOutlined
+                    } else {
+                        MaterialIcon::AddRounded
+                    })
+                    .loading(self.is_extracting())
+                    .disabled(self.selected_engine.is_none() || self.is_extracting())
                     .width(confirm_width)
                     .view(CONFIRM_KEY),
                 width: confirm_width,
             });
         }
         let intrinsic = DrawSize::new(
-            660.0,
+            f64::from(preferred_width),
             AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
         );
         let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
             return host;
         };
         let body_size = Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
+        let chrome = intrinsic.height - metrics.content_height;
+        let minimum = if archive {
+            0.0
+        } else if self.step == PickerStep::Browser {
+            232.0
+        } else {
+            160.0
+        };
+        metrics.content_height = (snapshot.body.height() - chrome).max(minimum);
+        let inner = (body_size.width - 48.0).max(1.0);
         let dialog = AppMaterialDialog {
-            semantic_title: "游戏文件选择器".into(),
+            semantic_title: title_text.clone(),
             ..AppMaterialDialog::default()
         };
         let title = View::new(
             format!("{DIALOG_KEY}.title"),
             Widget::Text {
-                text: "游戏文件选择器".into(),
-                size: 20.0,
+                text: title_text,
+                size: title_size,
                 color: ColorRole::OnSurface,
                 heading: true,
             },
         )
         .with_text_format(title_format);
         let content = match self.step {
-            PickerStep::Browser => self.browser_content(body_size.width),
-            PickerStep::Engine => self.engine_content(body_size.width),
+            PickerStep::Browser => self.browser_content(inner, metrics.content_height as f32),
+            PickerStep::Engine => self.engine_content(inner, metrics.content_height as f32),
+            PickerStep::Archive => View::new("import-archive-message", Widget::Scroll)
+                .with_layout(Layout {
+                    width: Some(inner),
+                    height: Some(metrics.content_height as f32),
+                    ..Layout::default()
+                })
+                .with_children([text(
+                    "import-archive-description",
+                    &archive_text,
+                    14.0,
+                    if self.error.is_some() {
+                        ColorRole::Error
+                    } else {
+                        ColorRole::OnSurfaceVariant
+                    },
+                    false,
+                )
+                .with_layout(Layout {
+                    width: Some(inner),
+                    ..Layout::default()
+                })]),
         };
         let child = dialog.view(
             DIALOG_KEY, body_size, metrics, None, title, content, actions,
@@ -432,10 +643,14 @@ impl GameSourcePickerUi {
         )
     }
 
-    fn browser_content(&self, width: f32) -> View {
+    fn browser_content(&self, width: f32, height: f32) -> View {
         let step = text(
             &format!("{DIALOG_KEY}.browser-step-label"),
-            "第 1 步 · 选择文件或目录",
+            if self.package_engine.is_some() {
+                "选择打包文件或目录"
+            } else {
+                "第 1 步 · 选择文件或目录"
+            },
             14.0,
             ColorRole::OnSurface,
             true,
@@ -450,21 +665,23 @@ impl GameSourcePickerUi {
                 heading: false,
             },
         )
+        .with_text_format(TextFormat {
+            overflow: TextOverflow::Ellipsis,
+            ..Default::default()
+        })
         .with_layout(Layout {
-            grow: 1.0,
+            width: Some((width - 104.0).max(1.0)),
+            height: Some(20.0),
             ..Layout::default()
         });
         let path_row = View::group(
             format!("{DIALOG_KEY}.path-row"),
             [
-                AppExpressiveButton::new("上一级", ButtonStyle::Text)
-                    .icon(MaterialIcon::ArrowUpwardRounded)
+                MaterialIconButton::new(UP_KEY, "上一级", MaterialIcon::ArrowUpwardRounded)
                     .disabled(parent.is_none())
-                    .view(UP_KEY),
+                    .view(),
                 path_text,
-                AppExpressiveButton::new("刷新", ButtonStyle::Text)
-                    .disabled(self.error.is_some())
-                    .view(REFRESH_KEY),
+                MaterialIconButton::new(REFRESH_KEY, "刷新", MaterialIcon::Refresh).view(),
             ],
         )
         .with_layout(Layout {
@@ -479,15 +696,10 @@ impl GameSourcePickerUi {
             .iter()
             .enumerate()
             .filter_map(|(index, root)| {
-                let label = Path::new(root)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .filter(|name| !name.is_empty())
-                    .map(str::to_owned)
-                    .or_else(|| Some(root.trim_end_matches(['\\', '/']).to_owned()))
-                    .filter(|value| !value.is_empty())?;
+                let label = source_root_label(root)?;
                 Some(
                     AppExpressiveButton::new(label, ButtonStyle::Text)
+                        .size(AppButtonSize::Small)
                         .view(&format!("{ROOT_PREFIX}{index}")),
                 )
             })
@@ -499,132 +711,123 @@ impl GameSourcePickerUi {
                 gap: 0.0,
                 ..Layout::default()
             });
-        let list_height = 262.0;
-        let body = if let Some(error) = &self.error {
-            View::group(
-                format!("{DIALOG_KEY}.error"),
-                [text(
-                    &format!("{DIALOG_KEY}.error-text"),
-                    &format!("无法读取此目录：{error}"),
-                    14.0,
-                    ColorRole::Error,
-                    false,
-                )],
-            )
-            .with_layout(Layout {
-                width: Some(width),
-                height: Some(list_height),
-                ..Layout::default()
-            })
+        let mut rows = vec![roots_row];
+        if let Some(error) = &self.error {
+            rows.push(text(
+                &format!("{DIALOG_KEY}.error-text"),
+                &format!("无法读取此目录，{error}"),
+                14.0,
+                ColorRole::Error,
+                false,
+            ));
         } else if self.entries.is_empty() {
-            View::group(
-                format!("{DIALOG_KEY}.empty"),
-                [text(
-                    &format!("{DIALOG_KEY}.empty-text"),
-                    "此目录没有可显示的游戏文件或子目录",
-                    14.0,
-                    ColorRole::OnSurfaceVariant,
-                    false,
-                )],
+            rows.push(text(
+                &format!("{DIALOG_KEY}.empty-text"),
+                "此目录没有可显示的游戏文件或子目录",
+                14.0,
+                ColorRole::OnSurfaceVariant,
+                false,
+            ));
+        } else {
+            rows.extend(self.entries.iter().enumerate().map(|(index, entry)| {
+                let subtitle = if entry.is_directory {
+                    "文件夹".to_owned()
+                } else {
+                    format_bytes(entry.size_bytes)
+                };
+                let icon = View::new(
+                    format!("{ENTRY_PREFIX}{index}.icon"),
+                    Widget::Icon {
+                        icon: if entry.is_directory {
+                            MaterialIcon::FolderOutlined
+                        } else {
+                            MaterialIcon::DescriptionOutlined
+                        },
+                        size: 20.0,
+                        color: ColorRole::OnSurfaceVariant,
+                    },
+                )
+                .with_semantics_excluded();
+                let trailing = View::new(
+                    format!("{ENTRY_PREFIX}{index}.trailing"),
+                    Widget::Icon {
+                        icon: if entry.is_directory {
+                            MaterialIcon::ChevronRightRounded
+                        } else {
+                            MaterialIcon::ArrowForwardRounded
+                        },
+                        size: 20.0,
+                        color: ColorRole::OnSurfaceVariant,
+                    },
+                )
+                .with_semantics_excluded();
+                let tile = AppMasterDetailSelectionTile::new(entry.name.clone())
+                    .subtitle(subtitle)
+                    .leading(icon)
+                    .trailing(trailing)
+                    .min_tile_height(48.0);
+                let motion = AppMasterDetailSelectionTransition::new(false, false);
+                let mut tile = tile.view(&format!("{ENTRY_PREFIX}{index}"), &motion, true);
+                tile.layout.width = Some(width);
+                tile
+            }));
+        }
+        let hint = match self.package_engine {
+            Some(engine) => format!("仅显示适用于 {} 的游戏入口与 ZIP 压缩包。", engine.label()),
+            None => "仅显示游戏入口与 ZIP 压缩包，已隐藏无关文件和系统文件。".into(),
+        };
+        let note = text(
+            &format!("{DIALOG_KEY}.footer-note"),
+            &hint,
+            12.0,
+            ColorRole::OnSurfaceVariant,
+            false,
+        );
+        let narrow = width < 520.0;
+        let mut button = AppExpressiveButton::new("选择当前文件夹", ButtonStyle::Tonal)
+            .size(AppButtonSize::Small)
+            .disabled(self.error.is_some())
+            .width(if narrow { width } else { 196.0 });
+        if width >= 160.0 {
+            button = button.icon(MaterialIcon::FolderOpenRounded);
+        }
+        let button = button.view(SELECT_DIRECTORY_KEY);
+        let footer = if narrow {
+            rows.push(note);
+            button
+        } else {
+            let mut note = note;
+            note.layout.grow = 1.0;
+            View::group(format!("{DIALOG_KEY}.browser-footer"), [note, button]).with_layout(
+                Layout {
+                    direction: Direction::Row,
+                    width: Some(width),
+                    height: Some(48.0),
+                    gap: 8.0,
+                    ..Layout::default()
+                },
             )
+        };
+        let body = View::new(format!("{DIALOG_KEY}.entries"), Widget::Scroll)
             .with_layout(Layout {
                 width: Some(width),
-                height: Some(list_height),
+                grow: 1.0,
                 ..Layout::default()
             })
-        } else {
-            let children: Vec<View> = self
-                .entries
-                .iter()
-                .enumerate()
-                .map(|(index, entry)| {
-                    let subtitle = if entry.is_directory {
-                        "文件夹".to_owned()
-                    } else {
-                        format_bytes(entry.size_bytes)
-                    };
-                    let icon = View::new(
-                        format!("{ENTRY_PREFIX}{index}.icon"),
-                        Widget::Icon {
-                            icon: if entry.is_directory {
-                                MaterialIcon::FolderOutlined
-                            } else {
-                                MaterialIcon::DescriptionOutlined
-                            },
-                            size: 20.0,
-                            color: ColorRole::OnSurfaceVariant,
-                        },
-                    )
-                    .with_semantics_excluded();
-                    let trailing = View::new(
-                        format!("{ENTRY_PREFIX}{index}.trailing"),
-                        Widget::Icon {
-                            icon: if entry.is_directory {
-                                MaterialIcon::ChevronRightRounded
-                            } else {
-                                MaterialIcon::ArrowForwardRounded
-                            },
-                            size: 20.0,
-                            color: ColorRole::OnSurfaceVariant,
-                        },
-                    )
-                    .with_semantics_excluded();
-                    let tile = AppMasterDetailSelectionTile::new(entry.name.clone())
-                        .subtitle(subtitle)
-                        .leading(icon)
-                        .trailing(trailing)
-                        .min_tile_height(44.0);
-                    let motion = AppMasterDetailSelectionTransition::new(false, false);
-                    let mut tile = tile.view(&format!("{ENTRY_PREFIX}{index}"), &motion, true);
-                    tile.layout.width = Some(width);
-                    tile
-                })
-                .collect();
-            View::new(format!("{DIALOG_KEY}.entries"), Widget::Scroll)
-                .with_layout(Layout {
-                    width: Some(width),
-                    height: Some(list_height),
-                    gap: 0.0,
-                    ..Layout::default()
-                })
-                .with_children(children)
-        };
-        let footer = View::group(
-            format!("{DIALOG_KEY}.browser-footer"),
-            [
-                text(
-                    &format!("{DIALOG_KEY}.footer-note"),
-                    "已隐藏无关、隐藏和系统文件；仅显示游戏入口与 ZIP 压缩包。",
-                    12.0,
-                    ColorRole::OnSurfaceVariant,
-                    false,
-                ),
-                AppExpressiveButton::new("选择当前文件夹", ButtonStyle::Tonal)
-                    .icon(MaterialIcon::FolderOpenRounded)
-                    .disabled(self.error.is_some())
-                    .view(SELECT_DIRECTORY_KEY),
-            ],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            width: Some(width),
-            height: Some(48.0),
-            gap: 8.0,
-            ..Layout::default()
-        });
+            .with_children(rows);
         View::group(
             format!("{DIALOG_KEY}.browser-content"),
-            [step, path_row, roots_row, body, footer],
+            [step, path_row, body, footer],
         )
         .with_layout(Layout {
             width: Some(width),
-            height: Some(CONTENT_HEIGHT),
+            height: Some(height),
             gap: 4.0,
             ..Layout::default()
         })
     }
 
-    fn engine_content(&self, width: f32) -> View {
+    fn engine_content(&self, width: f32, height: f32) -> View {
         let step = text(
             &format!("{DIALOG_KEY}.engine-step-label"),
             "第 2 步 · 选择运行引擎",
@@ -661,7 +864,17 @@ impl GameSourcePickerUi {
                     13.0,
                     ColorRole::OnSurface,
                     false,
-                ),
+                )
+                .with_text_format(TextFormat {
+                    overflow: TextOverflow::Ellipsis,
+                    line_height: Some(18.0 / 13.0),
+                    ..Default::default()
+                })
+                .with_layout(Layout {
+                    width: Some((width - 20.0).max(1.0)),
+                    height: Some(36.0),
+                    ..Default::default()
+                }),
             ],
         )]);
         let engine_heading = text(
@@ -716,7 +929,7 @@ impl GameSourcePickerUi {
                     ..Layout::default()
                 })
                 .with_semantics_excluded();
-                let motion = AppMasterDetailSelectionTransition::new(false, false);
+                let motion = AppMasterDetailSelectionTransition::new(selected, false);
                 let tile = AppMasterDetailSelectionTile::new(engine.label())
                     .subtitle(engine.runtime_label())
                     .leading(leading)
@@ -733,18 +946,18 @@ impl GameSourcePickerUi {
         let list = View::new(format!("{DIALOG_KEY}.engine-entries"), Widget::Scroll)
             .with_layout(Layout {
                 width: Some(width),
-                height: Some(238.0),
-                gap: 0.0,
+                grow: 1.0,
+                gap: 4.0,
                 ..Layout::default()
             })
-            .with_children(rows);
-        View::group(
-            format!("{DIALOG_KEY}.engine-content"),
-            [step, selected_card, engine_heading, engine_note, list],
-        )
-        .with_layout(Layout {
+            .with_children(
+                [selected_card, engine_heading, engine_note]
+                    .into_iter()
+                    .chain(rows),
+            );
+        View::group(format!("{DIALOG_KEY}.engine-content"), [step, list]).with_layout(Layout {
             width: Some(width),
-            height: Some(CONTENT_HEIGHT),
+            height: Some(height),
             gap: 4.0,
             ..Layout::default()
         })
@@ -795,6 +1008,27 @@ fn existing_roots() -> Vec<String> {
     roots
 }
 
+fn source_root_label(root: &str) -> Option<String> {
+    let named = match root {
+        "/storage/emulated/0" => Some("内部存储"),
+        "/sdcard" => Some("SD 卡"),
+        "/storage" => Some("存储设备"),
+        _ => None,
+    };
+    if let Some(label) = named {
+        return Some(label.to_owned());
+    }
+    Path::new(root)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            let trimmed = root.trim_end_matches(['\\', '/']);
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        })
+}
+
 fn parent_directory(path: &str) -> Option<String> {
     let path = Path::new(path);
     let parent = path.parent()?;
@@ -805,7 +1039,10 @@ fn parent_directory(path: &str) -> Option<String> {
     }
 }
 
-fn list_directory(path: &str) -> Result<Vec<SourceEntry>, String> {
+fn list_directory(
+    path: &str,
+    package_engine: Option<GameEngineType>,
+) -> Result<Vec<SourceEntry>, String> {
     let directory = Path::new(path);
     let entries = fs::read_dir(directory).map_err(|error| error.to_string())?;
     let mut output = Vec::new();
@@ -831,6 +1068,14 @@ fn list_directory(path: &str) -> Result<Vec<SourceEntry>, String> {
                 size_bytes: 0,
             });
         } else if kind.is_file() && is_relevant_game_file(&name) {
+            if let Some(engine) = package_engine {
+                let lower = name.to_ascii_lowercase();
+                if !lower.ends_with(".zip")
+                    && !package_source_candidates::matches_engine(&lower, engine)
+                {
+                    continue;
+                }
+            }
             let size_bytes = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
             output.push(SourceEntry {
                 name,

@@ -223,6 +223,7 @@ pub struct AppSettings {
     pub reduce_motion: bool,
     pub text_scale: f32,
     pub follow_system_theme: bool,
+    pub android_material_you_enabled: bool,
     pub color_preset: String,
     pub page_switch_animation_style: String,
     pub top_route_animation_style: String,
@@ -300,6 +301,7 @@ impl Default for AppSettings {
             reduce_motion: false,
             text_scale: 1.0,
             follow_system_theme: true,
+            android_material_you_enabled: true,
             color_preset: "defaultPurple".into(),
             page_switch_animation_style: "slide".into(),
             top_route_animation_style: "fade".into(),
@@ -503,7 +505,7 @@ impl AppState {
                 if key != "settings.text_scale" {
                     return false;
                 }
-                self.settings.text_scale = value.clamp(0.85, 1.5);
+                self.settings.text_scale = value.clamp(0.8, 1.5);
                 self.settings.save();
                 self.status = format!(
                     "界面文字缩放已保存为 {:.0}%",
@@ -905,7 +907,7 @@ pub(crate) fn app_data_dir() -> PathBuf {
     PathBuf::from(".gamelauncher-native")
 }
 
-fn settings_path() -> PathBuf {
+pub(crate) fn settings_path() -> PathBuf {
     app_data_dir().join("appearance.json")
 }
 

@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application' version '8.11.1'
+}
+
+// Only the Java host and its AAR dependencies go through AGP. The Rust
+// runtime, engines and byte-preserved shell APKs are appended before signing.
+def stage = file(providers.gradleProperty('hostStage').get())
+layout.buildDirectory = file(providers.gradleProperty('hostBuild').get())
+def deviceAbi = providers.gradleProperty('hostAbi').get()
+def hostVersion = providers.gradleProperty('hostVersion').get()
+def hostCode = providers.gradleProperty('hostCode').get().toInteger()
+def debugHost = providers.gradleProperty('debugHost').get().toBoolean()
+
+android {
+    namespace 'org.gamelauncher.mustyou'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.gamelauncher.mustyou'
+        minSdk 24
+        targetSdk 36
+        versionCode hostCode
+        versionName hostVersion
+        ndk { abiFilters deviceAbi }
+    }
+    buildTypes {
+        release {
+            debuggable debugHost
+            minifyEnabled false
+            signingConfig null
+        }
+    }
+    sourceSets.main {
+        manifest.srcFile new File(stage, 'AndroidManifest.xml')
+        java.srcDirs = [new File(stage, 'java')]
+        assets.srcDirs = [new File(stage, 'assets')]
+        res.srcDirs = [new File(stage, 'res')]
+    }
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.android.tools.build:apksig:8.11.1'
+    // Same bundled offline recognizers as gamelaucher_flutter/android/app.
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+}

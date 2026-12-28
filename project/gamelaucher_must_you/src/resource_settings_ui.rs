@@ -207,13 +207,13 @@ impl ResourceSettingsUi {
         reduce_motion: bool,
     ) -> View {
         let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
-        let row_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
+        let authorization_width = (width - if desktop { 56.0 } else { 64.0 }).clamp(1.0, 760.0);
         let ready = business.is_ready();
         self.page.save_enabled = ready;
         self.page.restore_defaults_enabled = ready;
         self.page.set_categories(categories(
             business,
-            row_width,
+            authorization_width,
             ready,
             theme.config.text_scale,
         ));
@@ -267,11 +267,14 @@ impl ResourceSettingsUi {
             Some(title_width),
             Some(subtitle_format),
         );
-        let header_height = 16.0
-            + f64::from(title.height.max(36.0))
-            + 4.0
-            + f64::from(subtitle.height.max(20.0))
-            + 18.0;
+        let header_height = if desktop {
+            56.0
+        } else {
+            16.0 + f64::from(title.height.max(36.0))
+                + 4.0
+                + f64::from(subtitle.height.max(20.0))
+                + 18.0
+        };
         let bar_height = f64::from(AppSettingsPage::category_bar_height(
             desktop,
             f64::from(label_height),
@@ -430,31 +433,26 @@ fn categories(
     text_scale: f32,
 ) -> Vec<AppSettingsKeyedCategory> {
     let parallel = business.parallel();
-    let mut performance = status_rows(business, row_width, "concurrency", RELOAD_KEY);
+    // AppSettingsSection already provides the platform insets, row gap and width.
+    let mut performance = Vec::new();
+    if let Some(status) = business.status() {
+        performance.push(performance_text(
+            "resource-search-concurrency-status",
+            status,
+        ));
+    }
+    if !ready {
+        performance.push(link_button(RELOAD_KEY, "重新读取", MaterialIcon::Refresh));
+    }
     performance.extend([
-        row(
-            "resource-search.parallel-label",
-            row_width,
-            vec![text(
-                "resource-search-parallel-text",
-                &format!("同时查询 {parallel} 个来源"),
-                14.0,
-                ColorRole::OnSurface,
-                false,
-            )],
+        performance_text(
+            "resource-search-parallel-text",
+            &format!("同时查询 {parallel} 个来源"),
         ),
-        row(
-            "resource-search.slider",
-            row_width,
-            vec![concurrency_slider(parallel, ready, text_scale)],
-        ),
-        row(
-            "resource-search.concurrency-note",
-            row_width,
-            vec![supporting(
-                "resource-search-concurrency-note",
-                "默认 32，保存后用于新搜索。提高并发可同时查询更多来源。",
-            )],
+        concurrency_slider(parallel, ready, text_scale),
+        performance_text(
+            "resource-search-concurrency-note",
+            "默认 32，保存后用于新搜索。提高并发可同时查询更多来源。",
         ),
     ]);
 
@@ -565,17 +563,30 @@ fn categories(
     ]
 }
 
+fn performance_text(key: &str, value: &str) -> View {
+    let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+    let (size, line) = if desktop {
+        rustui::flutterdesign::theme::AppDesktopDensity::BODY
+    } else {
+        (14.0, 20.0)
+    };
+    text(key, value, size, ColorRole::OnSurface, false).with_text_format(TextFormat {
+        line_height: Some(line / size),
+        letter_spacing: if desktop { 0.0 } else { 0.25 },
+        platform_even_leading: true,
+        ..TextFormat::default()
+    })
+}
+
 fn concurrency_slider(parallel: usize, ready: bool, text_scale: f32) -> View {
     let mut slider = AppSlider::new(parallel as f64);
     slider.min = MIN_MAX_PARALLEL as f64;
     slider.max = MAX_MAX_PARALLEL as f64;
     slider.divisions = Some((MAX_MAX_PARALLEL - MIN_MAX_PARALLEL) as u32);
     slider.enabled = ready;
-    slider.configure_flutter_design(true, text_scale);
+    slider.configure_flutter_design(crate::game_launcher_layout::DESKTOP_LAYOUT, text_scale);
     slider.semantic_value_override = Some(format!("{parallel} 个来源"));
-    let mut view = slider.view_with_display(CONCURRENCY_KEY, parallel.to_string());
-    view.layout.grow = 1.0;
-    view
+    slider.view_with_display(CONCURRENCY_KEY, parallel.to_string())
 }
 
 struct SecretField<'a> {
@@ -688,11 +699,7 @@ fn status_rows(
         rows.push(row(
             &format!("resource-search.{namespace}.reload-row"),
             row_width,
-            vec![link_button(
-                reload_key,
-                "重新读取",
-                MaterialIcon::Refresh,
-            )],
+            vec![link_button(reload_key, "重新读取", MaterialIcon::Refresh)],
         ));
     }
     rows

@@ -2,11 +2,16 @@
 
 [package]
 name = "gamelaucher_must_you"
-version = "1.3.6"
+version = "1.3.7"
 edition = "2024"
+license = "AGPL-3.0-only"
 
 [dependencies]
-rustui = { package = "rustui-rust", path = "D:/vibecoding/project/material-design/project/rustui-rust", default-features = false }
+anyhow = "1"
+tempfile = "3"
+walkdir = "2"
+editpe = { version = "0.2.4", default-features = false, features = ["std"] }
+rustui = { package = "rustui-rust", path = "../../support/mustyou/rustui", default-features = false }
 gamelaucher_core = { path = "../../resource/code/launcher-core-rust" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -19,13 +24,16 @@ time = { version = "0.3.55", features = ["formatting", "parsing", "local-offset"
 
 [lib]
 name = "gamelaucher_must_you"
-crate-type = ["cdylib", "rlib"]
+# Android requests cdylib explicitly. The desktop executable uses the Rust
+# library, so its debug symbols do not conflict with a same-named DLL.
+crate-type = ["rlib"]
 
 [build-dependencies]
 cc = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-rustui = { package = "rustui-rust", path = "D:/vibecoding/project/material-design/project/rustui-rust", default-features = false, features = ["app-runtime"] }
+skia-safe = { version = "=0.153.2", optional = true }
+rustui = { package = "rustui-rust", path = "../../support/mustyou/rustui", default-features = false, features = ["app-runtime"] }
 libloading = "=0.8.9"
 windows = { version = "=0.62.2", features = [
     "Foundation",
@@ -56,15 +64,18 @@ windows-sys = { version = "=0.61.2", features = [
 ] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-rustui = { package = "rustui-rust", path = "D:/vibecoding/project/material-design/project/rustui-rust", default-features = false, features = ["android"] }
+rustui = { package = "rustui-rust", path = "../../support/mustyou/rustui", default-features = false, features = ["android-webview"] }
+# The upstream Android Ganesh distribution includes EGL and GLES.
+skia-safe = { version = "=0.153.2", optional = true, features = ["gl"] }
 libloading = "=0.8.9"
 jni = "=0.21.1"
 
 [target.'cfg(not(any(target_os = "windows", target_os = "android")))'.dependencies]
-rustui = { package = "rustui-rust", path = "D:/vibecoding/project/material-design/project/rustui-rust", default-features = false, features = ["app-runtime"] }
+rustui = { package = "rustui-rust", path = "../../support/mustyou/rustui", default-features = false, features = ["app-runtime"] }
 
 [features]
 default = ["webview"]
+flutter-skia = ["rustui/native-skia-ganesh", "dep:skia-safe"]
 gpu = ["rustui/gpu"]
 webview = ["rustui/app-webview"]
 

@@ -1,42 +1,25 @@
-//! Keep the Windows 10+ system UCRT, link the compiler-specific runtime locally.
-//! Link strategy based on static_vcruntime 3.0.0 (MIT OR Apache-2.0 OR Zlib).
-//! https://github.com/ChrisDenton/static_vcruntime
+//! The executable owns the MSVC linker flags, not its library dependencies.
 
 use std::env;
 
-pub fn main() {
-    println!("cargo::rerun-if-changed=build.rs");
-    compile_graphics_pipeline();
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return;
+#[path = "../../support/mustyou/rustui/src/cli/templates/windows_link.rs"]
+mod windows_link;
+
+fn main() {
+    println!(
+        "cargo::rerun-if-changed=../../support/mustyou/rustui/src/cli/templates/windows_link.rs"
+    );
+    // The official Win64 rust-skia archives use /MD. Keep the C++ bridge
+    // and the executable on that runtime rather than mixing it with /MT.
+    let skia = env::var_os("CARGO_FEATURE_FLUTTER_SKIA").is_some();
+    let portable = !skia && env::var("MUST_YOU_WINDOWS_CRT").as_deref() != Ok("system");
+    if !skia {
+        windows_link::main();
     }
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
-        || env::var("PROFILE").as_deref() != Ok("release")
-    {
-        return;
-    }
-    println!("cargo::rerun-if-env-changed=MUST_YOU_WINDOWS_CRT");
-    let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
-    if flags.contains("crt-static")
-        || env::var("CARGO_CFG_TARGET_FEATURE")
-            .is_ok_and(|s| s.split(',').any(|feature| feature == "crt-static"))
-    {
-        return;
-    }
-    match env::var("MUST_YOU_WINDOWS_CRT").as_deref() {
-        Ok("system") => return,
-        Err(env::VarError::NotPresent) | Ok("portable") => {}
-        _ => panic!("MUST_YOU_WINDOWS_CRT must be portable or system"),
-    }
-    for library in ["msvcrt", "vcruntime", "libucrt"] {
-        println!("cargo::rustc-link-arg-bins=/NODEFAULTLIB:{library}.lib");
-    }
-    for library in ["libcmt", "libvcruntime", "ucrt"] {
-        println!("cargo::rustc-link-arg-bins=/DEFAULTLIB:{library}.lib");
-    }
+    compile_graphics_pipeline(portable);
 }
 
-fn compile_graphics_pipeline() {
+fn compile_graphics_pipeline(portable: bool) {
     use std::path::PathBuf;
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -73,7 +56,7 @@ fn compile_graphics_pipeline() {
         .include(&runner)
         .file(&pipeline)
         .file(&bridge);
-    if env::var("PROFILE").as_deref() == Ok("release") {
+    if portable && env::var("PROFILE").as_deref() == Ok("release") {
         build.static_crt(true);
     }
     build.compile("runtime_graphics_pipeline_cpp");

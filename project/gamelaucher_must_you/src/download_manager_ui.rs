@@ -9,16 +9,20 @@ use rustui::{
     core::{
         ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
     },
-    flutterdesign::{
-        feedback::{AppEmptyState, AppErrorState},
-        settings::{AppAutoPageBackButton, AppHeaderEnvironment, AppPageHeader},
-    },
-    material::AppExpressiveButton,
+    flutterdesign::{feedback::AppErrorState, settings::AppPageHeader},
+    material::{AppButtonSize, AppExpressiveButton, Theme, measure_styled},
+    render::CpuRenderer,
 };
 
+use crate::game_launcher_layout::{
+    DESKTOP_LAYOUT, GameLauncherStateView, MaterialButton, MaterialIconButton,
+    adaptive_horizontal_padding, adaptive_vertical_padding, centered_row, flex_spacer, spacer,
+    vertical_spacer,
+};
 use crate::resource_catalog_service::{BrowserDownloadRow, CatalogService, Pending};
 
 pub enum DownloadsOutcome {
+    Import(Option<String>),
     Unchanged,
     Changed,
     Close,
@@ -151,7 +155,12 @@ impl DownloadManagerUi {
     pub fn handle_command(&mut self, command: &Command) -> DownloadsOutcome {
         match command {
             Command::Back => DownloadsOutcome::Close,
-            Command::Click { key } if key == "downloads-back" || key == "downloads-close" => {
+            Command::Click { key }
+                if matches!(
+                    key.as_str(),
+                    "downloads-header.back" | "downloads-back" | "downloads-close"
+                ) =>
+            {
                 DownloadsOutcome::Close
             }
             Command::Click { key }
@@ -160,7 +169,17 @@ impl DownloadManagerUi {
                 self.refresh();
                 DownloadsOutcome::Changed
             }
+            Command::Click { key } if key == "downloads-import" => DownloadsOutcome::Import(None),
             Command::Click { key } => {
+                if let Some(id) = key.strip_prefix("downloads-import-")
+                    && let Some(row) = self
+                        .rows
+                        .iter()
+                        .find(|row| row.id == id && row.state == "succeeded")
+                    && let Some(path) = row.target_path.as_ref().filter(|path| !path.is_empty())
+                {
+                    return DownloadsOutcome::Import(Some(path.clone()));
+                }
                 for (prefix, action) in [
                     ("downloads-pause-", "pause"),
                     ("downloads-resume-", "resume"),
@@ -186,28 +205,57 @@ impl DownloadManagerUi {
         }
     }
 
-    pub fn view(&mut self, width: f32, height: f32) -> View {
+    pub fn view(&mut self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let mut header = AppPageHeader::new("下载管理");
-        header.leading =
-            Some(AppAutoPageBackButton.view_for_route("downloads-back", 32.0, true, "返回", false));
-        header.automatically_imply_leading = false;
-        header.actions = vec![
-            AppExpressiveButton::new("刷新下载", ButtonStyle::Text)
-                .icon(MaterialIcon::RefreshRounded)
-                .loading(self.pending_refresh.is_some())
-                .view("downloads-refresh"),
-        ];
-        let header = header.view_with_options(
-            "downloads-header",
-            AppHeaderEnvironment {
-                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
-                ..AppHeaderEnvironment::default()
-            },
-        );
-
-        let inner_width = (width - 32.0).max(1.0);
+        let header =
+            AppPageHeader::new("下载管理").view("downloads-header", DESKTOP_LAYOUT, 0.0, true);
+        let header_height = if DESKTOP_LAYOUT {
+            8.0 + theme.text_dp(24.0).max(32.0)
+        } else {
+            34.0 + theme.text_dp(36.0).max(48.0)
+        };
+        let top = adaptive_vertical_padding(width);
+        let inner_width = (width.min(1200.0) - 2.0 * adaptive_horizontal_padding(width)).max(1.0);
+        let toolbar_height = if DESKTOP_LAYOUT { 48.0 } else { 64.0 };
+        let label = "导入文件或压缩包";
+        let mut import = if DESKTOP_LAYOUT {
+            MaterialButton::new("downloads-import", label, ButtonStyle::Text)
+                .icon(MaterialIcon::CreateNewFolderOutlined)
+                .view()
+        } else {
+            AppExpressiveButton::new(label, ButtonStyle::Text)
+                .size(AppButtonSize::Small)
+                .icon(MaterialIcon::CreateNewFolderOutlined)
+                .view("downloads-import")
+        };
+        let caption = measure_styled(font, theme, label, 14.0, None, import.text_format);
+        let intrinsic = caption.width + if DESKTOP_LAYOUT { 46.0 } else { 54.0 };
+        let refresh = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
+        import.layout.width = Some(intrinsic.min((inner_width - 32.0 - refresh).max(1.0)));
+        let toolbar = View::group(
+            "downloads-actions",
+            [
+                spacer("downloads-actions-start", 16.0),
+                import,
+                flex_spacer("downloads-actions-space"),
+                MaterialIconButton::new(
+                    "downloads-refresh",
+                    "刷新下载",
+                    MaterialIcon::RefreshRounded,
+                )
+                .disabled(self.pending_refresh.is_some())
+                .page_action(),
+                spacer("downloads-actions-end", 16.0),
+            ],
+        )
+        .with_layout(Layout {
+            width: Some(inner_width),
+            height: Some(toolbar_height),
+            direction: Direction::Row,
+            ..Layout::default()
+        });
+        let remaining = (height - header_height - top - 32.0 - toolbar_height).max(1.0);
         let mut content = Vec::new();
         if let Some(error) = &self.error {
             if self.rows.is_empty() {
@@ -255,12 +303,13 @@ impl DownloadManagerUi {
                 );
             } else {
                 content.push(
-                    AppEmptyState::new(
+                    GameLauncherStateView::new(
+                        "downloads-empty",
+                        MaterialIcon::DownloadOutlined,
                         "还没有下载",
                         "页面触发的下载会出现在这里，完成后再导入启动器库。",
                     )
-                    .icon(MaterialIcon::DownloadOutlined)
-                    .view("downloads-empty"),
+                    .view(inner_width, remaining, theme, font),
                 );
             }
         } else {
@@ -271,18 +320,26 @@ impl DownloadManagerUi {
 
         let list = View::group("downloads-list", content).with_layout(Layout {
             width: Some(inner_width),
-            padding: 16.0,
             gap: 12.0,
             stretch_children: true,
             ..Layout::default()
         });
         let scroll = View::new("downloads-scroll", Widget::Scroll)
             .with_layout(Layout {
-                width: Some(width),
-                grow: 1.0,
+                width: Some(inner_width),
+                height: Some(remaining),
                 ..Layout::default()
             })
             .with_children([list]);
+        let content = View::group(
+            "downloads-body",
+            [vertical_spacer("downloads-top", top), toolbar, scroll],
+        )
+        .with_layout(Layout {
+            width: Some(inner_width),
+            height: Some((height - header_height).max(1.0)),
+            ..Layout::default()
+        });
         View::new(
             "downloads-page",
             Widget::Surface {
@@ -295,7 +352,7 @@ impl DownloadManagerUi {
             height: Some(height),
             ..Layout::default()
         })
-        .with_children([header, scroll])
+        .with_children([header, centered_row("downloads-adaptive", content, width)])
     }
 
     fn refresh(&mut self) {
@@ -457,6 +514,19 @@ impl DownloadManagerUi {
         }
 
         let mut actions = Vec::new();
+        if row.state == "succeeded"
+            && row
+                .target_path
+                .as_ref()
+                .is_some_and(|path| !path.is_empty())
+        {
+            actions.push(
+                AppExpressiveButton::new("导入到游戏库", ButtonStyle::Text)
+                    .icon(MaterialIcon::CreateNewFolderOutlined)
+                    .disabled(busy)
+                    .view(format!("downloads-import-{}", row.id)),
+            );
+        }
         if matches!(row.state.as_str(), "queued" | "resolving" | "downloading") {
             actions.push(
                 AppExpressiveButton::new("暂停", ButtonStyle::Text)
@@ -701,6 +771,11 @@ mod tests {
         panic!("download worker did not settle");
     }
 
+    fn page_view(ui: &mut DownloadManagerUi) -> View {
+        let theme = Theme::new(rustui::material::ThemeConfig::default());
+        ui.view(1000.0, 700.0, &theme, &mut CpuRenderer::new())
+    }
+
     fn contains_key(view: &View, key: &str) -> bool {
         view.key == key || view.children.iter().any(|child| contains_key(child, key))
     }
@@ -715,7 +790,7 @@ mod tests {
         let mut ui = DownloadManagerUi::new(service());
         ui.activate();
         settle(&mut ui);
-        let view = ui.view(1000.0, 700.0);
+        let view = page_view(&mut ui);
         for key in [
             "downloads-page",
             "downloads-scroll",
@@ -737,7 +812,7 @@ mod tests {
             DownloadsOutcome::Changed
         ));
         settle(&mut ui);
-        let paused = ui.view(1000.0, 700.0);
+        let paused = page_view(&mut ui);
         assert!(contains_key(&paused, "downloads-resume-d1"));
         assert!(!contains_key(&paused, "downloads-pause-d1"));
 
@@ -748,7 +823,7 @@ mod tests {
             DownloadsOutcome::Changed
         ));
         settle(&mut ui);
-        let removed = ui.view(1000.0, 700.0);
+        let removed = page_view(&mut ui);
         assert!(!contains_key(&removed, "downloads-task-s1"));
         assert!(contains_key(&removed, "downloads-task-d1"));
     }
@@ -768,7 +843,7 @@ mod tests {
         let mut ui = DownloadManagerUi::new(service);
         ui.activate();
         settle(&mut ui);
-        let view = ui.view(1000.0, 700.0);
+        let view = page_view(&mut ui);
         assert!(contains_key(&view, "downloads-empty"));
         assert!(contains_text(&view, "还没有下载"));
         assert!(matches!(

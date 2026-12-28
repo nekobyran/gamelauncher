@@ -1,8 +1,4 @@
 //! Composition of the Flutter merged catalogue page from shared components.
-//!
-//! Remote cover decoding and the independent detail/browser routes are not yet
-//! available in this host. The list therefore uses the source placeholder for
-//! covers and keeps entry cards display-only instead of inventing detail data.
 
 use std::time::Duration;
 
@@ -18,24 +14,26 @@ use rustui::{
         },
         settings::{AppHeaderEnvironment, AppPageHeader},
     },
-    material::{AppExpressiveButton, Theme, measure_styled},
+    material::{AppButtonSize, AppExpressiveButton, Theme, measure_styled},
     render::CpuRenderer,
 };
 
 use crate::{
-    cover_loader::{CoverLoader, CoverPreview},
+    cover_loader::CoverLoader,
     game_launcher_layout::{
-        GameLauncherStateView, MaterialButton, MaterialIconButton, adaptive_horizontal_padding,
-        adaptive_vertical_padding,
+        DESKTOP_LAYOUT, GameLauncherStateView, MaterialButton, MaterialIconButton,
+        adaptive_horizontal_padding, adaptive_vertical_padding, circular_progress,
     },
     resource_catalog_service::{CatalogRecord, ResourceCatalogSourcePage},
     resources_controller::ResourcesController,
 };
 
+mod cards;
+
 const CATALOG_BAR: &str = "gamelauncher.resources-categories";
 const CATALOG_GRID: &str = "resources-grid";
 const PAGE_MAX_WIDTH: f32 = 1440.0;
-const HEADER_HEIGHT: f32 = 70.0;
+const ACTION_HEIGHT: f32 = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
 
 pub struct ResourcesUi {
     bar: AppCategoryBar,
@@ -136,7 +134,12 @@ impl ResourcesUi {
                 controller.reload();
                 true
             }
-            Command::Click { key } if key == "resources-load-more" => {
+            Command::Click { key }
+                if matches!(
+                    key.as_str(),
+                    "resources-load-more" | "resources-empty-load-more"
+                ) =>
+            {
                 if controller.has_more() && !controller.loading_more() {
                     controller.load_more();
                     return true;
@@ -193,17 +196,23 @@ impl ResourcesUi {
 
         let mut header = AppPageHeader::new("资源");
         header.actions = vec![
-            MaterialButton::new("resources-downloads", "下载管理", ButtonStyle::Text)
-                .icon(MaterialIcon::DownloadOutlined)
-                .view(),
+            resource_action(
+                theme,
+                font,
+                "resources-downloads",
+                "下载管理",
+                ButtonStyle::Text,
+                Some(MaterialIcon::DownloadOutlined),
+                false,
+            ),
             MaterialIconButton::new("resources-refresh", "重新读取资源库", MaterialIcon::Refresh)
                 .disabled(controller.loading())
-                .view(),
+                .page_action(),
         ];
         let header = header.view_with_options(
             "resources-header",
             AppHeaderEnvironment {
-                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
+                desktop: DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
         );
@@ -211,12 +220,18 @@ impl ResourcesUi {
         let outer_padding = adaptive_horizontal_padding(width);
         let body_width = width.min(PAGE_MAX_WIDTH);
         let inner_width = (body_width - 2.0 * outer_padding).max(1.0);
-        let body_height = (height - HEADER_HEIGHT).max(1.0);
+        // The shared page header uses compact icon buttons on desktop.
+        let header_height = if DESKTOP_LAYOUT {
+            8.0 + theme.text_dp(24.0).max(32.0)
+        } else {
+            34.0 + theme.text_dp(36.0).max(48.0)
+        };
+        let body_height = (height - header_height).max(1.0);
         let top_padding = adaptive_vertical_padding(width);
         let inner_height = (body_height - top_padding - 32.0).max(1.0);
 
-        let format = AppCategoryBar::label_format(true);
-        let label_size = AppCategoryBar::label_size(true);
+        let format = AppCategoryBar::label_format(DESKTOP_LAYOUT);
+        let label_size = AppCategoryBar::label_size(DESKTOP_LAYOUT);
         let mut max_label_height = 0.0_f32;
         let label_widths: Vec<f64> = self
             .bar
@@ -229,13 +244,14 @@ impl ResourcesUi {
                 f64::from(measured.width)
             })
             .collect();
-        let bar_height = AppCategoryBar::bar_height(true, f64::from(max_label_height)) as f32;
+        let bar_height =
+            AppCategoryBar::bar_height(DESKTOP_LAYOUT, f64::from(max_label_height)) as f32;
         let bar = self.bar.view_scrolling(
             &AppCategoryBarViewOptions {
                 width: f64::from(inner_width),
                 label_widths: &label_widths,
                 max_label_height: f64::from(max_label_height),
-                desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
+                desktop: DESKTOP_LAYOUT,
                 rtl: false,
                 actions_width: 0.0,
                 transparent_window: false,
@@ -243,21 +259,67 @@ impl ResourcesUi {
             Vec::new(),
         );
 
-        let search = search_row(controller, inner_width);
-        let search_height = 64.0;
+        let field_height = if DESKTOP_LAYOUT {
+            20.0 + theme.text_dp(20.0)
+        } else {
+            32.0 + theme.text_dp(26.0)
+        };
+        let search = search_row(controller, inner_width, field_height);
+        let search_height = field_height + 16.0;
         let tag_height = if controller.tag_label().is_some() {
-            32.0
+            ACTION_HEIGHT
         } else {
             0.0
         };
         let after_header = (inner_height - bar_height - search_height - tag_height).max(0.0);
         let status = if !controller.loading() && controller.error().is_none() {
-            Some(status_bar(controller, inner_width))
+            let (view, natural) = status_bar(controller, inner_width, theme, font);
+            let limit = (after_header * 0.5).max(ACTION_HEIGHT);
+            if natural > limit {
+                let scroll = View::new("resources-status-scroll", Widget::Scroll)
+                    .with_layout(Layout {
+                        width: Some(inner_width),
+                        height: Some(limit),
+                        ..Default::default()
+                    })
+                    .with_children([view]);
+                Some((scroll, limit))
+            } else {
+                Some((view, natural))
+            }
         } else {
             None
         };
         let status_height = status.as_ref().map_or(0.0, |(_, height)| *height);
         let content_height = (after_header - status_height).max(1.0);
+        let state_height = |description: &str, with_action: bool, font: &mut CpuRenderer| {
+            let (size, line) = if DESKTOP_LAYOUT {
+                (13.0, 18.0)
+            } else {
+                (14.0, 20.0)
+            };
+            let body_width = (inner_width - 48.0).clamp(1.0, 680.0);
+            let description_height = measure_styled(
+                font,
+                theme,
+                description,
+                size,
+                Some(body_width),
+                Some(TextFormat {
+                    line_height: Some(line / size),
+                    platform_even_leading: true,
+                    ..Default::default()
+                }),
+            )
+            .height;
+            let heading = theme.text_dp(if DESKTOP_LAYOUT { 28.0 } else { 32.0 });
+            let actions = if with_action {
+                24.0 + ACTION_HEIGHT
+            } else {
+                0.0
+            };
+            content_height.max(48.0 + 72.0 + 24.0 + heading + 8.0 + description_height + actions)
+        };
         let body = if controller.loading() {
             loading_view(inner_width, content_height)
         } else if let Some(error) = controller.error() {
@@ -267,16 +329,16 @@ impl ResourcesUi {
                 "资源库不可用",
                 error,
             )
-            .action(
-                MaterialButton::new(
-                    "resources-retry",
-                    "重试全部来源",
-                    ButtonStyle::Filled,
-                )
-                .icon(MaterialIcon::Refresh)
-                .view(),
-            )
-            .view(inner_width, content_height, theme, font)
+            .action(resource_action(
+                theme,
+                font,
+                "resources-retry",
+                "重试全部来源",
+                ButtonStyle::Filled,
+                Some(MaterialIcon::Refresh),
+                false,
+            ))
+            .view(inner_width, state_height(error, true, font), theme, font)
         } else if controller.records().is_empty() {
             let guide_empty = controller.guide_mode() && controller.query().is_empty();
             let title = if guide_empty {
@@ -306,27 +368,50 @@ impl ResourcesUi {
                 &description,
             );
             if controller.has_more() {
-                state = state.action(
-                    MaterialButton::new("resources-load-more", "加载更多", ButtonStyle::Filled)
-                        .icon(MaterialIcon::ExpandMore)
-                        .view(),
-                );
+                state = state.action(resource_action(
+                    theme,
+                    font,
+                    "resources-empty-load-more",
+                    "加载更多",
+                    ButtonStyle::Filled,
+                    Some(MaterialIcon::ExpandMore),
+                    controller.loading_more(),
+                ));
             }
-            state.view(inner_width, content_height, theme, font)
+            state.view(
+                inner_width,
+                state_height(&description, controller.has_more(), font),
+                theme,
+                font,
+            )
         } else {
             self.grid_view(
                 controller,
                 inner_width,
                 content_height,
                 theme,
+                font,
                 reduce_motion,
                 scale_factor,
             )
         };
 
+        let body = if !controller.loading()
+            && (controller.error().is_some() || controller.records().is_empty())
+        {
+            View::new("resources-state-scroll", Widget::Scroll)
+                .with_layout(Layout {
+                    width: Some(inner_width),
+                    height: Some(content_height),
+                    ..Layout::default()
+                })
+                .with_children([body])
+        } else {
+            body
+        };
         let mut inner_children = vec![bar, search];
         if let Some(label) = controller.tag_label() {
-            inner_children.push(tag_row(label, inner_width));
+            inner_children.push(tag_row(label, inner_width, theme, font));
         }
         inner_children.push(
             View::new("resources-body-slot", Widget::Group)
@@ -355,12 +440,7 @@ impl ResourcesUi {
             "resources.body",
             [
                 vertical_gap("resources.body.padding-top", top_padding),
-                centered_row(
-                    "resources.body.center",
-                    width,
-                    body_width,
-                    inner,
-                ),
+                centered_row("resources.body.center", width, body_width, inner),
                 vertical_gap("resources.body.padding-bottom", 32.0),
             ],
         )
@@ -392,6 +472,7 @@ impl ResourcesUi {
         width: f32,
         height: f32,
         theme: &Theme,
+        font: &mut CpuRenderer,
         reduce_motion: bool,
         scale_factor: f64,
     ) -> View {
@@ -408,34 +489,90 @@ impl ResourcesUi {
             false,
             reduce_motion,
         );
-        let item_width = layout.item_width as f32;
-        for record in records {
-            self.covers.request(&record.cover_url);
-        }
+        // Use final dimensions for the cached raster during a grid reflow.
+        let preview_width = self
+            .grid
+            .target_layout()
+            .map_or(layout.item_width, |grid| grid.item_width);
         let children = records
             .iter()
-            .map(|record| {
-                let preview =
-                    self.covers
-                        .preview(&record.cover_url, item_width, 160.0, scale_factor);
-                catalog_card(record, item_width, preview)
+            .zip(&layout.item_rects)
+            .map(|(record, rect)| {
+                cards::catalog_card(
+                    record,
+                    rect.width as f32,
+                    rect.height as f32,
+                    theme,
+                    font,
+                    &self.covers,
+                    scale_factor,
+                    preview_width as f32,
+                )
             })
             .collect();
-        self.grid.view(
-            CATALOG_GRID,
-            children,
-            None,
-            rustui::flutterdesign::layouts::AppResponsiveGridViewOptions {
-                viewport: rustui::core::Size::new(width, height),
-                text_scale: f64::from(theme.config.text_scale),
-                rtl: false,
-                reduce_motion,
-            },
-        )
+        let content = self
+            .grid
+            .content_view(CATALOG_GRID, children, &layout, width);
+        View::new(CATALOG_GRID, Widget::Scroll)
+            .with_layout(Layout {
+                width: Some(width),
+                height: Some(height),
+                ..Layout::default()
+            })
+            .with_children([content])
     }
 }
 
-fn search_row(controller: &ResourcesController, width: f32) -> View {
+fn resource_action(
+    theme: &Theme,
+    font: &mut CpuRenderer,
+    key: &str,
+    label: &str,
+    style: ButtonStyle,
+    icon: Option<MaterialIcon>,
+    disabled: bool,
+) -> View {
+    if DESKTOP_LAYOUT {
+        let mut button = MaterialButton::new(key, label, style).disabled(disabled);
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        button.view()
+    } else {
+        let mut button = AppExpressiveButton::new(label, style)
+            .size(AppButtonSize::Small)
+            .disabled(disabled);
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        let mut view = button.view(key);
+        if icon.is_some() {
+            // Flutter TextButton.icon uses 12/16 dp insets and OutlinedButton.icon 16/24 dp.
+            let (start, end) = if style == ButtonStyle::Text {
+                (12.0, 16.0)
+            } else {
+                (16.0, 24.0)
+            };
+            view.button_inset = Some(start);
+            let label_width =
+                measure_styled(font, theme, label, 14.0, None, view.text_format).width;
+            view.layout.width = Some(start + 18.0 + 8.0 + label_width + end);
+        }
+        view
+    }
+}
+
+fn search_row(controller: &ResourcesController, width: f32, field_height: f32) -> View {
+    let size = if DESKTOP_LAYOUT { 14.0 } else { 16.0 };
+    let format = TextFormat {
+        font_size: Some(size),
+        line_height: Some(if DESKTOP_LAYOUT {
+            20.0 / 14.0
+        } else {
+            24.0 / 16.0
+        }),
+        ..Default::default()
+    };
     let hint = if controller.guide_mode() {
         "按作品名搜索攻略"
     } else {
@@ -451,22 +588,19 @@ fn search_row(controller: &ResourcesController, width: f32) -> View {
                 multiline: false,
             },
         )
+        .with_text_format(format)
         .with_input_prefix_icon(MaterialIcon::Search)
         .with_layout(Layout {
-            height: Some(48.0),
+            height: Some(field_height),
             grow: 1.0,
             ..Layout::default()
         }),
     ];
     if !controller.query().is_empty() {
-        row_children.push(
-            MaterialIconButton::new(
-                "resources-clear-search",
-                "清空搜索",
-                MaterialIcon::Close,
-            )
-            .view(),
-        );
+        let clear =
+            MaterialIconButton::new("resources-clear-search", "清空搜索", MaterialIcon::Close)
+                .page_action();
+        row_children.push(clear);
     }
     let row = View::group(
         "resources-search.row",
@@ -482,7 +616,7 @@ fn search_row(controller: &ResourcesController, width: f32) -> View {
     )
     .with_layout(Layout {
         width: Some(width),
-        height: Some(48.0),
+        height: Some(field_height),
         direction: Direction::Row,
         ..Layout::default()
     });
@@ -496,12 +630,12 @@ fn search_row(controller: &ResourcesController, width: f32) -> View {
     )
     .with_layout(Layout {
         width: Some(width),
-        height: Some(64.0),
+        height: Some(field_height + 16.0),
         ..Layout::default()
     })
 }
 
-fn tag_row(label: &str, width: f32) -> View {
+fn tag_row(label: &str, width: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
     View::group(
         "resources-tag",
         [
@@ -512,26 +646,49 @@ fn tag_row(label: &str, width: f32) -> View {
                 14.0,
                 ColorRole::OnSurfaceVariant,
                 false,
+            )
+            .with_text_format(TextFormat {
+                overflow: TextOverflow::Ellipsis,
+                ..Default::default()
+            })
+            .with_layout(Layout {
+                grow: 1.0,
+                ..Default::default()
+            }),
+            resource_action(
+                theme,
+                font,
+                "resources-clear-tag",
+                "清除",
+                ButtonStyle::Text,
+                None,
+                false,
             ),
-            MaterialButton::new("resources-clear-tag", "清除", ButtonStyle::Text).view(),
             horizontal_gap("resources-tag.padding-end", 16.0),
         ],
     )
     .with_layout(Layout {
         width: Some(width),
-        height: Some(32.0),
+        height: Some(ACTION_HEIGHT),
         direction: Direction::Row,
         ..Layout::default()
     })
 }
 
+fn progress_indicator(key: &str) -> View {
+    let mut spinner = circular_progress(key, 36.0);
+    spinner.layout.width = Some(48.0);
+    spinner.layout.height = Some(48.0);
+    spinner
+}
+
 fn loading_view(width: f32, height: f32) -> View {
-    let spinner = circular_progress("resources-loading-indicator", 40.0);
+    let spinner = progress_indicator("resources-loading-indicator");
     View::group(
         "resources-loading",
         [
             View::group("resources-loading.inset-top", []).with_layout(Layout {
-                height: Some(((height - 40.0) / 2.0).max(0.0)),
+                height: Some(((height - 48.0) / 2.0).max(0.0)),
                 ..Layout::default()
             }),
             centered_row("resources-loading.center", width, 40.0, spinner),
@@ -539,151 +696,6 @@ fn loading_view(width: f32, height: f32) -> View {
     )
     .with_layout(Layout {
         width: Some(width),
-        height: Some(height),
-        ..Layout::default()
-    })
-}
-
-fn state_view(
-    font: &mut CpuRenderer,
-    theme: &Theme,
-    width: f32,
-    height: f32,
-    icon: MaterialIcon,
-    title: &str,
-    description: &str,
-    action: Option<(&str, &str, MaterialIcon)>,
-) -> View {
-    let inner_width = (width - 48.0).max(1.0);
-    let (title_size, title_line) = rustui::flutterdesign::theme::AppDesktopDensity::HEADING;
-    let (body_size, body_line) = rustui::flutterdesign::theme::AppDesktopDensity::BODY;
-    let title_format = TextFormat {
-        weight: 400.0,
-        line_height: Some(title_line / title_size),
-        platform_even_leading: true,
-        overflow: TextOverflow::Ellipsis,
-        ..TextFormat::default()
-    };
-    let measured_title = measure_styled(
-        font,
-        theme,
-        title,
-        title_size,
-        Some(inner_width),
-        Some(title_format),
-    );
-    let description_width = inner_width.min(680.0);
-    let mut children = vec![
-        centered(
-            "resources-state.icon",
-            inner_width,
-            72.0,
-            View::new(
-                "resources-state.icon.surface",
-                Widget::Surface {
-                    color: ColorRole::SecondaryContainer,
-                    radius: 36.0,
-                },
-            )
-            .with_layout(Layout {
-                width: Some(72.0),
-                height: Some(72.0),
-                ..Layout::default()
-            })
-            .with_children([View::new(
-                "resources-state.icon.glyph",
-                Widget::Icon {
-                    icon,
-                    size: 36.0,
-                    color: ColorRole::OnSecondaryContainer,
-                },
-            )
-            .with_layout(Layout {
-                width: Some(72.0),
-                height: Some(72.0),
-                ..Layout::default()
-            })
-            .with_semantics_excluded()]),
-        ),
-        fixed_gap("resources-state.gap-icon", 24.0),
-        centered(
-            "resources-state.title",
-            inner_width,
-            f64::from(measured_title.width).clamp(1.0, f64::from(inner_width)) as f32,
-            text(
-                "resources-state.title.text",
-                title,
-                title_size,
-                ColorRole::OnSurface,
-                true,
-            )
-            .with_text_format(title_format),
-        ),
-        fixed_gap("resources-state.gap-title", 8.0),
-        centered(
-            "resources-state.description",
-            inner_width,
-            description_width,
-            text(
-                "resources-state.description.text",
-                description,
-                body_size,
-                ColorRole::OnSurfaceVariant,
-                false,
-            )
-            .with_text_format(TextFormat {
-                weight: 400.0,
-                line_height: Some(body_line / body_size),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            })
-            .with_layout(Layout {
-                width: Some(description_width),
-                ..Layout::default()
-            }),
-        ),
-    ];
-    if let Some((key, label, action_icon)) = action {
-        children.push(fixed_gap("resources-state.gap-action", 24.0));
-        let button = MaterialButton::new(key, label, ButtonStyle::Filled)
-            .icon(action_icon)
-            .view();
-        children.push(centered_row(
-            "resources-state.action",
-            inner_width,
-            0.0,
-            button,
-        ));
-    }
-    View::group("resources-state", children).with_layout(Layout {
-        width: Some(width),
-        height: Some(height),
-        padding: 24.0,
-        ..Layout::default()
-    })
-}
-
-fn centered(key: &str, available: f32, child_width: f32, child: View) -> View {
-    let left = ((available - child_width) / 2.0).max(0.0);
-    View::group(
-        key,
-        [
-            View::group(format!("{key}.leading-space"), []).with_layout(Layout {
-                width: Some(left),
-                ..Layout::default()
-            }),
-            child,
-        ],
-    )
-    .with_layout(Layout {
-        direction: Direction::Row,
-        width: Some(available),
-        ..Layout::default()
-    })
-}
-
-fn fixed_gap(key: &str, height: f32) -> View {
-    View::group(key, []).with_layout(Layout {
         height: Some(height),
         ..Layout::default()
     })
@@ -727,7 +739,12 @@ fn centered_row(key: &str, available: f32, _child_width: f32, child: View) -> Vi
     })
 }
 
-fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
+fn status_bar(
+    controller: &ResourcesController,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> (View, f32) {
     let failed: Vec<&ResourceCatalogSourcePage> = controller
         .sources()
         .iter()
@@ -739,68 +756,136 @@ fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
     let mut rows = Vec::new();
     let mut content_height = 0.0;
     if !failed.is_empty() {
-        content_height += 32.0;
+        let available = (width - 32.0).max(1.0);
         let mut failures = Vec::new();
+        let mut widths = Vec::new();
+        let label_format = TextFormat {
+            line_height: Some(16.0 / 12.0),
+            letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.4 },
+            overflow: TextOverflow::Ellipsis,
+            platform_even_leading: true,
+            ..Default::default()
+        };
+        let button_width = |caption: &str, font: &mut CpuRenderer| {
+            let size = if DESKTOP_LAYOUT { 13.0 } else { 14.0 };
+            let measured = measure_styled(font, theme, caption, size, None, None);
+            (measured.width + if DESKTOP_LAYOUT { 20.0 } else { 24.0 }).max(if DESKTOP_LAYOUT {
+                48.0
+            } else {
+                64.0
+            })
+        };
         for source in &failed {
             let retrying = controller.is_retrying(&source.provider.id);
+            let label = format!("{} 加载失败", source.provider.label);
+            let caption = if retrying { "重试中" } else { "重试" };
+            let mut retry = resource_action(
+                theme,
+                font,
+                &format!("resources-retry-{}", source.provider.id),
+                caption,
+                ButtonStyle::Text,
+                None,
+                controller.is_retrying_any(),
+            );
+            let retry_width = button_width(caption, font);
+            retry.layout.width = Some(retry_width);
+            let label_width = measure_styled(font, theme, &label, 12.0, None, Some(label_format))
+                .width
+                .ceil();
+            let item_width = (label_width + retry_width).min(available);
+            widths.push(item_width);
             failures.push(
                 View::group(
                     format!("resources-failed-{}", source.provider.id),
                     [
                         text(
                             &format!("resources-failed-{}.label", source.provider.id),
-                            &format!("{} 加载失败", source.provider.label),
+                            &label,
                             12.0,
                             ColorRole::Error,
                             false,
-                        ),
-                        MaterialButton::new(
-                            format!("resources-retry-{}", source.provider.id),
-                            if retrying { "重试中" } else { "重试" },
-                            ButtonStyle::Text,
                         )
-                        .disabled(retrying || controller.is_retrying_any())
-                        .view(),
+                        .with_text_format(label_format)
+                        .with_layout(Layout {
+                            grow: 1.0,
+                            ..Default::default()
+                        }),
+                        retry,
                     ],
                 )
                 .with_layout(Layout {
                     direction: Direction::Row,
-                    gap: 4.0,
+                    width: Some(item_width),
+                    height: Some(ACTION_HEIGHT),
                     ..Layout::default()
                 }),
             );
         }
         if failed.len() > 1 {
-            failures.push(
-                MaterialButton::new(
-                    "resources-retry-failed",
-                    "重试全部失败来源",
-                    ButtonStyle::Text,
-                )
-                .disabled(controller.is_retrying_any())
-                .view(),
+            let mut retry_all = resource_action(
+                theme,
+                font,
+                "resources-retry-failed",
+                "重试全部失败来源",
+                ButtonStyle::Text,
+                None,
+                controller.is_retrying_any(),
             );
+            let item_width = button_width("重试全部失败来源", font).min(available);
+            widths.push(item_width);
+            retry_all.layout.width = Some(item_width);
+            failures.push(retry_all);
         }
+        let mut lines = Vec::new();
+        let mut line = Vec::new();
+        let mut occupied = 0.0;
+        for (button, item_width) in failures.into_iter().zip(widths) {
+            if !line.is_empty() && occupied + 8.0 + item_width > available {
+                lines.push(std::mem::take(&mut line));
+                occupied = 0.0;
+            }
+            occupied += item_width + if line.is_empty() { 0.0 } else { 8.0 };
+            line.push(button);
+        }
+        lines.push(line);
+        let failed_height = lines.len() as f32 * (ACTION_HEIGHT + 4.0) - 4.0;
+        content_height += failed_height;
+        let lines = lines.into_iter().enumerate().map(|(index, items)| {
+            View::group(format!("resources-failed-line-{index}"), items).with_layout(Layout {
+                direction: Direction::Row,
+                width: Some(available),
+                height: Some(ACTION_HEIGHT),
+                gap: 8.0,
+                ..Layout::default()
+            })
+        });
         rows.push(status_row(
             "resources-failed-row",
             width,
-            32.0,
-            View::group("resources-failed-list", failures).with_layout(Layout {
-                direction: Direction::Row,
-                gap: 8.0,
+            failed_height,
+            View::group("resources-failed-list", lines).with_layout(Layout {
+                width: Some(available),
+                height: Some(failed_height),
+                gap: 4.0,
                 ..Layout::default()
             }),
         ));
     }
     if controller.loading_more() {
         content_height += 64.0;
-        let spinner = circular_progress("resources-loading-more-indicator", 40.0);
+        let spinner = progress_indicator("resources-loading-more-indicator");
         let padded = View::group(
             "resources-loading-more",
             [
-                vertical_gap("resources-loading-more.padding-top", 12.0),
-                centered_row("resources-loading-more.center", (width - 32.0).max(1.0), 0.0, spinner),
-                vertical_gap("resources-loading-more.padding-bottom", 12.0),
+                vertical_gap("resources-loading-more.padding-top", 8.0),
+                centered_row(
+                    "resources-loading-more.center",
+                    (width - 32.0).max(1.0),
+                    0.0,
+                    spinner,
+                ),
+                vertical_gap("resources-loading-more.padding-bottom", 8.0),
             ],
         )
         .with_layout(Layout {
@@ -808,19 +893,35 @@ fn status_bar(controller: &ResourcesController, width: f32) -> (View, f32) {
             height: Some(64.0),
             ..Layout::default()
         });
-        rows.push(status_row("resources-loading-more-row", width, 64.0, padded));
+        rows.push(status_row(
+            "resources-loading-more-row",
+            width,
+            64.0,
+            padded,
+        ));
     } else if controller.has_more() {
-        content_height += 32.0;
-        let button = MaterialButton::new("resources-load-more", "加载更多", ButtonStyle::Outlined)
-            .icon(MaterialIcon::ExpandMore)
-            .view();
+        content_height += ACTION_HEIGHT;
+        let button = resource_action(
+            theme,
+            font,
+            "resources-load-more",
+            "加载更多",
+            ButtonStyle::Outlined,
+            Some(MaterialIcon::ExpandMore),
+            false,
+        );
         let centered = centered_row(
             "resources-load-more-center",
             (width - 32.0).max(1.0),
             0.0,
             button,
         );
-        rows.push(status_row("resources-load-more-row", width, 32.0, centered));
+        rows.push(status_row(
+            "resources-load-more-row",
+            width,
+            ACTION_HEIGHT,
+            centered,
+        ));
     }
     let total_height = content_height + 16.0;
     rows.push(vertical_gap("resources-status.padding-bottom", 16.0));
@@ -847,152 +948,6 @@ fn status_row(key: &str, width: f32, height: f32, child: View) -> View {
         direction: Direction::Row,
         ..Layout::default()
     })
-}
-
-fn circular_progress(key: &str, size: f32) -> View {
-    AppExpressiveButton::new("", ButtonStyle::Text)
-        .loading(true)
-        .width(size)
-        .view(key)
-        .with_scale(size / 18.0, size / 18.0, 24.0, 24.0)
-}
-
-fn catalog_card(record: &CatalogRecord, width: f32, preview: Option<CoverPreview>) -> View {
-    let card_key = format!("resource-card-{}-{}", record.provider, record.id);
-    let cover = if let Some(preview) = preview {
-        View::new(
-            format!("{card_key}.cover"),
-            Widget::RasterImage {
-                width: preview.width,
-                height: preview.height,
-                rgba: preview.rgba,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            grow: 1.0,
-            ..Layout::default()
-        })
-        .with_semantic_value(record.title.clone())
-    } else {
-        View::new(
-            format!("{card_key}.cover"),
-            Widget::Surface {
-                color: ColorRole::SurfaceContainerHighest,
-                radius: 20.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            grow: 1.0,
-            ..Layout::default()
-        })
-        .with_children([View::new(
-            format!("{card_key}.cover.placeholder"),
-            Widget::Icon {
-                icon: MaterialIcon::ImageNotSupportedOutlined,
-                size: 24.0,
-                color: ColorRole::OnSurfaceVariant,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            grow: 1.0,
-            ..Layout::default()
-        })
-        .with_semantics_excluded()])
-    };
-    let title = text(
-        &format!("{card_key}.title"),
-        &record.title,
-        14.0,
-        ColorRole::OnSurface,
-        false,
-    )
-    .with_text_format(TextFormat {
-        weight: 500.0,
-        line_height: Some(20.0 / 14.0),
-        platform_even_leading: true,
-        overflow: TextOverflow::Ellipsis,
-        ..TextFormat::default()
-    });
-    let subtitle = text(
-        &format!("{card_key}.subtitle"),
-        &card_subtitle(record),
-        12.0,
-        ColorRole::OnSurfaceVariant,
-        false,
-    )
-    .with_text_format(TextFormat {
-        weight: 400.0,
-        line_height: Some(16.0 / 12.0),
-        platform_even_leading: true,
-        overflow: TextOverflow::Ellipsis,
-        ..TextFormat::default()
-    });
-    let content = View::group(
-        format!("{card_key}.labels.content"),
-        [title, fixed_gap(&format!("{card_key}.labels.gap"), 2.0), subtitle],
-    )
-    .with_layout(Layout {
-        direction: Direction::Column,
-        grow: 1.0,
-        stretch_children: true,
-        ..Layout::default()
-    });
-    let labels = View::group(
-        format!("{card_key}.labels"),
-        [
-            fixed_gap(&format!("{card_key}.labels.padding-top"), 8.0),
-            View::group(
-                format!("{card_key}.labels.row"),
-                [
-                    horizontal_gap(&format!("{card_key}.labels.padding-start"), 12.0),
-                    content,
-                    horizontal_gap(&format!("{card_key}.labels.padding-end"), 12.0),
-                ],
-            )
-            .with_layout(Layout {
-                direction: Direction::Row,
-                width: Some(width),
-                stretch_children: false,
-                ..Layout::default()
-            }),
-            fixed_gap(&format!("{card_key}.labels.padding-bottom"), 12.0),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        stretch_children: true,
-        ..Layout::default()
-    });
-    let surface = View::new(
-        format!("{card_key}.surface"),
-        Widget::Surface {
-            color: ColorRole::SurfaceContainerLow,
-            radius: 20.0,
-        },
-    )
-    .with_surface_border(ColorRole::OutlineVariant, 1.0, 1.0)
-    .with_layout(Layout {
-        width: Some(width),
-        height: Some(236.0),
-        gap: 0.0,
-        ..Layout::default()
-    })
-    .with_children([cover, labels]);
-    View::new(
-        card_key,
-        Widget::HitTarget {
-            label: format!("打开 {} 的详情", record.title),
-        },
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        height: Some(236.0),
-        ..Layout::default()
-    })
-    .with_children([surface])
 }
 
 fn card_subtitle(record: &CatalogRecord) -> String {

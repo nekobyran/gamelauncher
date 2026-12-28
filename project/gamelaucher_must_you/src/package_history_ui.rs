@@ -1,8 +1,4 @@
 //! Flutter `PackageHistoryPage` rendered with shared FlutterDesign components.
-//!
-//! The native packaging backend is not connected yet, so the production route
-//! starts with the same honest empty state as Flutter when no task exists. The
-//! row renderer is complete and tested for queued/running/succeeded/failed jobs.
 
 use rustui::{
     core::{
@@ -10,11 +6,13 @@ use rustui::{
         model::TextOverflow,
     },
     flutterdesign::settings::AppPageHeader,
-    material::Theme,
+    material::{Theme, measure_styled},
     render::CpuRenderer,
 };
 
-use crate::game_launcher_layout::GameLauncherStateView;
+use crate::game_launcher_layout::{
+    GameLauncherStateView, adaptive_horizontal_padding, adaptive_vertical_padding,
+};
 
 const PAGE_MAX_WIDTH: f32 = 960.0;
 const HEADER_KEY: &str = "package-history.header";
@@ -101,31 +99,27 @@ impl PackageHistoryUi {
         }
     }
 
-    pub fn view(
-        &self,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-    ) -> View {
+    pub fn view(&self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let header = AppPageHeader::new("打包记录").view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
+        let header = AppPageHeader::new("打包记录").view(
+            HEADER_KEY,
+            crate::game_launcher_layout::DESKTOP_LAYOUT,
+            0.0,
+            true,
+        );
         let page_width = width.min(PAGE_MAX_WIDTH);
-        let side = ((width - page_width) * 0.5).max(0.0);
-        let horizontal = if width < 600.0 {
-            16.0
-        } else if width < 840.0 {
-            24.0
-        } else if width < 1200.0 {
-            32.0
-        } else {
-            40.0
-        };
-        let vertical = if width < 840.0 { 16.0 } else { 24.0 };
+        let horizontal = adaptive_horizontal_padding(width);
+        let vertical = adaptive_vertical_padding(width);
         let inner_width = (page_width - horizontal * 2.0).max(1.0);
+        let side = (width - inner_width) * 0.5;
         let body = if self.tasks.is_empty() {
-            let remaining = (height - 64.0 - vertical - 32.0).max(220.0);
+            let header_height = if crate::game_launcher_layout::DESKTOP_LAYOUT {
+                8.0 + theme.text_dp(24.0).max(32.0)
+            } else {
+                34.0 + theme.text_dp(36.0).max(48.0)
+            };
+            let remaining = (height - header_height - vertical - 32.0).max(220.0);
             GameLauncherStateView::new(
                 "package-history-empty",
                 MaterialIcon::Inventory2Outlined,
@@ -134,7 +128,7 @@ impl PackageHistoryUi {
             )
             .view(inner_width, remaining, theme, font)
         } else {
-            task_list(&self.tasks, inner_width)
+            task_list(&self.tasks, inner_width, theme, font)
         };
         let content = View::group(
             "package-history.content",
@@ -145,7 +139,7 @@ impl PackageHistoryUi {
             ],
         )
         .with_layout(Layout {
-            width: Some(page_width),
+            width: Some(inner_width),
             gap: 0.0,
             ..Layout::default()
         });
@@ -164,6 +158,7 @@ impl PackageHistoryUi {
         });
         let scroll = View::new("package-history.scroll", Widget::Scroll)
             .with_layout(Layout {
+                width: Some(width),
                 grow: 1.0,
                 ..Layout::default()
             })
@@ -185,7 +180,7 @@ impl PackageHistoryUi {
     }
 }
 
-fn task_list(tasks: &[PackageTask], width: f32) -> View {
+fn task_list(tasks: &[PackageTask], width: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
     let mut children = Vec::new();
     for (index, task) in tasks.iter().enumerate() {
         if index > 0 {
@@ -199,7 +194,7 @@ fn task_list(tasks: &[PackageTask], width: f32) -> View {
                 ),
             );
         }
-        children.push(task_row(task, width));
+        children.push(task_row(task, width, theme, font));
     }
     View::group("package-history-list", children)
         .with_layout(Layout {
@@ -211,12 +206,29 @@ fn task_list(tasks: &[PackageTask], width: f32) -> View {
         .with_semantic_value(task_list_semantics(tasks))
 }
 
-fn task_row(task: &PackageTask, width: f32) -> View {
+fn task_row(task: &PackageTask, width: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
+    let status_width = 26.0
+        + measure_styled(
+            font,
+            theme,
+            task.status.label(),
+            14.0,
+            None,
+            Some(TextFormat {
+                weight: 500.0,
+                ..Default::default()
+            }),
+        )
+        .width
+        .ceil();
     let narrow = width < 600.0;
     let summary = if narrow {
         let top = View::group(
             format!("package-history-{}-top", task.id),
-            [task_title(task, None), task_status(task.status)],
+            [
+                task_title(task, (width - 12.0 - status_width).max(1.0)),
+                task_status(task, status_width),
+            ],
         )
         .with_layout(Layout {
             direction: Direction::Row,
@@ -225,7 +237,7 @@ fn task_row(task: &PackageTask, width: f32) -> View {
         });
         View::group(
             format!("package-history-{}-summary", task.id),
-            [top, task_detail(task, None)],
+            [top, task_detail(task, width, theme, font)],
         )
         .with_layout(Layout {
             gap: 8.0,
@@ -233,13 +245,13 @@ fn task_row(task: &PackageTask, width: f32) -> View {
             ..Layout::default()
         })
     } else {
-        let fixed = (width - 48.0 - 92.0).max(160.0);
+        let fixed = (width - 48.0 - status_width).max(1.0);
         View::group(
             format!("package-history-{}-summary", task.id),
             [
-                task_title(task, Some(fixed * 5.0 / 9.0)),
-                task_detail(task, Some(fixed * 4.0 / 9.0)),
-                task_status(task.status),
+                task_title(task, fixed * 5.0 / 9.0),
+                task_detail(task, fixed * 4.0 / 9.0, theme, font),
+                task_status(task, status_width),
             ],
         )
         .with_layout(Layout {
@@ -249,7 +261,11 @@ fn task_row(task: &PackageTask, width: f32) -> View {
         })
     };
     let mut children = vec![
-        spacer(&format!("package-history-{}-padding-top", task.id), width, 12.0),
+        spacer(
+            &format!("package-history-{}-padding-top", task.id),
+            width,
+            12.0,
+        ),
         summary,
     ];
     if task.status.active() {
@@ -288,7 +304,7 @@ fn task_row(task: &PackageTask, width: f32) -> View {
     })
 }
 
-fn task_title(task: &PackageTask, fixed_width: Option<f32>) -> View {
+fn task_title(task: &PackageTask, width: f32) -> View {
     View::group(
         format!("package-history-{}-title-slot", task.id),
         [View::new(
@@ -308,42 +324,56 @@ fn task_title(task: &PackageTask, fixed_width: Option<f32>) -> View {
         })],
     )
     .with_layout(Layout {
-        width: fixed_width,
-        grow: if fixed_width.is_some() { 0.0 } else { 5.0 },
+        width: Some(width),
+        stretch_children: true,
         ..Layout::default()
     })
 }
 
-fn task_detail(task: &PackageTask, fixed_width: Option<f32>) -> View {
+fn task_detail(task: &PackageTask, width: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
+    let format = TextFormat {
+        line_height: Some(16.0 / 12.0),
+        platform_even_leading: true,
+        overflow: TextOverflow::Wrap,
+        ..TextFormat::default()
+    };
+    // RustUI's Ellipsis mode is single-line. Fit the two-line Flutter summary
+    // with the same shaping and scale used by the renderer.
+    let mut height =
+        |text: &str| measure_styled(font, theme, text, 12.0, Some(width), Some(format)).height;
+    let limit = 2.0 * height("文");
+    let detail = if height(&task.detail) > limit {
+        let boundaries: Vec<_> = task.detail.char_indices().map(|(i, _)| i).collect();
+        let end =
+            boundaries.partition_point(|&i| height(&format!("{}…", &task.detail[..i])) <= limit);
+        format!("{}…", &task.detail[..boundaries[end.saturating_sub(1)]])
+    } else {
+        task.detail.clone()
+    };
     View::new(
         format!("package-history-{}-detail", task.id),
         Widget::Text {
-            text: task.detail.clone(),
+            text: detail,
             size: 12.0,
             color: ColorRole::OnSurfaceVariant,
             heading: false,
         },
     )
-    .with_text_format(TextFormat {
-        line_height: Some(16.0 / 12.0),
-        overflow: TextOverflow::Ellipsis,
-        ..TextFormat::default()
-    })
+    .with_text_format(format)
     .with_layout(Layout {
-        width: fixed_width,
-        grow: if fixed_width.is_some() { 0.0 } else { 4.0 },
-        height: Some(32.0),
+        width: Some(width),
         ..Layout::default()
     })
 }
 
-fn task_status(status: PackageTaskStatus) -> View {
+fn task_status(task: &PackageTask, width: f32) -> View {
+    let status = task.status;
     let color = status.color();
     View::group(
-        format!("package-history-status-{}", status.label()),
+        format!("package-history-status-{}", task.id),
         [
             View::new(
-                format!("package-history-status-icon-{}", status.label()),
+                format!("package-history-status-icon-{}", task.id),
                 Widget::Icon {
                     icon: status.icon(),
                     size: 18.0,
@@ -351,7 +381,7 @@ fn task_status(status: PackageTaskStatus) -> View {
                 },
             ),
             View::new(
-                format!("package-history-status-label-{}", status.label()),
+                format!("package-history-status-label-{}", task.id),
                 Widget::Text {
                     text: status.label().into(),
                     size: 14.0,
@@ -368,6 +398,7 @@ fn task_status(status: PackageTaskStatus) -> View {
     )
     .with_layout(Layout {
         direction: Direction::Row,
+        width: Some(width),
         gap: 8.0,
         ..Layout::default()
     })

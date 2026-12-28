@@ -2,7 +2,7 @@
 
 Flutter 游戏启动器与 Rust 共享核心，面向 Android 和 Windows。主导航包含主页、工程、资源和设置；工程用于打包游戏，设置包含引擎下载与运行环境管理。
 
-- Must You Rust UI 迁移版 `v1.3.6`（Windows x64，并含 Android 平台适配）：主页卡片菜单与手动添加流程按 Flutter 源码对齐，补齐触屏长按与“游戏源选择 → 确认游戏信息 → upsert”编辑器（共享 `AppAnchoredDropdown` 选择启动方式）；新增外置启动器路由与 Android 所有文件访问授权，PPSSPP 通过只读 `RustUiFileProvider` 接收公共存储 ROM 的 `content://` URI。完整测试 256 项通过、0 项失败、2 项既有网络测试忽略；Android 模拟器完成真实授权、选择 ROM 添加、长按菜单与 PPSSPP 接收 32 字节 ROM 验收。KRKR Android 运行页、逐页原生分辨率像素对照、非 Windows 翻译/OCR 以及共享 RustUI 本机路径依赖仍未完成，不宣称全量字节级迁移完成。详见 [v1.3.6 发布说明](verification/mustyou-ui-20261226/release-notes-v1.3.6.md)。
+- Must You Rust UI 迁移版 [v1.3.7](https://github.com/nekobyran/gamelauncher/releases/tag/mustyou-rust-ui-v1.3.7) 提供 Windows x64 和 Android ARM64 启动器、空白打包模板和对应源码。打包器保留模板内的运行代码，支持本机生成已签名的直装 APK。界面沿用原版的导航和设置组件，已对照双端各 23 个界面，尚有像素差异。详见[发布说明](verification/mustyou-ui-20261226/release-notes-v1.3.7.md)。
 
 ## 资源库与浏览器
 

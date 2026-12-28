@@ -1,4 +1,4 @@
-//! Dynamic Windows binding for the KRKR `engine_api` runtime.
+//! Dynamic Windows and Android binding for the KRKR `engine_api` runtime.
 //!
 //! Mirrors the C ABI in
 //! `resource/code/krkr/KrKr2-Next/bridge/engine_api/include/engine_api.h` and
@@ -107,6 +107,8 @@ struct EngineFunctions {
     get_startup_state: FnGetStartupState,
     drain_startup_logs: FnDrainStartupLogs,
     tick: FnTick,
+    #[cfg(target_os = "android")]
+    pause: FnPauseResume,
     resume: FnPauseResume,
     set_option: FnSetOption,
     set_surface_size: FnSetSurfaceSize,
@@ -125,6 +127,9 @@ pub struct EngineApiLibrary {
 
 impl EngineApiLibrary {
     pub fn load(path: &Path) -> Result<Self, String> {
+        #[cfg(target_os = "android")]
+        crate::android_host::prepare_krkr_engine()
+            .map_err(|error| format!("Failed to prepare Android KRKR engine: {error}"))?;
         let library = unsafe { Library::new(path) }.map_err(|error| {
             format!(
                 "Failed to load engine_api dynamic library.\n{}: {error}",
@@ -153,6 +158,8 @@ impl EngineApiLibrary {
                 get_startup_state: symbol!("engine_get_startup_state", FnGetStartupState),
                 drain_startup_logs: symbol!("engine_drain_startup_logs", FnDrainStartupLogs),
                 tick: symbol!("engine_tick", FnTick),
+                #[cfg(target_os = "android")]
+                pause: symbol!("engine_pause", FnPauseResume),
                 resume: symbol!("engine_resume", FnPauseResume),
                 set_option: symbol!("engine_set_option", FnSetOption),
                 set_surface_size: symbol!("engine_set_surface_size", FnSetSurfaceSize),
@@ -363,6 +370,16 @@ impl EngineSession {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub fn pause(&self) -> Result<(), EngineError> {
+        let result = unsafe { (self.api.functions.pause)(self.handle) };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(self.touch_last_error(EngineError::call(result, "engine_pause")))
+        }
+    }
+
     pub fn resume(&self) -> Result<(), EngineError> {
         let result = unsafe { (self.api.functions.resume)(self.handle) };
         if result == 0 {
@@ -389,7 +406,7 @@ impl EngineSession {
     }
 
     pub fn renderer_info(&self) -> String {
-        let mut buffer = vec![0_i8; 512];
+        let mut buffer = [0 as ffi::c_char; 512];
         let result = unsafe {
             (self.api.functions.get_renderer_info)(
                 self.handle,
@@ -594,6 +611,14 @@ fn now_micros() -> u64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|duration| duration.as_micros() as u64)
         .unwrap_or_default()
+}
+
+/// Resolves the KRKR engine_api library bundled in the Android APK.
+#[cfg(target_os = "android")]
+pub fn resolve_bundled_krkr_engine() -> Option<PathBuf> {
+    let directory = crate::android_host::native_library_dir().ok()?;
+    let path = directory.join("libengine_api.so");
+    path.is_file().then_some(path)
 }
 
 /// Resolves a real `engine_api.dll` either from an explicit host override or

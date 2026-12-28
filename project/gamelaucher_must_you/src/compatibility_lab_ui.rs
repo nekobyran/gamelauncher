@@ -22,12 +22,12 @@ use rustui::{
             AppAnchoredDropdown, AppDropdownItem, AppTextButtonIcon, DropdownOutput,
             DropdownUiContent, DropdownUiOptions,
         },
-        feedback::AppEmptyState,
         settings::{
             AppMasterDetailPaneHeader, AppMasterDetailSelectionTile,
             AppMasterDetailSelectionTransition, AppPageHeader, AppSettingsSectionCard,
         },
         settings_tiles::AppSettingsTile,
+        sidebar::AppSidebarMasterDetailLayout,
     },
     material::{AppExpressiveButton, Theme},
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
@@ -47,6 +47,8 @@ use crate::{
     runtime_components::{LocalInstallIndex, RuntimeComponentSource, component},
     state::{AppState, GameEntry},
 };
+
+mod layout;
 
 const PAGE_KEY: &str = "compatibility-lab";
 const HEADER_KEY: &str = "compatibility-lab-header";
@@ -93,6 +95,7 @@ pub struct CompatibilityLabUi {
     message: Option<String>,
     dropdowns: HashMap<String, LabDropdown>,
     viewport: Rect,
+    sidebar: AppSidebarMasterDetailLayout,
 }
 
 impl CompatibilityLabUi {
@@ -130,6 +133,7 @@ impl CompatibilityLabUi {
             message: None,
             dropdowns: HashMap::new(),
             viewport: Rect::new(0.0, 0.0, 1280.0, 820.0),
+            sidebar: layout::layout_state(),
         };
         ui.reload_runs();
         if !state.games.is_empty() {
@@ -354,6 +358,9 @@ impl CompatibilityLabUi {
                     _ => {}
                 }
             }
+            return CompatibilityLabOutcome::Changed;
+        }
+        if self.handle_sidebar(command, reduce_motion) {
             return CompatibilityLabOutcome::Changed;
         }
         if matches!(command, Command::Back)
@@ -872,63 +879,30 @@ impl CompatibilityLabUi {
                 MaterialIcon::FileDownloadOutlined,
             )
             .disabled(current_run.is_none())
-            .view(),
+            .page_action(),
             MaterialIconButton::new(
                 "compatibility-lab-refresh",
                 "刷新历史运行",
                 MaterialIcon::Refresh,
             )
-            .view(),
+            .page_action(),
         ];
-        let header = header.view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
-        let wide = width >= 1040.0;
-        let horizontal = if width < 600.0 { 12.0 } else { 20.0 };
-        let inner_width = (width - horizontal * 2.0).max(280.0);
-        let sidebar_width = if wide { 340.0 } else { inner_width };
-        let detail_width = if wide {
-            (inner_width - sidebar_width - 16.0).max(360.0)
-        } else {
-            inner_width
-        };
-        let sidebar = self.sidebar_view(state, sidebar_width, theme, font, reduce_motion);
-        let detail = self.detail_view(state, detail_width, theme, font, reduce_motion);
-        let workspace = if wide {
-            View::group("compatibility-lab-workspace", [sidebar, detail]).with_layout(Layout {
-                direction: Direction::Row,
-                gap: 16.0,
-                width: Some(inner_width),
-                ..Layout::default()
-            })
-        } else {
-            View::group("compatibility-lab-workspace", [sidebar, detail]).with_layout(Layout {
-                gap: 12.0,
-                width: Some(inner_width),
-                ..Layout::default()
-            })
-        };
-        let mut body_children = Vec::new();
-        if let Some(message) = &self.message {
-            body_children.push(message_banner("compatibility-lab-message", message));
-        }
-        body_children.push(workspace);
-        let body = View::group("compatibility-lab-body", body_children).with_layout(Layout {
-            width: Some(inner_width),
-            gap: 12.0,
-            padding: 8.0,
-            ..Layout::default()
-        });
-        let centered = View::group("compatibility-lab-centered", [body]).with_layout(Layout {
-            width: Some(width),
-            padding: horizontal,
-            direction: Direction::Column,
-            ..Layout::default()
-        });
-        let scroll = View::new("compatibility-lab-scroll", Widget::Scroll)
-            .with_layout(Layout {
-                grow: 1.0,
-                ..Layout::default()
-            })
-            .with_children([centered]);
+        let header_height = layout::header_height(&header, width, theme, font);
+        let mut header = header.view(
+            HEADER_KEY,
+            crate::game_launcher_layout::DESKTOP_LAYOUT,
+            0.0,
+            true,
+        );
+        layout::adapt_header(&mut header);
+        let body = self.workspace(
+            state,
+            width,
+            (height - header_height).max(0.0),
+            theme,
+            font,
+            reduce_motion,
+        );
         View::new(
             PAGE_KEY,
             Widget::Surface {
@@ -942,7 +916,7 @@ impl CompatibilityLabUi {
             gap: 0.0,
             ..Layout::default()
         })
-        .with_children([header, scroll])
+        .with_children([header, body])
     }
 
     fn sidebar_view(
@@ -963,21 +937,23 @@ impl CompatibilityLabUi {
                     "添加游戏",
                     MaterialIcon::AddCircleOutline,
                 )
-                .view(),
+                .page_action(),
                 MaterialIconButton::new(
                     "compatibility-lab-scan-games",
                     "扫描本地游戏",
                     MaterialIcon::ManageSearch,
                 )
-                .view(),
+                .page_action(),
             ],
         };
-        let sidebar_header = crate::game_launcher_layout::pane_header_view(
+        let mut sidebar_header = crate::game_launcher_layout::pane_header_view(
             &sidebar_header,
             "compatibility-lab-sidebar-header",
             0.0,
         );
-        let mut children = vec![sidebar_header];
+        layout::adapt_header(&mut sidebar_header);
+        let mut children = Vec::new();
+        let inner = (width - 64.0).max(1.0);
         let mut game_rows = Vec::new();
         for game in &state.games {
             let selected = self.selected_game_path.as_deref() == Some(game.path.as_str());
@@ -987,7 +963,7 @@ impl CompatibilityLabUi {
                     .view(
                         &format!("compatibility-lab-game-{}", game.path),
                         &AppMasterDetailSelectionTransition::new(selected, reduce_motion),
-                        true,
+                        crate::game_launcher_layout::DESKTOP_LAYOUT,
                     ),
             );
         }
@@ -997,18 +973,12 @@ impl CompatibilityLabUi {
                 "游戏库为空，请先添加或扫描本地游戏。",
             ));
         }
-        let mut game_children = vec![text(
-            "compatibility-lab-games-count",
+        children.push(layout::section(
+            "compatibility-lab-games-section",
+            "游戏库",
             &format!("共 {} 个条目", state.games.len()),
-            12.0,
-            ColorRole::OnSurfaceVariant,
-            false,
-        )];
-        game_children.extend(game_rows);
-        children.push(
-            AppSettingsSectionCard::new("游戏库", game_children)
-                .view("compatibility-lab-games-section"),
-        );
+            game_rows,
+        ));
         let engine_items: Vec<(String, String)> = CompatibilityLabEngine::ALL
             .into_iter()
             .map(|engine| {
@@ -1026,7 +996,7 @@ impl CompatibilityLabUi {
             "选择引擎",
             Some(MaterialIcon::MemoryOutlined),
             self.selected_game_path.is_some(),
-            width - 24.0,
+            inner,
             theme,
             font,
             reduce_motion,
@@ -1062,18 +1032,22 @@ impl CompatibilityLabUi {
             &start_placeholder,
             Some(MaterialIcon::PlayCircleOutline),
             self.selected_game_path.is_some() && !self.candidates.is_empty(),
-            width - 24.0,
+            inner,
             theme,
             font,
             reduce_motion,
         );
         let manual_start_file = self.manual_start_file.clone();
-        let manual_input = input(
+        let mut manual_input = input(
             "compatibility-lab-manual-start-file",
             "手动启动入口（相对路径或文件）",
             &manual_start_file,
-            width - 24.0,
+            inner,
         );
+        manual_input.disabled = self.selected_game_path.is_none();
+        if crate::game_launcher_layout::DESKTOP_LAYOUT {
+            manual_input.layout.height = Some(32.0);
+        }
         let manual_apply = filled_action(
             "compatibility-lab-manual-start-file-apply",
             "应用手动入口",
@@ -1093,23 +1067,33 @@ impl CompatibilityLabUi {
             ),
             _ => "未确定".into(),
         };
-        let context_children = vec![
+        let mut context_children = vec![
             engine_dropdown,
+            crate::game_launcher_layout::vertical_spacer("compatibility-lab-engine-gap", 8.0),
             start_dropdown,
+            crate::game_launcher_layout::vertical_spacer("compatibility-lab-file-gap", 8.0),
             manual_input,
-            View::group("compatibility-lab-manual-start-file-row", [manual_apply]),
-            key_value(
+            crate::game_launcher_layout::vertical_spacer("compatibility-lab-manual-gap", 8.0),
+        ];
+        if run.is_some() {
+            context_children.push(manual_apply);
+            context_children.push(key_value(
                 "compatibility-lab-current-start",
                 "当前启动入口",
                 &current_start,
-            ),
-        ];
-        children.push(
-            AppSettingsSectionCard::new("引擎与启动入口", context_children)
-                .view("compatibility-lab-context-section"),
-        );
+            ));
+        }
+        children.push(layout::section(
+            "compatibility-lab-context-section",
+            "引擎与启动入口",
+            "可自动识别，也可手动指定",
+            context_children,
+        ));
 
-        let mut runtime_children = Vec::new();
+        let mut runtime_children = vec![crate::game_launcher_layout::vertical_spacer(
+            "compatibility-lab-runtime-top",
+            4.0,
+        )];
         if let Some(component_id) = self.engine.runtime_component_id() {
             if let Some(descriptor) = component(component_id) {
                 let status = self
@@ -1129,20 +1113,36 @@ impl CompatibilityLabUi {
                                 .join("/")
                         )
                     });
-                runtime_children.push(text(
-                    &format!("compatibility-lab-runtime-{component_id}-name"),
-                    descriptor.display_name,
-                    14.0,
-                    ColorRole::OnSurface,
-                    false,
-                ));
-                runtime_children.push(text(
-                    &format!("compatibility-lab-runtime-{component_id}-detail"),
-                    &detail,
-                    12.0,
-                    ColorRole::OnSurfaceVariant,
-                    false,
-                ));
+                runtime_children.push(
+                    text(
+                        &format!("compatibility-lab-runtime-{component_id}-name"),
+                        descriptor.display_name,
+                        if crate::game_launcher_layout::DESKTOP_LAYOUT {
+                            13.0
+                        } else {
+                            14.0
+                        },
+                        ColorRole::OnSurface,
+                        false,
+                    )
+                    .with_text_format(
+                        if crate::game_launcher_layout::DESKTOP_LAYOUT {
+                            layout::format(13.0, 18.0)
+                        } else {
+                            layout::format(14.0, 20.0)
+                        },
+                    ),
+                );
+                runtime_children.push(
+                    text(
+                        &format!("compatibility-lab-runtime-{component_id}-detail"),
+                        &detail,
+                        12.0,
+                        ColorRole::OnSurfaceVariant,
+                        false,
+                    )
+                    .with_text_format(layout::format(12.0, 16.0)),
+                );
                 if let Some(blocker) = descriptor.blocker {
                     runtime_children.push(text(
                         &format!("compatibility-lab-runtime-{component_id}-blocker"),
@@ -1160,21 +1160,34 @@ impl CompatibilityLabUi {
             ));
         }
         let runtime_enabled = run.is_some() && !self.reviewing_history();
+        let action_width = ((inner - 8.0) * 0.5).max(1.0);
+        runtime_children.push(crate::game_launcher_layout::vertical_spacer(
+            "compatibility-lab-runtime-gap",
+            12.0,
+        ));
         runtime_children.push(
             View::group(
                 "compatibility-lab-runtime-actions",
                 [
-                    outline_action(
+                    layout::runtime_action(
                         "compatibility-lab-check-runtime",
                         "检查",
+                        ButtonStyle::Outlined,
                         MaterialIcon::FactCheckOutlined,
                         runtime_enabled,
+                        action_width,
+                        theme,
+                        font,
                     ),
-                    filled_action(
+                    layout::runtime_action(
                         "compatibility-lab-install-runtime",
                         "安装/更新",
+                        ButtonStyle::Filled,
                         MaterialIcon::DownloadOutlined,
                         runtime_enabled,
+                        action_width,
+                        theme,
+                        font,
                     ),
                 ],
             )
@@ -1184,18 +1197,14 @@ impl CompatibilityLabUi {
                 ..Layout::default()
             }),
         );
-        children.push(
-            AppSettingsSectionCard::new("运行组件", runtime_children)
-                .view("compatibility-lab-runtime-section"),
-        );
+        children.push(layout::section(
+            "compatibility-lab-runtime-section",
+            "运行组件",
+            "生产远程下载 / 导入 / 更新路径",
+            runtime_children,
+        ));
 
-        let mut history_children = vec![text(
-            "compatibility-lab-history-subtitle",
-            "持久保存，重启后恢复",
-            12.0,
-            ColorRole::OnSurfaceVariant,
-            false,
-        )];
+        let mut history_children = Vec::new();
         if self.runs.is_empty() {
             history_children.push(hint(
                 "compatibility-lab-history-empty",
@@ -1220,75 +1229,46 @@ impl CompatibilityLabUi {
                     .view(
                         &format!("compatibility-lab-history-{}", entry.id),
                         &AppMasterDetailSelectionTransition::new(selected, reduce_motion),
-                        true,
+                        crate::game_launcher_layout::DESKTOP_LAYOUT,
                     ),
                 );
             }
         }
-        children.push(
-            AppSettingsSectionCard::new("历史运行", history_children)
-                .view("compatibility-lab-history-section"),
-        );
-        View::new(
+        children.push(layout::section(
+            "compatibility-lab-history-section",
+            "历史运行",
+            "持久保存，重启后恢复",
+            history_children,
+        ));
+        let cards = View::group("compatibility-lab-sidebar-cards", children).with_layout(Layout {
+            width: Some((width - 24.0).max(1.0)),
+            gap: 12.0,
+            stretch_children: true,
+            ..Layout::default()
+        });
+        View::group(
             "compatibility-lab-sidebar",
-            Widget::Surface {
-                color: ColorRole::SurfaceContainerLow,
-                radius: 16.0,
-            },
+            [
+                sidebar_header,
+                layout::scroll("compatibility-lab-sidebar-scroll", cards, 12.0),
+            ],
         )
         .with_layout(Layout {
-            width: Some(width),
-            gap: 12.0,
-            padding: 12.0,
             stretch_children: true,
             ..Layout::default()
         })
-        .with_children(children)
     }
 
     fn detail_view(
         &mut self,
-        state: &AppState,
+        run: CompatibilityLabRun,
         width: f32,
         theme: &Theme,
         font: &mut CpuRenderer,
         reduce_motion: bool,
     ) -> View {
-        let run = self.current_run().cloned();
         let reviewing = self.reviewing_history();
-        let mut children = vec![
-            text(
-                "compatibility-lab-detail-title",
-                "运行工作区",
-                18.0,
-                ColorRole::OnSurface,
-                true,
-            ),
-            text(
-                "compatibility-lab-detail-subtitle",
-                &run.as_ref()
-                    .map_or_else(|| "尚未开始运行".into(), |run| format!("运行 {}", run.id)),
-                12.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ),
-        ];
-        let Some(run) = run else {
-            let mut empty = AppEmptyState::new(
-                "请选择或添加一个游戏",
-                "选择左侧游戏后，将开始真实兼容性运行并记录各阶段证据。",
-            )
-            .icon(MaterialIcon::FactCheckOutlined)
-            .view("compatibility-lab-empty");
-            empty.layout.width = Some(width);
-            empty.layout.min_height = 240.0;
-            children.push(empty);
-            return View::group("compatibility-lab-detail", children).with_layout(Layout {
-                width: Some(width),
-                gap: 12.0,
-                ..Layout::default()
-            });
-        };
+        let mut children = Vec::new();
         if reviewing {
             let banner = View::new(
                 "compatibility-lab-review-banner",
@@ -1560,8 +1540,7 @@ impl CompatibilityLabUi {
                 .view("compatibility-lab-export-section"),
         );
 
-        let _ = state;
-        View::group("compatibility-lab-detail", children).with_layout(Layout {
+        View::group("compatibility-lab-run-content", children).with_layout(Layout {
             width: Some(width),
             gap: 12.0,
             ..Layout::default()
@@ -1595,7 +1574,7 @@ impl CompatibilityLabUi {
                 base: base.to_owned(),
                 menu: AppAnchoredDropdown::new(menu_items.clone()),
                 item_ids: item_ids.clone(),
-                trigger: Rect::new(0.0, 0.0, f64::from(width), 52.0),
+                trigger: Rect::new(0.0, 0.0, f64::from(width), 40.0),
                 leading,
             });
         state.base = base.to_owned();
@@ -1606,7 +1585,7 @@ impl CompatibilityLabUi {
         state.menu.label = Some(label.to_owned());
         state.menu.placeholder = placeholder.to_owned();
         state.menu.enabled = enabled;
-        let local = Rect::new(0.0, 0.0, f64::from(width), 52.0);
+        let local = Rect::new(0.0, 0.0, f64::from(width), 40.0);
         let mut options = DropdownUiOptions::new(&state.base, local, viewport);
         options.reduced_motion = reduce_motion;
         options.item_ids = &state.item_ids;
@@ -1614,7 +1593,10 @@ impl CompatibilityLabUi {
         let mut measure = |label: &str, mut style: TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
+            DrawSize::new(
+                f64::from(metrics.width.ceil() + 1.0),
+                f64::from(metrics.height),
+            )
         };
         let content = DropdownUiContent {
             trigger_leading: state.leading.map(|icon| {
@@ -1700,12 +1682,14 @@ impl CompatibilityLabUi {
             let mut measure = |label: &str, mut style: TextStyle| {
                 style.size = theme.text_dp(style.size);
                 let metrics = font.measure_styled_text(label, style);
-                DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
+                DrawSize::new(
+                    f64::from(metrics.width.ceil() + 1.0),
+                    f64::from(metrics.height),
+                )
             };
-            if let Some(overlay) =
-                state
-                    .menu
-                    .overlay_view_styled(options, &content, &mut measure)
+            if let Some(overlay) = state
+                .menu
+                .overlay_view_styled(options, &content, &mut measure)
             {
                 overlays.push(overlay);
             }
@@ -1728,7 +1712,9 @@ impl CompatibilityLabUi {
         } else {
             elapsed
         };
-        let mut active = false;
+        let mut active = self.sidebar.is_animating();
+        self.sidebar.set_reduce_motion(reduce_motion);
+        self.sidebar.advance(elapsed);
         for state in self.dropdowns.values_mut() {
             let was_visible = state.menu.overlay_visible();
             state.menu.advance(elapsed.as_secs_f64(), reduce_motion);
@@ -1738,9 +1724,11 @@ impl CompatibilityLabUi {
     }
 
     pub fn is_animating(&self) -> bool {
-        self.dropdowns
-            .values()
-            .any(|state| state.menu.overlay_visible())
+        self.sidebar.is_animating()
+            || self
+                .dropdowns
+                .values()
+                .any(|state| state.menu.overlay_visible())
     }
 }
 
@@ -1763,14 +1751,17 @@ impl CompatibilityLabEngine {
 
     fn runtime_label(self) -> &'static str {
         match self {
-            Self::Windows => "Wine / Windows",
-            Self::Kr2 => "KRKR",
-            Self::Ons => "ONScripter",
-            Self::Rpg | Self::RpgRgss | Self::Rmmz => "RPG Maker",
-            Self::Renpy => "Ren'Py",
-            Self::Godot => "Godot",
-            Self::Siglus => "Siglus",
-            _ => "内置运行链",
+            Self::Windows | Self::RpgRgss | Self::Renpy | Self::Godot | Self::Siglus => {
+                "Downloaded Wine compatibility runtime"
+            }
+            Self::Kr2 => "Downloaded KRKR runtime",
+            Self::Artemis => "Artemis script adapter",
+            Self::Tyrano => "Tyrano-style Web runtime",
+            Self::Rpg => "Downloaded EasyRPG runtime",
+            Self::Rmmz => "RPG Maker MV/MZ Web runtime",
+            Self::Vn => "Visual Novel Web runtime",
+            Self::WebOther => "Generic local Web runtime",
+            Self::Ons => "Downloaded ONScripterYuri runtime",
         }
     }
 }
@@ -1834,20 +1825,16 @@ fn set_stage_local(
 fn stage_row(stage: &CompatibilityLabStage, width: f32, theme: &Theme) -> View {
     let _ = theme;
     let (icon, role) = match stage.status {
-        CompatibilityLabStageStatus::Satisfied => {
-            (MaterialIcon::CheckCircle, ColorRole::Primary)
-        }
-        CompatibilityLabStageStatus::Failed => {
-            (MaterialIcon::Error, ColorRole::Error)
-        }
+        CompatibilityLabStageStatus::Satisfied => (MaterialIcon::CheckCircle, ColorRole::Primary),
+        CompatibilityLabStageStatus::Failed => (MaterialIcon::Error, ColorRole::Error),
         CompatibilityLabStageStatus::Running => (MaterialIcon::Autorenew, ColorRole::Tertiary),
-        CompatibilityLabStageStatus::NotRequired => {
-            (MaterialIcon::RemoveCircleOutline, ColorRole::OnSurfaceVariant)
-        }
-        CompatibilityLabStageStatus::Pending => (
-            MaterialIcon::RadioButtonUnchecked,
-            ColorRole::Outline,
+        CompatibilityLabStageStatus::NotRequired => (
+            MaterialIcon::RemoveCircleOutline,
+            ColorRole::OnSurfaceVariant,
         ),
+        CompatibilityLabStageStatus::Pending => {
+            (MaterialIcon::RadioButtonUnchecked, ColorRole::Outline)
+        }
     };
     let key = format!("compatibility-lab-stage-{}", stage.id.as_str());
     View::group(
@@ -2120,6 +2107,7 @@ fn tag(key: &str, label: &str) -> View {
 
 fn hint(key: &str, value: &str) -> View {
     text(key, value, 12.0, ColorRole::OnSurfaceVariant, false)
+        .with_text_format(layout::format(12.0, 16.0))
 }
 
 fn message_banner(key: &str, message: &str) -> View {
@@ -2132,7 +2120,6 @@ fn message_banner(key: &str, message: &str) -> View {
     )
     .with_layout(Layout {
         padding: 12.0,
-        width: Some(900.0),
         ..Layout::default()
     })
     .with_children([text(
@@ -2212,10 +2199,11 @@ fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> V
 }
 
 fn dropdown_text_format() -> TextFormat {
+    let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
     TextFormat {
-        font_size: Some(14.0),
+        font_size: Some(if desktop { 13.0 } else { 14.0 }),
         weight: 400.0,
-        line_height: Some(20.0 / 14.0),
+        line_height: Some(if desktop { 18.0 / 13.0 } else { 20.0 / 14.0 }),
         overflow: TextOverflow::Ellipsis,
         platform_even_leading: true,
         ..TextFormat::default()

@@ -4,9 +4,13 @@
 //! spacing rules from the Flutter design system instead of rebuilding them per
 //! page.
 
+mod horizontal_drag;
+pub(crate) use horizontal_drag::HorizontalDrag;
+
 use rustui::{
     core::{
-        ButtonStyle, ColorRole, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
+        ButtonStyle, ColorRole, CornerRadii, Direction, Layout, MaterialIcon, TextFormat, View,
+        Widget,
         model::{HitTargetStyle, TextOverflow},
     },
     flutterdesign::{controls::DialogPresentation, theme::AppDesktopDensity},
@@ -52,6 +56,53 @@ pub fn pane_header_view(
             ..rustui::flutterdesign::settings::AppPaneHeaderOptions::default()
         },
     )
+}
+
+/// One-line Flutter TextField decoration shared by the editor and API dialogs.
+pub(crate) const FIELD_HEIGHT: f32 = if DESKTOP_LAYOUT { 40.0 } else { 56.0 };
+
+pub(crate) fn text_field(
+    key: &str,
+    label: &str,
+    value: &str,
+    hint: &str,
+    icon: Option<MaterialIcon>,
+    width: f32,
+    enabled: bool,
+) -> View {
+    let field = View::new(
+        key,
+        Widget::Input {
+            label: label.into(),
+            value: value.into(),
+            hint: hint.into(),
+            multiline: false,
+        },
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        height: Some(FIELD_HEIGHT),
+        ..Layout::default()
+    })
+    .with_text_format(rustui::core::TextFormat {
+        font_size: Some(if DESKTOP_LAYOUT { 14.0 } else { 16.0 }),
+        line_height: Some(if DESKTOP_LAYOUT { 20.0 / 14.0 } else { 1.5 }),
+        letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.5 },
+        platform_even_leading: true,
+        ..Default::default()
+    })
+    .with_filled_input(CornerRadii {
+        top_left: 16.0,
+        top_right: 16.0,
+        bottom_right: 16.0,
+        bottom_left: 16.0,
+    })
+    .disabled(!enabled);
+
+    match icon {
+        Some(icon) => field.with_input_prefix_icon(icon),
+        None => field,
+    }
 }
 
 pub fn adaptive_horizontal_padding(width: f32) -> f32 {
@@ -100,35 +151,55 @@ impl GameLauncherPageHeader {
     }
 
     pub fn view(self, key: &str) -> View {
+        self.build(key, false)
+    }
+
+    pub fn top_aligned_view(self, key: &str) -> View {
+        self.build(key, true)
+    }
+
+    fn build(self, key: &str, align_top: bool) -> View {
         let mut children = Vec::new();
         if let Some(icon) = self.icon {
-            children.push(
-                View::new(
-                    format!("{key}.icon-surface"),
-                    Widget::Surface {
-                        color: ColorRole::SecondaryContainer,
-                        radius: 16.0,
-                    },
-                )
-                .with_layout(Layout {
+            let surface = View::new(
+                format!("{key}.icon-surface"),
+                Widget::Surface {
+                    color: ColorRole::SecondaryContainer,
+                    radius: 16.0,
+                },
+            )
+            .with_layout(Layout {
+                width: Some(48.0),
+                height: Some(48.0),
+                padding: 12.0,
+                ..Layout::default()
+            })
+            .with_semantics_excluded()
+            .with_children([View::new(
+                format!("{key}.icon"),
+                Widget::Icon {
+                    icon,
+                    size: 24.0,
+                    color: ColorRole::OnSecondaryContainer,
+                },
+            )]);
+            // A stretched column keeps the square at the start of a multi-line heading.
+            let leading = if align_top {
+                View::group(format!("{key}.leading"), [surface]).with_layout(Layout {
                     width: Some(48.0),
-                    height: Some(48.0),
-                    padding: 12.0,
                     ..Layout::default()
                 })
-                .with_semantics_excluded()
-                .with_children([View::new(
-                    format!("{key}.icon"),
-                    Widget::Icon {
-                        icon,
-                        size: 24.0,
-                        color: ColorRole::OnSecondaryContainer,
-                    },
-                )]),
-            );
+            } else {
+                surface
+            };
+            children.push(leading);
             children.push(spacer(format!("{key}.icon-gap"), SPACING_MD));
         }
-        let (heading_size, heading_line) = AppDesktopDensity::HEADING;
+        let (heading_size, heading_line) = if DESKTOP_LAYOUT {
+            AppDesktopDensity::HEADING
+        } else {
+            (24.0, 32.0)
+        };
         let mut labels = vec![
             View::new(
                 format!("{key}.title"),
@@ -140,14 +211,18 @@ impl GameLauncherPageHeader {
                 },
             )
             .with_text_format(TextFormat {
-                weight: 600.0,
+                weight: if DESKTOP_LAYOUT { 600.0 } else { 400.0 },
                 line_height: Some(heading_line / heading_size),
                 platform_even_leading: true,
                 ..TextFormat::default()
             }),
         ];
         if let Some(description) = self.description {
-            let (body_size, body_line) = AppDesktopDensity::BODY;
+            let (body_size, body_line) = if DESKTOP_LAYOUT {
+                AppDesktopDensity::BODY
+            } else {
+                (14.0, 20.0)
+            };
             labels.push(
                 View::new(
                     format!("{key}.description"),
@@ -161,6 +236,11 @@ impl GameLauncherPageHeader {
                 .with_text_format(TextFormat {
                     weight: 400.0,
                     line_height: Some(body_line / body_size),
+                    letter_spacing: if align_top && !DESKTOP_LAYOUT {
+                        0.25
+                    } else {
+                        0.0
+                    },
                     platform_even_leading: true,
                     ..TextFormat::default()
                 }),
@@ -177,10 +257,46 @@ impl GameLauncherPageHeader {
         View::group(key, children).with_layout(Layout {
             direction: Direction::Row,
             gap: 0.0,
-            stretch_children: false,
+            stretch_children: align_top,
             ..Layout::default()
         })
     }
+}
+
+pub(crate) fn fit_two_line_text(
+    font: &mut CpuRenderer,
+    theme: &Theme,
+    text: &str,
+    size: f32,
+    width: f32,
+    format: TextFormat,
+) -> (String, f32) {
+    let style = rustui::render::TextStyle {
+        size: theme.text_dp(format.font_size.unwrap_or(size)),
+        weight: format.weight,
+        line_height: format.line_height,
+        letter_spacing: format.letter_spacing,
+    };
+    let mut measure = |candidate: &str| {
+        font.measure_even_paragraph(
+            candidate,
+            style,
+            Some(width),
+            rustui::render::TextDirection::Auto,
+        )
+    };
+    let (fitted, lines) = measure(text);
+    if lines <= 2 {
+        return (text.to_owned(), fitted.height);
+    }
+    for (index, _) in text.char_indices().rev() {
+        let candidate = format!("{}…", &text[..index]);
+        let (measured, lines) = measure(&candidate);
+        if lines <= 2 {
+            return (candidate, measured.height);
+        }
+    }
+    ("…".into(), measure("…").0.height)
 }
 
 pub fn spacer(key: impl Into<String>, width: f32) -> View {
@@ -210,6 +326,65 @@ pub fn flex_spacer(key: impl Into<String>) -> View {
             ..Layout::default()
         })
         .with_semantics_excluded()
+}
+
+pub(crate) fn centered_wrapped_body(
+    key: &str,
+    text: &str,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+    dimensions: (f32, f32),
+) -> View {
+    let (size, line_height) = dimensions;
+    let format = TextFormat {
+        weight: 400.0,
+        letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.25 },
+        line_height: Some(line_height / size),
+        platform_even_leading: true,
+        overflow: TextOverflow::Wrap,
+        ..TextFormat::default()
+    };
+    let paragraph = font.layout_selectable_paragraph(
+        text,
+        rustui::render::TextStyle {
+            size: theme.text_dp(size),
+            weight: format.weight,
+            letter_spacing: format.letter_spacing,
+            line_height: format.line_height,
+        },
+        width,
+    );
+    let mut rows = Vec::new();
+    for (index, range) in paragraph.line_ranges().enumerate() {
+        let line = text[range].trim_end();
+        let measured = measure_styled(font, theme, line, size, None, Some(format));
+        let view = View::new(
+            format!("{key}.line-{index}"),
+            Widget::Text {
+                text: line.to_owned(),
+                size,
+                color: ColorRole::OnSurfaceVariant,
+                heading: false,
+            },
+        )
+        .with_text_format(TextFormat {
+            overflow: TextOverflow::Ellipsis,
+            ..format
+        })
+        .with_layout(Layout {
+            width: Some((measured.width.ceil() + 1.0).clamp(1.0, width)),
+            height: Some(f32::from(measured.height).max(line_height)),
+            ..Layout::default()
+        });
+        rows.push(centered_row(format!("{key}.row-{index}"), view, width));
+    }
+    View::group(key.to_owned(), rows).with_layout(Layout {
+        width: Some(width),
+        direction: Direction::Column,
+        gap: 0.0,
+        ..Layout::default()
+    })
 }
 
 pub fn centered_row(key: impl Into<String>, child: View, width: f32) -> View {
@@ -343,11 +518,7 @@ pub struct MaterialIconButton {
 }
 
 impl MaterialIconButton {
-    pub fn new(
-        key: impl Into<String>,
-        tooltip: impl Into<String>,
-        icon: MaterialIcon,
-    ) -> Self {
+    pub fn new(key: impl Into<String>, tooltip: impl Into<String>, icon: MaterialIcon) -> Self {
         Self {
             key: key.into(),
             tooltip: tooltip.into(),
@@ -359,6 +530,16 @@ impl MaterialIconButton {
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
+    }
+
+    pub fn page_action(self) -> View {
+        let mut view = self.view();
+        if DESKTOP_LAYOUT {
+            view.layout.width = Some(32.0);
+            view.layout.height = Some(32.0);
+            view.layout.padding = 4.0;
+        }
+        view
     }
 
     pub fn view(self) -> View {
@@ -429,26 +610,29 @@ impl GameLauncherStateView {
         self
     }
 
-    pub fn view(
-        self,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-    ) -> View {
+    pub fn view(self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
         let content_width = (width - 2.0 * SPACING_LG).clamp(1.0, 680.0);
-        let (heading_size, heading_line) = AppDesktopDensity::HEADING;
-        let (body_size, body_line) = AppDesktopDensity::BODY;
+        let (heading_size, heading_line) = if DESKTOP_LAYOUT {
+            AppDesktopDensity::HEADING
+        } else {
+            (24.0, 32.0)
+        };
+        let (body_size, body_line) = if DESKTOP_LAYOUT {
+            AppDesktopDensity::BODY
+        } else {
+            (14.0, 20.0)
+        };
         let title_format = TextFormat {
-            weight: 400.0,
+            weight: if DESKTOP_LAYOUT { 600.0 } else { 400.0 },
             line_height: Some(heading_line / heading_size),
             platform_even_leading: true,
             ..TextFormat::default()
         };
         let description_format = TextFormat {
             weight: 400.0,
+            letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.25 },
             line_height: Some(body_line / body_size),
             platform_even_leading: true,
             ..TextFormat::default()
@@ -469,16 +653,15 @@ impl GameLauncherStateView {
             Some(content_width),
             Some(description_format),
         );
-        let title_width = f64::from(measured_title.width).clamp(1.0, f64::from(content_width)) as f32;
-        let description_width = f64::from(measured_description.width)
-            .clamp(1.0, f64::from(content_width)) as f32;
+        let title_width =
+            f64::from(measured_title.width).clamp(1.0, f64::from(content_width)) as f32;
         let content_height = 72.0
             + SPACING_LG
             + f64::from(measured_title.height) as f32
             + SPACING_XS
             + f64::from(measured_description.height) as f32
             + if self.action.is_some() {
-                SPACING_LG + 32.0
+                SPACING_LG + if DESKTOP_LAYOUT { 32.0 } else { 48.0 }
             } else {
                 0.0
             };
@@ -537,28 +720,25 @@ impl GameLauncherStateView {
                 }),
             ),
             vertical_spacer(format!("{}.gap-title", self.key), SPACING_XS),
-            centered_content(
-                format!("{}.description", self.key),
+            centered_wrapped_body(
+                &format!("{}.description.text", self.key),
+                &self.description,
                 content_width,
-                View::new(
-                    format!("{}.description.text", self.key),
-                    Widget::Text {
-                        text: self.description,
-                        size: body_size,
-                        color: ColorRole::OnSurfaceVariant,
-                        heading: false,
-                    },
-                )
-                .with_text_format(description_format)
-                .with_layout(Layout {
-                    width: Some(description_width),
-                    ..Layout::default()
-                }),
+                theme,
+                font,
+                (body_size, body_line),
             ),
         ];
         if let Some(action) = self.action {
-            children.push(vertical_spacer(format!("{}.gap-action", self.key), SPACING_LG));
-            children.push(centered_content(format!("{}.action", self.key), content_width, action));
+            children.push(vertical_spacer(
+                format!("{}.gap-action", self.key),
+                SPACING_LG,
+            ));
+            children.push(centered_content(
+                format!("{}.action", self.key),
+                content_width,
+                action,
+            ));
         }
         let content = View::group(format!("{}.content", self.key), children).with_layout(Layout {
             width: Some(content_width),

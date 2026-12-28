@@ -19,9 +19,9 @@ foreach ($manifest in $manifests) {
     $vendoredPath = Join-Path $VendoredRoot ($manifest -replace '/', '\')
     if (!(Test-Path -LiteralPath $flutterPath -PathType Leaf)) { throw "Flutter manifest missing: $flutterPath" }
     if (!(Test-Path -LiteralPath $vendoredPath -PathType Leaf)) { throw "Vendored manifest missing: $vendoredPath" }
-    $flutterHash = (Get-FileHash -LiteralPath $flutterPath -Algorithm SHA256).Hash
-    $vendoredHash = (Get-FileHash -LiteralPath $vendoredPath -Algorithm SHA256).Hash
-    if ($flutterHash -ne $vendoredHash) {
+    $original = [IO.File]::ReadAllBytes($flutterPath)
+    $bundled = [IO.File]::ReadAllBytes($vendoredPath)
+    if (![Linq.Enumerable]::SequenceEqual[byte]($original, $bundled)) {
         throw "Vendored manifest differs from Flutter: $name; update project/gamelaucher_must_you/$manifest"
     }
 }

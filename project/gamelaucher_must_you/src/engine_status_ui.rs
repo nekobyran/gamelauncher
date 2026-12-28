@@ -29,6 +29,9 @@ use crate::engine_status::{
     ExternalAvailabilityState, PROBED_EXTERNAL_LAUNCHERS, SimulatorState, SimulatorStatus,
     launch_simulator, probe_external_launcher, probe_simulator,
 };
+use crate::game_launcher_layout::{
+    DESKTOP_LAYOUT, MaterialButton, centered_row, spacer, vertical_spacer,
+};
 
 const DIALOG: &str = "engine-status-dialog";
 const REFRESH: &str = "refresh-engine-status";
@@ -59,6 +62,7 @@ impl EngineStatusUi {
             dialog_motion,
         );
         modal.apply_app_barrier(false);
+        modal.route.mobile_radius = 20.0;
         let (sender, receiver) = mpsc::channel();
         let mut ui = Self {
             modal,
@@ -73,6 +77,10 @@ impl EngineStatusUi {
 
     pub fn is_animating(&self) -> bool {
         self.modal.is_animating()
+    }
+
+    pub fn closed(&self) -> bool {
+        !self.modal.route.is_mounted()
     }
 
     pub fn is_busy(&self) -> bool {
@@ -105,8 +113,11 @@ impl EngineStatusUi {
     }
 
     pub fn handle_command(&mut self, command: &Command) -> EngineStatusOutcome {
+        if self.closed() {
+            return EngineStatusOutcome::Close;
+        }
         if matches!(command, Command::Back)
-            || matches!(command, Command::Click { key } if key == CLOSE)
+            || matches!(command, Command::Click { key } if key == CLOSE || key == "engine-status-dismiss")
         {
             let events = if matches!(command, Command::Back) {
                 self.modal.system_back()
@@ -173,12 +184,11 @@ impl EngineStatusUi {
     pub fn mount(
         &self,
         host: View,
-        width: f32,
-        height: f32,
+        viewport: AppDialogViewport,
         theme: &Theme,
         font: &mut CpuRenderer,
     ) -> View {
-        let viewport = AppDialogViewport::new(rustui::core::Size::new(width, height));
+        let rustui::core::Size { width, height } = viewport.size;
         let preferred_width = if width < 700.0 {
             (width - 32.0).max(240.0)
         } else {
@@ -192,28 +202,13 @@ impl EngineStatusUi {
             return host;
         };
         let body_width = (probe.body.width() - 48.0).max(1.0) as f32;
-        let dialog_height = (height * 0.62).clamp(320.0, 640.0);
-        let title_format = TextFormat {
-            weight: 600.0,
-            line_height: Some(28.0 / 20.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let title_height = measure_styled(
-            font,
-            theme,
-            "引擎与外置应用状态",
-            20.0,
-            Some(body_width),
-            Some(title_format),
-        )
-        .height
-        .max(28.0);
+        let (title, title_height) = centered_title(body_width, theme, font);
+        let desired_height = (height * 0.62).clamp(320.0, 640.0);
         let actions = vec![
             dialog_action(
                 REFRESH,
                 "重新检查",
-                Some(MaterialIcon::RefreshRounded),
+                Some(MaterialIcon::Refresh),
                 font,
                 theme,
             ),
@@ -222,8 +217,8 @@ impl EngineStatusUi {
         let metrics = DialogChildMetrics {
             icon_height: Some(24.0),
             title_height: f64::from(title_height),
-            content_height: f64::from(dialog_height),
-            actions_height: 48.0,
+            content_height: f64::from(desired_height),
+            actions_height: if DESKTOP_LAYOUT { 32.0 } else { 48.0 },
         };
         let intrinsic = DrawSize::new(
             f64::from(preferred_width),
@@ -237,27 +232,24 @@ impl EngineStatusUi {
         };
         let body_size =
             rustui::core::Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
+        // Keep the list as the only scrolling region when the route is height-constrained.
+        let chrome_height = intrinsic.height - metrics.content_height;
+        let dialog_height = (snapshot.body.height() - chrome_height).max(1.0) as f32;
+        let metrics = DialogChildMetrics {
+            content_height: f64::from(dialog_height),
+            ..metrics
+        };
         let content = status_content(body_width, dialog_height, &self.simulator, theme, font);
         let dialog = AppMaterialDialog {
             semantic_title: "引擎与外置应用状态".into(),
             ..AppMaterialDialog::default()
         };
-        let title = View::new(
-            format!("{DIALOG}.title"),
-            Widget::Text {
-                text: "引擎与外置应用状态".into(),
-                size: 20.0,
-                color: ColorRole::OnSurface,
-                heading: true,
-            },
-        )
-        .with_text_format(title_format);
         let icon = View::new(
             "engine-status-icon",
             Widget::Icon {
                 icon: MaterialIcon::ExtensionOutlined,
                 size: 24.0,
-                color: ColorRole::OnSurfaceVariant,
+                color: ColorRole::Secondary,
             },
         )
         .with_layout(Layout {
@@ -269,13 +261,40 @@ impl EngineStatusUi {
             DIALOG,
             body_size,
             metrics,
-            Some(icon),
+            Some(centered_row("engine-status-icon-center", icon, body_width)),
             title,
             content,
             actions,
         );
-        self.modal
-            .mount_at_width(DIALOG, host, child, viewport, intrinsic, f64::from(width))
+        let mut route = self.modal.mount_at_width(
+            DIALOG,
+            host,
+            child.with_pointer_barrier(),
+            viewport,
+            intrinsic,
+            f64::from(width),
+        );
+        if self.modal.blocks_host_input()
+            && let Some(barrier) = route
+                .children
+                .iter_mut()
+                .find(|node| node.key == "engine-status-dialog/barrier-paint")
+        {
+            barrier.children.push(
+                View::new(
+                    "engine-status-dismiss",
+                    Widget::HitTarget {
+                        label: "关闭".into(),
+                    },
+                )
+                .with_layout(Layout {
+                    width: Some(width),
+                    height: Some(height),
+                    ..Layout::default()
+                }),
+            );
+        }
+        route
     }
 }
 
@@ -286,42 +305,22 @@ fn status_content(
     theme: &Theme,
     font: &mut CpuRenderer,
 ) -> View {
-    let note_format = TextFormat {
-        weight: 400.0,
-        line_height: Some(20.0 / 14.0),
-        platform_even_leading: true,
-        ..TextFormat::default()
-    };
-    let note_height = measure_styled(
-        font,
-        theme,
-        "设备实装状态只在当前平台本机探测",
-        14.0,
-        Some(width),
-        Some(note_format),
-    )
-    .height
-    .max(20.0);
-    let note = View::new(
+    let (note, note_height) = measured_text(
         "engine-status-platform-note",
-        Widget::Text {
-            text: "设备实装状态只在当前平台本机探测".into(),
-            size: 14.0,
-            color: ColorRole::OnSurface,
-            heading: false,
-        },
-    )
-    .with_text_format(note_format)
-    .with_layout(Layout {
-        width: Some(width),
-        height: Some(note_height),
-        ..Layout::default()
-    });
+        "设备实装状态只在当前平台本机探测",
+        width,
+        body_style(),
+        ColorRole::OnSurface,
+        theme,
+        font,
+    );
     let mut rows = Vec::new();
     rows.push(section_header(
         "engine-status-native-heading",
         "原生内置引擎",
         width,
+        theme,
+        font,
     ));
     for engine in BUILTIN_ENGINES {
         let available = engine.available();
@@ -342,9 +341,9 @@ fn status_content(
         rows.push(info_row(
             &format!("engine-status-engine-{}", engine.id),
             if available {
-                MaterialIcon::CheckCircleOutlineRounded
+                MaterialIcon::CheckCircleOutline
             } else {
-                MaterialIcon::ErrorOutlineRounded
+                MaterialIcon::ErrorOutline
             },
             if available {
                 ColorRole::Primary
@@ -353,39 +352,43 @@ fn status_content(
             },
             engine.label,
             &subtitle,
-            Some(text_trailing(
+            text_trailing(
                 &format!("engine-status-engine-{}.state", engine.id),
                 status,
-                if available {
-                    ColorRole::Primary
-                } else {
-                    ColorRole::Error
-                },
                 width,
-            )),
+                theme,
+                font,
+            ),
             width,
+            theme,
+            font,
         ));
     }
     rows.push(section_header(
         "engine-status-compat-heading",
         "平台内置兼容运行时",
         width,
+        theme,
+        font,
     ));
     for runtime in BUILTIN_COMPATIBILITY_RUNTIMES {
         let subtitle = format!("{}\n{}", runtime.summary, runtime.evidence);
         rows.push(info_row(
             &format!("engine-status-runtime-{}", runtime.id),
-            MaterialIcon::LanguageRounded,
-            ColorRole::Primary,
+            MaterialIcon::LanguageOutlined,
+            ColorRole::Tertiary,
             runtime.label,
             &subtitle,
-            Some(text_trailing(
+            text_trailing(
                 &format!("engine-status-runtime-{}.state", runtime.id),
                 "已内置",
-                ColorRole::Primary,
                 width,
-            )),
+                theme,
+                font,
+            ),
             width,
+            theme,
+            font,
         ));
     }
     rows.push(divider_row("engine-status-platform-divider", width));
@@ -393,31 +396,44 @@ fn status_content(
         "engine-status-platform-heading",
         "平台启动方式",
         width,
+        theme,
+        font,
     ));
     rows.push(info_row(
         "engine-status-custom-executable",
-        MaterialIcon::DescriptionOutlined,
+        MaterialIcon::TerminalOutlined,
         ColorRole::OnSurfaceVariant,
         "外置 EXE / 可执行程序",
         "Windows、Linux 与 macOS 按每个游戏条目检查实际可执行文件；启动时不经过 Shell。",
-        Some(text_trailing(
+        text_trailing(
             "engine-status-custom-executable.state",
             "按条目检查",
-            ColorRole::OnSurfaceVariant,
             width,
-        )),
+            theme,
+            font,
+        ),
         width,
+        theme,
+        font,
     ));
-    rows.push(simulator_row(simulator, width));
+    rows.push(simulator_row(simulator, width, theme, font));
     rows.push(divider_row("engine-status-android-divider", width));
     rows.push(section_header(
         "engine-status-android-heading",
         "Android 外置应用",
         width,
+        theme,
+        font,
     ));
     for descriptor in PROBED_EXTERNAL_LAUNCHERS {
         let availability = probe_external_launcher(descriptor.id);
-        rows.push(external_launcher_row(descriptor, &availability, width));
+        rows.push(external_launcher_row(
+            descriptor,
+            &availability,
+            width,
+            theme,
+            font,
+        ));
     }
     let list = View::group("engine-status-list", rows).with_layout(Layout {
         width: Some(width),
@@ -439,26 +455,48 @@ fn status_content(
     })
 }
 
-fn section_header(key: &str, label: &str, width: f32) -> View {
-    View::new(
+fn section_header(
+    key: &str,
+    label: &str,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> View {
+    let style = if DESKTOP_LAYOUT {
+        style(13.0, 18.0, 500.0, 0.0)
+    } else {
+        style(16.0, 24.0, 500.0, 0.15)
+    };
+    let (heading, height) = measured_text(
         key,
-        Widget::Text {
-            text: label.into(),
-            size: 16.0,
-            color: ColorRole::OnSurface,
-            heading: false,
-        },
+        label,
+        (width - 40.0).max(1.0),
+        style,
+        ColorRole::OnSurface,
+        theme,
+        font,
+    );
+    let line = View::group(
+        format!("{key}.line"),
+        [spacer(format!("{key}.start"), 20.0), heading],
     )
-    .with_text_format(TextFormat {
-        weight: 500.0,
-        line_height: Some(24.0 / 16.0),
-        platform_even_leading: true,
-        ..TextFormat::default()
-    })
+    .with_layout(Layout {
+        direction: Direction::Row,
+        width: Some(width),
+        height: Some(height),
+        ..Layout::default()
+    });
+    View::group(
+        format!("{key}.section"),
+        [
+            vertical_spacer(format!("{key}.top"), 18.0),
+            line,
+            vertical_spacer(format!("{key}.bottom"), 8.0),
+        ],
+    )
     .with_layout(Layout {
         width: Some(width),
-        min_height: 48.0,
-        padding: 12.0,
+        height: Some(height + 26.0),
         ..Layout::default()
     })
 }
@@ -471,149 +509,270 @@ fn divider_row(key: &str, width: f32) -> View {
     })
 }
 
+fn style(size: f32, line: f32, weight: f32, tracking: f32) -> TextFormat {
+    TextFormat {
+        font_size: Some(size),
+        weight,
+        line_height: Some(line / size),
+        letter_spacing: tracking,
+        platform_even_leading: true,
+        ..TextFormat::default()
+    }
+}
+
+fn body_style() -> TextFormat {
+    if DESKTOP_LAYOUT {
+        style(13.0, 18.0, 400.0, 0.0)
+    } else {
+        style(14.0, 20.0, 400.0, 0.25)
+    }
+}
+
+fn measured_text(
+    key: &str,
+    text: &str,
+    width: f32,
+    style: TextFormat,
+    color: ColorRole,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> (View, f32) {
+    let size = style.font_size.expect("explicit dialog type size");
+    let height = measure_styled(font, theme, text, size, Some(width), Some(style)).height;
+    let view = View::new(
+        key,
+        Widget::Text {
+            text: text.into(),
+            size,
+            color,
+            heading: false,
+        },
+    )
+    .with_text_format(style)
+    .with_layout(Layout {
+        width: Some(width),
+        height: Some(height),
+        ..Layout::default()
+    });
+    (view, height)
+}
+
+fn centered_title(width: f32, theme: &Theme, font: &mut CpuRenderer) -> (View, f32) {
+    let title = "引擎与外置应用状态";
+    let (size, line, weight) = if DESKTOP_LAYOUT {
+        (20.0, 28.0, 600.0)
+    } else {
+        (24.0, 32.0, 400.0)
+    };
+    let format = style(size, line, weight, 0.0);
+    let paragraph = font.layout_selectable_paragraph(
+        title,
+        rustui::render::TextStyle {
+            size: theme.text_dp(size),
+            weight,
+            letter_spacing: 0.0,
+            line_height: format.line_height,
+        },
+        width,
+    );
+    let mut lines = Vec::new();
+    let mut height = 0.0;
+    for (index, range) in paragraph.line_ranges().enumerate() {
+        let value = &title[range];
+        let metrics = measure_styled(font, theme, value, size, None, Some(format));
+        let text = View::new(
+            format!("{DIALOG}.title.line-{index}"),
+            Widget::Text {
+                text: value.into(),
+                size,
+                color: ColorRole::OnSurface,
+                heading: true,
+            },
+        )
+        .with_text_format(TextFormat {
+            overflow: rustui::core::model::TextOverflow::Ellipsis,
+            ..format
+        })
+        .with_layout(Layout {
+            width: Some(metrics.width.min(width)),
+            height: Some(metrics.height),
+            ..Layout::default()
+        });
+        lines.push(centered_row(
+            format!("{DIALOG}.title.row-{index}"),
+            text,
+            width,
+        ));
+        height += metrics.height;
+    }
+    (
+        View::group(format!("{DIALOG}.title"), lines).with_layout(Layout {
+            width: Some(width),
+            height: Some(height),
+            ..Layout::default()
+        }),
+        height,
+    )
+}
+
 fn info_row(
     key: &str,
     icon: MaterialIcon,
     icon_color: ColorRole,
     title: &str,
     subtitle: &str,
-    trailing: Option<View>,
+    mut trailing: View,
     width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
 ) -> View {
-    let labels = View::group(
-        format!("{key}.labels"),
-        [
-            View::new(
-                format!("{key}.title"),
-                Widget::Text {
-                    text: title.into(),
-                    size: 14.0,
-                    color: ColorRole::OnSurface,
-                    heading: false,
-                },
-            )
-            .with_text_format(TextFormat {
-                weight: 500.0,
-                line_height: Some(20.0 / 14.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            }),
-            View::new(
-                format!("{key}.subtitle"),
-                Widget::Text {
-                    text: subtitle.into(),
-                    size: 12.0,
-                    color: ColorRole::OnSurfaceVariant,
-                    heading: false,
-                },
-            )
-            .with_text_format(TextFormat {
-                weight: 400.0,
-                line_height: Some(18.0 / 12.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            }),
-        ],
-    )
-    .with_layout(Layout {
-        grow: 1.0,
-        gap: 3.0,
+    let (left, right, icon_gap, tail_gap, pad) = if DESKTOP_LAYOUT {
+        (10.0, 10.0, 6.0, 6.0, 4.0)
+    } else {
+        (16.0, 24.0, 16.0, 16.0, 8.0)
+    };
+    let label_left = left + 24.0 + icon_gap;
+    let title_style = if DESKTOP_LAYOUT {
+        style(14.0, 20.0, 400.0, 0.0)
+    } else {
+        style(16.0, 24.0, 400.0, 0.5)
+    };
+    let available = (width - label_left - right).max(1.0);
+    let tail_width = trailing.layout.width.unwrap_or(0.0);
+    // Keep controls usable when a translated status leaves less than two glyphs for text.
+    let stacked = available - tail_width - tail_gap < theme.text_dp(32.0);
+    let inner = if stacked {
+        available
+    } else {
+        available - tail_width - tail_gap
+    };
+    let (heading, heading_height) = measured_text(
+        &format!("{key}.title"),
+        title,
+        inner,
+        title_style,
+        ColorRole::OnSurface,
+        theme,
+        font,
+    );
+    let (description, description_height) = measured_text(
+        &format!("{key}.subtitle"),
+        subtitle,
+        inner,
+        body_style(),
+        ColorRole::OnSurfaceVariant,
+        theme,
+        font,
+    );
+    let labels_height = heading_height + description_height;
+    let position = |left, top| Some(rustui::core::AbsolutePosition { left, top });
+    let labels = View::group(format!("{key}.labels"), [heading, description]).with_layout(Layout {
+        width: Some(inner),
+        height: Some(labels_height),
+        absolute: position(label_left, pad),
         ..Layout::default()
     });
-    let mut children = vec![
-        View::new(
-            format!("{key}.icon"),
-            Widget::Icon {
-                icon,
-                size: 24.0,
-                color: icon_color,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(24.0),
-            height: Some(24.0),
-            ..Layout::default()
-        })
-        .with_semantics_excluded(),
-        labels,
-    ];
-    if let Some(trailing) = trailing {
-        children.push(trailing);
-    }
-    View::group(key, children).with_layout(Layout {
-        direction: Direction::Row,
-        width: Some(width),
-        min_height: 72.0,
-        padding: 12.0,
-        gap: 12.0,
-        ..Layout::default()
-    })
-}
-
-fn text_trailing(key: &str, label: &str, color: ColorRole, width: f32) -> View {
-    View::new(
-        key,
-        Widget::Text {
-            text: label.into(),
-            size: 12.0,
-            color,
-            heading: false,
+    let symbol = View::new(
+        format!("{key}.icon"),
+        Widget::Icon {
+            icon,
+            size: 24.0,
+            color: icon_color,
         },
     )
-    .with_text_format(TextFormat {
-        weight: 500.0,
-        line_height: Some(16.0 / 12.0),
-        platform_even_leading: true,
-        ..TextFormat::default()
-    })
     .with_layout(Layout {
-        width: Some((width * 0.22).clamp(72.0, 132.0)),
+        width: Some(24.0),
+        height: Some(24.0),
+        absolute: position(left, pad),
+        ..Layout::default()
+    })
+    .with_semantics_excluded();
+    let tail_top = if stacked {
+        pad + labels_height + 4.0
+    } else {
+        pad
+    };
+    trailing.layout.absolute = position((width - right - tail_width).max(left), tail_top);
+    let height = (pad + labels_height).max(tail_top + trailing.layout.height.unwrap_or(0.0)) + pad;
+    View::group(key, [symbol, labels, trailing]).with_layout(Layout {
+        width: Some(width),
+        height: Some(height),
         ..Layout::default()
     })
 }
 
-fn simulator_row(status: &SimulatorStatus, width: f32) -> View {
-    let (icon, color) = match status.state {
-        SimulatorState::Ready | SimulatorState::Running => {
-            (MaterialIcon::CheckCircleOutlineRounded, ColorRole::Primary)
-        }
-        SimulatorState::Unsupported => (MaterialIcon::BlockRounded, ColorRole::OutlineVariant),
-        SimulatorState::Unavailable | SimulatorState::Invalid => {
-            (MaterialIcon::ErrorOutlineRounded, ColorRole::Error)
-        }
-        SimulatorState::Checking | SimulatorState::Launching => (
-            MaterialIcon::BuildCircleOutlined,
-            ColorRole::OnSurfaceVariant,
-        ),
+fn text_trailing(
+    key: &str,
+    label: &str,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> View {
+    // Material 3 ListTile uses labelSmall for leading and trailing text.
+    let format = if DESKTOP_LAYOUT {
+        style(12.0, 16.0, 400.0, 0.0)
+    } else {
+        style(11.0, 16.0, 500.0, 0.5)
     };
-    let trailing = if status.can_launch() {
-        let label = "启动";
-        AppExpressiveButton::new(label, ButtonStyle::Tonal)
-            .icon(MaterialIcon::PlayArrowRounded)
-            .size(AppButtonSize::Small)
-            .view(LAUNCH_SIMULATOR)
-    } else if status.state == SimulatorState::Launching {
-        AppExpressiveButton::new("启动中", ButtonStyle::Tonal)
-            .icon(MaterialIcon::PlayArrowRounded)
-            .size(AppButtonSize::Small)
-            .loading(true)
-            .view(LAUNCH_SIMULATOR)
+    let measure = measure_styled(font, theme, label, 11.0, None, Some(format));
+    let max_width = (width - if DESKTOP_LAYOUT { 20.0 } else { 40.0 }).max(1.0);
+    measured_text(
+        key,
+        label,
+        measure.width.ceil().min(max_width),
+        format,
+        ColorRole::OnSurfaceVariant,
+        theme,
+        font,
+    )
+    .0
+}
+
+fn simulator_row(
+    status: &SimulatorStatus,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> View {
+    let running = status.state == SimulatorState::Running;
+    let icon = if running {
+        MaterialIcon::PhoneAndroid
+    } else {
+        MaterialIcon::DeveloperModeOutlined
+    };
+    let color = match status.state {
+        SimulatorState::Ready | SimulatorState::Running => ColorRole::Primary,
+        SimulatorState::Unsupported => ColorRole::Outline,
+        _ => ColorRole::Error,
+    };
+    let trailing = if status.can_launch() || status.state == SimulatorState::Launching {
+        let loading = status.state == SimulatorState::Launching;
+        let label = if loading { "启动中" } else { "启动" };
+        let mut button = if DESKTOP_LAYOUT {
+            MaterialButton::new(LAUNCH_SIMULATOR, label, ButtonStyle::Tonal)
+                .icon(MaterialIcon::PlayArrow)
+                .loading(loading)
+                .disabled(loading)
+                .view()
+        } else {
+            AppExpressiveButton::new(label, ButtonStyle::Tonal)
+                .icon(MaterialIcon::PlayArrow)
+                .size(AppButtonSize::Small)
+                .loading(loading)
+                .disabled(loading)
+                .view(LAUNCH_SIMULATOR)
+        };
+        let measured = measure_styled(font, theme, label, 14.0, None, button.text_format);
+        button.layout.width =
+            Some((measured.width + if DESKTOP_LAYOUT { 50.0 } else { 66.0 }).min(width));
+        button
     } else {
         text_trailing(
             "windows-android-simulator-status.state",
-            if status.state == SimulatorState::Running {
-                "运行中"
-            } else {
-                "不可用"
-            },
-            if status.state == SimulatorState::Running {
-                ColorRole::Primary
-            } else if status.state == SimulatorState::Unsupported {
-                ColorRole::OutlineVariant
-            } else {
-                ColorRole::Error
-            },
+            if running { "运行中" } else { "不可用" },
             width,
+            theme,
+            font,
         )
     };
     info_row(
@@ -622,8 +781,10 @@ fn simulator_row(status: &SimulatorStatus, width: f32) -> View {
         color,
         "Windows Android 模拟器",
         &status.message,
-        Some(trailing),
+        trailing,
         width,
+        theme,
+        font,
     )
 }
 
@@ -631,17 +792,17 @@ fn external_launcher_row(
     descriptor: &crate::engine_status::ExternalLauncherStatusDescriptor,
     availability: &ExternalAvailability,
     width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
 ) -> View {
     let (icon, color) = match availability.state {
         ExternalAvailabilityState::Available => {
-            (MaterialIcon::CheckCircleOutlineRounded, ColorRole::Primary)
+            (MaterialIcon::CheckCircleOutline, ColorRole::Primary)
         }
         ExternalAvailabilityState::Degraded => {
-            (MaterialIcon::WarningAmberRounded, ColorRole::Primary)
+            (MaterialIcon::WarningAmberOutlined, ColorRole::Tertiary)
         }
-        ExternalAvailabilityState::Unsupported => {
-            (MaterialIcon::BlockRounded, ColorRole::OutlineVariant)
-        }
+        ExternalAvailabilityState::Unsupported => (MaterialIcon::BlockOutlined, ColorRole::Outline),
         ExternalAvailabilityState::Unavailable => (MaterialIcon::CancelOutlined, ColorRole::Error),
     };
     let mut subtitle = String::new();
@@ -659,13 +820,16 @@ fn external_launcher_row(
         color,
         descriptor.label,
         &subtitle,
-        Some(text_trailing(
+        text_trailing(
             &format!("engine-status-external-{}.state", descriptor.id),
             availability.label(),
-            color,
             width,
-        )),
+            theme,
+            font,
+        ),
         width,
+        theme,
+        font,
     )
 }
 
@@ -676,31 +840,28 @@ fn dialog_action(
     font: &mut CpuRenderer,
     theme: &Theme,
 ) -> AppDialogAction {
-    let label_width = measure_styled(
-        font,
-        theme,
-        label,
-        14.0,
-        None,
-        Some(TextFormat {
-            weight: 500.0,
-            line_height: Some(20.0 / 14.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        }),
-    )
-    .width;
-    let width = (label_width + if icon.is_some() { 52.0 } else { 28.0 }).max(64.0);
-    let mut button = AppExpressiveButton::new(label, ButtonStyle::Text)
-        .size(AppButtonSize::Small)
-        .width(width);
-    if let Some(icon) = icon {
-        button = button.icon(icon);
-    }
-    AppDialogAction {
-        view: button.view(key),
-        width,
-    }
+    let mut view = if DESKTOP_LAYOUT {
+        let mut button = MaterialButton::new(key, label, ButtonStyle::Text);
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        button.view()
+    } else {
+        let mut button =
+            AppExpressiveButton::new(label, ButtonStyle::Text).size(AppButtonSize::Small);
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        button.view(key)
+    };
+    let measured = measure_styled(font, theme, label, 14.0, None, view.text_format);
+    let width = if DESKTOP_LAYOUT {
+        measured.width + if icon.is_some() { 46.0 } else { 20.0 }
+    } else {
+        (measured.width + if icon.is_some() { 54.0 } else { 24.0 }).max(64.0)
+    };
+    view.layout.width = Some(width);
+    AppDialogAction { view, width }
 }
 
 #[cfg(test)]
@@ -746,7 +907,8 @@ mod tests {
             height: Some(820.0),
             ..Layout::default()
         });
-        let mounted = ui.mount(host, 1280.0, 820.0, &theme, &mut font);
+        let viewport = AppDialogViewport::new(rustui::core::Size::new(1280.0, 820.0));
+        let mounted = ui.mount(host, viewport, &theme, &mut font);
         for key in [
             "engine-status-dialog/dialog",
             "engine-status-scroll",

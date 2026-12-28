@@ -20,6 +20,9 @@ use std::{
 use image::RgbaImage;
 use url::Url;
 
+#[cfg(all(feature = "flutter-skia", any(windows, target_os = "android")))]
+mod catalog_jpeg;
+
 const WORKERS: usize = 4;
 const MAX_DOWNLOAD_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_LOCAL_BYTES: u64 = 32 * 1024 * 1024;
@@ -47,6 +50,13 @@ enum CoverResult {
 
 enum CoverJob {
     Remote(String),
+    #[cfg(all(feature = "flutter-skia", any(windows, target_os = "android")))]
+    Catalog {
+        key: String,
+        url: String,
+        width: u16,
+        height: u16,
+    },
     Local(String),
 }
 
@@ -95,26 +105,63 @@ impl CoverLoader {
                         let Ok(job) = next else {
                             return;
                         };
-                        let (key, fetched) = match job {
+                        let (key, fetched, dimensions) = match job {
                             CoverJob::Remote(url) => {
                                 let key = url.clone();
                                 let result = fetcher(&url);
-                                (key, result)
+                                (key, result, None::<(u16, u16)>)
                             }
+                            #[cfg(all(
+                                feature = "flutter-skia",
+                                any(windows, target_os = "android")
+                            ))]
+                            CoverJob::Catalog {
+                                key,
+                                url,
+                                width,
+                                height,
+                            } => (key, fetcher(&url), Some((width, height))),
                             CoverJob::Local(path) => {
                                 let key = local_key(&path);
-                                (key, read_local_image(&path))
+                                (key, read_local_image(&path), None)
                             }
                         };
                         let fetched =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 let bytes = fetched?;
+                                #[cfg(all(
+                                    feature = "flutter-skia",
+                                    any(windows, target_os = "android")
+                                ))]
+                                if let Some((width, height)) = dimensions
+                                    && matches!(
+                                        image::guess_format(&bytes),
+                                        Ok(image::ImageFormat::Jpeg)
+                                    )
+                                {
+                                    return catalog_jpeg::decode(&bytes, width, height);
+                                }
+                                #[cfg(not(all(
+                                    feature = "flutter-skia",
+                                    any(windows, target_os = "android")
+                                )))]
+                                let _ = dimensions;
                                 decode_cover(&bytes)
                             }))
                             .unwrap_or_else(|_| Err("图片解码线程异常".into()));
                         let message = match fetched {
                             Ok(image) => CoverResult::Ready(key, Arc::new(image)),
-                            Err(_) => CoverResult::Failed(key),
+                            Err(error) => {
+                                if cfg!(debug_assertions) {
+                                    eprintln!(
+                                        "资源封面加载失败。{}",
+                                        error
+                                            .split_once("://")
+                                            .map_or(error.as_str(), |(prefix, _)| prefix)
+                                    );
+                                }
+                                CoverResult::Failed(key)
+                            }
                         };
                         if result_sender.send(message).is_err() {
                             return;
@@ -134,6 +181,10 @@ impl CoverLoader {
         if url.is_empty() {
             return;
         }
+        self.enqueue(url, || CoverJob::Remote(url.to_string()));
+    }
+
+    fn enqueue(&self, url: &str, make_job: impl FnOnce() -> CoverJob) {
         let mut states = self.states.lock().unwrap_or_else(|e| e.into_inner());
         if states.contains_key(url) {
             return;
@@ -142,10 +193,41 @@ impl CoverLoader {
         let sent = self
             .jobs
             .as_ref()
-            .is_some_and(|jobs| jobs.send(CoverJob::Remote(url.to_string())).is_ok());
+            .is_some_and(|jobs| jobs.send(make_job()).is_ok());
         if !sent {
             states.insert(url.to_string(), CoverState::Failed);
         }
+    }
+
+    pub fn catalog_preview(
+        &self,
+        url: &str,
+        cache_width: bool,
+        width: f32,
+        height: f32,
+        scale: f64,
+    ) -> Option<CoverPreview> {
+        #[cfg(all(feature = "flutter-skia", any(windows, target_os = "android")))]
+        if cache_width && !url.is_empty() && width > 0.0 && height > 0.0 {
+            let pixels = |dimension: f32| {
+                (f64::from(dimension) * scale)
+                    .ceil()
+                    .clamp(1.0, f64::from(MAX_PREVIEW_PIXELS)) as u16
+            };
+            let (w, h) = (pixels(width), pixels(height));
+            let key = format!("catalog:{w}x{h}:{url}");
+            self.enqueue(&key, || CoverJob::Catalog {
+                key: key.clone(),
+                url: url.into(),
+                width: w,
+                height: h,
+            });
+            return self.preview(&key, width, height, scale);
+        }
+        #[cfg(not(all(feature = "flutter-skia", any(windows, target_os = "android"))))]
+        let _ = cache_width;
+        self.request(url);
+        self.preview(url, width, height, scale)
     }
 
     pub fn request_local(&self, path: &str) {
@@ -286,6 +368,13 @@ fn decode_cover(bytes: &[u8]) -> Result<RgbaImage, String> {
 }
 
 fn render_preview(source: &RgbaImage, target_width: u16, target_height: u16) -> CoverPreview {
+    if source.dimensions() == (target_width.into(), target_height.into()) {
+        return CoverPreview {
+            width: target_width,
+            height: target_height,
+            rgba: Arc::from(source.as_raw().as_slice()),
+        };
+    }
     let source_width = source.width() as f64;
     let source_height = source.height() as f64;
     let target_aspect = f64::from(target_width) / f64::from(target_height);

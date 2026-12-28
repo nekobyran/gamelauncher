@@ -6,6 +6,7 @@
 use rustui::material::ThemeConfig;
 
 use crate::state::AppSettings;
+mod graphics;
 
 pub const COLOR_PRESETS: &[(&str, &str, [u8; 3])] = &[
     ("defaultPurple", "默认紫", [0x67, 0x50, 0xa4]),
@@ -122,7 +123,7 @@ const KEY_MOUSE_MAPPINGS: &[(&str, &str)] = &[
     ("gamepad", "手柄映射"),
     ("hybrid", "键鼠+手柄"),
 ];
-const TOUCH_MODES: &[(&str, &str)] = &[
+pub(crate) const TOUCH_MODES: &[(&str, &str)] = &[
     ("direct", "直接触屏"),
     ("trackpad", "触控板（轻触点击）"),
     ("trackpad-no-click", "触控板（仅移动）"),
@@ -178,7 +179,7 @@ const SOURCE_GAP_CHOICES: &[(&str, &str)] = &[
 pub fn normalize(settings: &mut AppSettings) {
     settings.screen_translation.normalize();
     settings.pc_engine.normalize();
-    settings.text_scale = settings.text_scale.clamp(0.85, 1.5);
+    settings.text_scale = settings.text_scale.clamp(0.8, 1.5);
     allow(&mut settings.color_preset, "defaultPurple", COLOR_OPTIONS);
     allow(
         &mut settings.page_switch_animation_style,
@@ -290,6 +291,12 @@ impl AppSettings {
     }
 
     pub fn color_seed(&self) -> [u8; 3] {
+        #[cfg(target_os = "android")]
+        if self.android_material_you_enabled
+            && let Some(color) = crate::android_host::wallpaper_accent()
+        {
+            return color;
+        }
         COLOR_PRESETS
             .iter()
             .find(|(id, _, _)| *id == self.color_preset)
@@ -304,7 +311,11 @@ impl AppSettings {
             } else {
                 self.dark
             },
-            text_scale: self.text_scale,
+            text_scale: if cfg!(target_os = "android") {
+                1.0
+            } else {
+                self.text_scale
+            },
             reduce_motion: self.reduce_motion,
             ..ThemeConfig::default()
         }
@@ -436,6 +447,63 @@ impl AppSettings {
         )
     }
 
+    pub fn virtual_controls_settings_label(&self) -> String {
+        let edited = [
+            self.virtual_controls_dpad_anchor_x,
+            self.virtual_controls_dpad_anchor_y,
+            self.virtual_controls_face_anchor_x,
+            self.virtual_controls_face_anchor_y,
+            self.virtual_controls_system_anchor_x,
+            self.virtual_controls_system_anchor_y,
+        ]
+        .into_iter()
+        .any(|value| value >= 0.0);
+        let position = if edited {
+            "位置已编辑"
+        } else {
+            "默认位置"
+        };
+        format!("{} / {position}", self.virtual_controls_label())
+    }
+
+    pub fn upscale_availability_reason(&self) -> &'static str {
+        match self.upscale_mode.as_str() {
+            "off" => "disabled",
+            "nearest" | "bilinear" => "windows-requires-d3d11;android-requires-pixelcopy-api24",
+            "sharp3x3" | "edge-adaptive" | "lanczos2" => {
+                "windows-requires-d3d11;android-requires-pixelcopy-api24-and-agsl-api33"
+            }
+            _ => "graphics_enhancement_mode_not_implemented",
+        }
+    }
+
+    pub fn interpolation_description(&self) -> String {
+        let mode = self.frame_interpolation_mode.as_str();
+        let algorithm = match mode {
+            "frame-blend" => "temporal-alpha-frame-blend",
+            "motion-adaptive" => "temporal-neighborhood-clamp-deghost",
+            "block-motion" => "local-block-motion-search-warped-blend",
+            _ => "off",
+        };
+        let reason = match mode {
+            "frame-blend" => {
+                "windows-requires-d3d11;android-requires-pixelcopy-api24-and-choreographer"
+            }
+            "motion-adaptive" | "block-motion" => {
+                "windows-requires-d3d11;android-requires-pixelcopy-api24-and-agsl-api33"
+            }
+            _ => "disabled",
+        };
+        let action = if mode == "off" {
+            "disabled".to_owned()
+        } else {
+            format!("execute-native-{}", mode.replace('-', "_"))
+        };
+        format!("{reason}
+算法：{algorithm}
+原生后处理：{action}。帧混合、运动自适应与块运动补偿都会生成新的中间帧，并用原生合成帧计数和校验和验真；不可用平台失败关闭。RIFE 本地模型属于主页“运行组件”的离线文件插帧工具，不冒充实时驱动插帧。")
+    }
+
     pub fn touch_mode_label(&self) -> &'static str {
         label(TOUCH_MODES, &self.touch_mode)
     }
@@ -471,10 +539,43 @@ impl AppSettings {
     }
 
     pub fn wine_detail_label(&self) -> String {
+        let mode = self.wine_direct_x_mode.as_str();
+        let mut parts = vec![label(DIRECT_X, mode).to_owned()];
+        let (role, support) = match mode {
+            "dxvk" => {
+                parts.push(format!("DXVK {}", self.wine_dxvk_version));
+                (
+                    "d3d9-d3d11-vulkan-translator",
+                    "configurable-d3d9-d3d11-vulkan-requires-runtime-proof",
+                )
+            }
+            "vkd3d" => {
+                parts.push(format!("VKD3D {}", self.wine_vkd3d_version));
+                (
+                    "d3d12-vulkan-translator",
+                    "configurable-d3d12-vulkan-requires-runtime-proof",
+                )
+            }
+            _ => (
+                "opengl-gdi-fallback",
+                "configurable-opengl-gdi-fallback-requires-runtime-proof",
+            ),
+        };
+        if !self.wine_launch_args.trim().is_empty() {
+            parts.push("Args".into());
+        }
+        if !self.wine_extra_env.trim().is_empty() {
+            parts.push("Env".into());
+        }
+        parts.push(label(WINE_DISPLAY_RENDERERS, &self.wine_display_renderer).into());
+        parts.push(label(WINE_PRESENT_MODES, &self.wine_present_mode).into());
         format!(
-            "{}\nNative Wine 11 / WineAndroid 系统图形栈\nGPU: WineAndroid 系统图形栈（固定，不可切换）\nDirectX: {}",
-            label(DIRECT_X, &self.wine_direct_x_mode),
-            wine_direct_x_api(&self.wine_direct_x_mode),
+            "Native Wine 11 / WineAndroid 系统图形栈
+{}
+GPU: WineAndroid 系统图形栈（固定，不可切换）
+DirectX: {} / {role} / {support}",
+            parts.join(" / "),
+            wine_direct_x_api(mode),
         )
     }
 }
@@ -715,6 +816,7 @@ pub fn apply_bool(settings: &mut AppSettings, key: &str, value: bool) -> bool {
         "appearance.follow_system_theme" => &mut settings.follow_system_theme,
         "appearance.reduce_motion" => &mut settings.reduce_motion,
         "appearance.acrylic" => &mut settings.windows_acrylic_enabled,
+        "appearance.material_you" => &mut settings.android_material_you_enabled,
         "display.screen_adaptive" => &mut settings.screen_adaptive_enabled,
         "display.auto_landscape" => &mut settings.auto_landscape_enabled,
         "display.graphics_evidence" => &mut settings.graphics_evidence_export_enabled,
@@ -804,7 +906,11 @@ fn system_prefers_dark() -> bool {
         };
         return result == 0 && light == 0;
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_host::prefers_dark()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
         false
     }

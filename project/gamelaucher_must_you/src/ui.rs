@@ -1,19 +1,20 @@
 use rustui::{
     core::{
         ButtonStyle, ColorRole, Direction, Layout, MaterialIcon, TextFormat, View, Widget,
-        model::{HitTargetStyle, TextOverflow},
+        model::TextOverflow,
     },
     flutterdesign::{
         settings::{AppHeaderEnvironment, AppPageHeader},
         settings_tiles::{AppSettingsTile, settings_group},
         theme::AppDesktopDensity,
     },
+    material::{AppButtonSize, AppExpressiveButton},
 };
 
 use crate::catalog::resource_catalog;
 use crate::game_launcher_layout::{
-    GameLauncherPageHeader, MaterialButton, SPACING_LG, SPACING_MD, SPACING_SM, SPACING_XS,
-    vertical_spacer,
+    DESKTOP_LAYOUT, GameLauncherPageHeader, MaterialButton, MaterialIconButton, SPACING_LG,
+    SPACING_MD, SPACING_SM, SPACING_XS, vertical_spacer,
 };
 use crate::package_history_ui::{PackageTask, PackageTaskStatus};
 use crate::state::{AppState, Section};
@@ -196,6 +197,38 @@ fn game_card(index: usize, title: &str, path: &str) -> View {
     )
 }
 
+fn project_button(
+    key: &str,
+    label: &str,
+    style: ButtonStyle,
+    icon: Option<MaterialIcon>,
+    disabled: bool,
+    loading: bool,
+) -> View {
+    if DESKTOP_LAYOUT {
+        let mut button = MaterialButton::new(key, label, style)
+            .disabled(disabled)
+            .loading(loading);
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        button.view()
+    } else {
+        let mut button = AppExpressiveButton::new(label, style)
+            .size(AppButtonSize::Small)
+            .disabled(disabled)
+            .loading(loading);
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        let mut view = button.material_icon_view(key);
+        if style == ButtonStyle::Text {
+            view.button_inset = Some(12.0);
+        }
+        view
+    }
+}
+
 fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, height: f32) -> View {
     let width = width.max(1.0);
     let height = height.max(1.0);
@@ -208,18 +241,14 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     });
     let mut header = AppPageHeader::new("工程");
     header.actions = vec![
-        projects_icon_action(
+        MaterialIconButton::new(
             "open-compatibility-lab",
             "兼容性测试中心",
             MaterialIcon::ScienceOutlined,
-            false,
-        ),
-        projects_icon_action(
-            "open-package-history",
-            "打包记录",
-            MaterialIcon::History,
-            false,
-        ),
+        )
+        .page_action(),
+        MaterialIconButton::new("open-package-history", "打包记录", MaterialIcon::History)
+            .page_action(),
     ];
     let header = header.view_with_options(
         "projects.header",
@@ -231,10 +260,23 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     let section_header = GameLauncherPageHeader::new("可打包游戏")
         .description("选择游戏后打包为独立发行包；打包记录与兼容性测试在右上角。")
         .icon(MaterialIcon::Inventory2Outlined)
-        .view("projects-section-header");
+        .top_aligned_view("projects-section-header");
 
-    let (body_size, body_line) = AppDesktopDensity::BODY;
-    let (small_size, small_line) = AppDesktopDensity::SUPPORTING;
+    let (body_size, body_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY
+    } else {
+        (14.0, 20.0)
+    };
+    let (small_size, small_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::SUPPORTING
+    } else {
+        (12.0, 16.0)
+    };
+    let (title_size, title_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY
+    } else {
+        (16.0, 24.0)
+    };
     let mut target = vec![
         project_text(
             "projects-target-caption",
@@ -249,13 +291,13 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         project_text(
             "projects-target-title",
             &selected
-                .map(|game| game.title.clone())
+                .map(|game| game.display_title())
                 .unwrap_or_else(|| "先添加或选择游戏".into()),
-            body_size,
-            body_line,
+            title_size,
+            title_line,
             600.0,
             ColorRole::OnSurface,
-            TextOverflow::Ellipsis,
+            TextOverflow::Wrap,
         ),
     ];
     if let Some(game) = selected {
@@ -267,7 +309,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
             small_line,
             400.0,
             ColorRole::OnSurfaceVariant,
-            TextOverflow::Ellipsis,
+            TextOverflow::Wrap,
         ));
     }
     target.push(vertical_spacer("projects-target-actions-gap", SPACING_MD));
@@ -275,7 +317,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         View::group(
             "projects-target-actions",
             [
-                MaterialButton::new(
+                project_button(
                     "projects-package-game",
                     if packaging {
                         "正在打包"
@@ -283,19 +325,23 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
                         "打包选中游戏"
                     },
                     ButtonStyle::Filled,
-                )
-                .icon(MaterialIcon::ArchiveOutlined)
-                .loading(packaging)
-                .disabled(selected.is_none())
-                .view(),
-                MaterialButton::new("projects-add-game", "添加游戏", ButtonStyle::Outlined)
-                    .icon(MaterialIcon::Add)
-                    .view(),
+                    Some(MaterialIcon::ArchiveOutlined),
+                    selected.is_none(),
+                    packaging,
+                ),
+                project_button(
+                    "projects-add-game",
+                    "添加游戏",
+                    ButtonStyle::Outlined,
+                    Some(MaterialIcon::Add),
+                    false,
+                    false,
+                ),
             ],
         )
         .with_layout(Layout {
             direction: Direction::Wrap,
-            gap: SPACING_XS,
+            gap: SPACING_SM,
             ..Layout::default()
         }),
     );
@@ -314,14 +360,21 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     })
     .with_children(target);
 
+    // Flutter Card reserves 4dp on each edge, outside the painted surface.
+    let target_card = View::group("projects-target-margin", [target_card]).with_layout(Layout {
+        padding: 4.0,
+        gap: 0.0,
+        stretch_children: true,
+        ..Layout::default()
+    });
     let task_header = View::group(
         "projects-task-header",
         [
             project_text(
                 "projects-task-title",
                 "打包任务",
-                body_size,
-                body_line,
+                title_size,
+                title_line,
                 600.0,
                 ColorRole::OnSurface,
                 TextOverflow::Ellipsis,
@@ -330,7 +383,14 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
                 grow: 1.0,
                 ..Layout::default()
             }),
-            MaterialButton::new("projects-task-history", "查看全部", ButtonStyle::Text).view(),
+            project_button(
+                "projects-task-history",
+                "查看全部",
+                ButtonStyle::Text,
+                None,
+                false,
+                false,
+            ),
         ],
     )
     .with_layout(Layout {
@@ -373,8 +433,8 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     children.push(project_text(
         "projects-library-title",
         "游戏库",
-        body_size,
-        body_line,
+        title_size,
+        title_line,
         600.0,
         ColorRole::OnSurface,
         TextOverflow::Ellipsis,
@@ -413,7 +473,10 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     let padded = View::group(
         "projects.page-padding",
         [
-            vertical_spacer("projects.top-padding", SPACING_LG),
+            vertical_spacer(
+                "projects.top-padding",
+                crate::game_launcher_layout::adaptive_vertical_padding(width),
+            ),
             View::group(
                 "projects.page-row",
                 [
@@ -434,7 +497,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
                 gap: 0.0,
                 ..Layout::default()
             }),
-            vertical_spacer("projects.bottom-padding", SPACING_LG),
+            vertical_spacer("projects.bottom-padding", 32.0),
         ],
     )
     .with_layout(Layout {
@@ -443,11 +506,9 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         gap: 0.0,
         ..Layout::default()
     });
-    let body_height = (height - 40.0).max(1.0);
     let scroll = View::new("destination.scroll", Widget::Scroll)
         .with_layout(Layout {
             width: Some(width),
-            height: Some(body_height),
             grow: 1.0,
             ..Layout::default()
         })
@@ -477,8 +538,16 @@ fn project_package_task_row(task: &PackageTask) -> View {
         PackageTaskStatus::Succeeded => MaterialIcon::CheckCircleOutline,
         PackageTaskStatus::Failed => MaterialIcon::ErrorOutline,
     };
-    let (body_size, body_line) = AppDesktopDensity::BODY_LARGE;
-    let (subtitle_size, subtitle_line) = AppDesktopDensity::BODY;
+    let (body_size, body_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY_LARGE
+    } else {
+        (16.0, 24.0)
+    };
+    let (subtitle_size, subtitle_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY
+    } else {
+        (14.0, 20.0)
+    };
     let mut children = vec![
         View::new(
             format!("projects-package-task-{}.icon", task.id),
@@ -508,7 +577,7 @@ fn project_package_task_row(task: &PackageTask) -> View {
                     subtitle_line,
                     400.0,
                     ColorRole::OnSurfaceVariant,
-                    TextOverflow::Ellipsis,
+                    TextOverflow::Wrap,
                 ),
             ],
         )
@@ -535,24 +604,32 @@ fn project_package_task_row(task: &PackageTask) -> View {
         );
     }
     View::group(format!("projects-package-task-{}", task.id), children).with_layout(Layout {
-        min_height: 46.0,
+        min_height: if DESKTOP_LAYOUT { 46.0 } else { 72.0 },
         direction: Direction::Row,
-        gap: 10.0,
+        gap: if DESKTOP_LAYOUT { 10.0 } else { 16.0 },
         stretch_children: false,
         ..Layout::default()
     })
 }
 
 fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
-    let (title_size, title_line) = AppDesktopDensity::BODY_LARGE;
-    let (subtitle_size, subtitle_line) = AppDesktopDensity::BODY;
+    let (title_size, title_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY_LARGE
+    } else {
+        (16.0, 24.0)
+    };
+    let (subtitle_size, subtitle_line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY
+    } else {
+        (14.0, 20.0)
+    };
     let foreground = if selected {
-        ColorRole::OnSecondaryContainer
+        ColorRole::Primary
     } else {
         ColorRole::OnSurface
     };
     let secondary = if selected {
-        ColorRole::OnSecondaryContainer
+        ColorRole::Primary
     } else {
         ColorRole::OnSurfaceVariant
     };
@@ -599,9 +676,9 @@ fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
         ],
     )
     .with_layout(Layout {
-        min_height: 46.0,
+        min_height: if DESKTOP_LAYOUT { 46.0 } else { 72.0 },
         direction: Direction::Row,
-        gap: 10.0,
+        gap: if DESKTOP_LAYOUT { 10.0 } else { 16.0 },
         ..Layout::default()
     });
     View::new(
@@ -644,38 +721,6 @@ fn project_text(
         overflow,
         ..TextFormat::default()
     })
-}
-
-fn projects_icon_action(key: &str, label: &str, icon: MaterialIcon, disabled: bool) -> View {
-    View::new(
-        key,
-        Widget::HitTarget {
-            label: label.into(),
-        },
-    )
-    .with_layout(Layout {
-        width: Some(40.0),
-        height: Some(40.0),
-        padding: 8.0,
-        ..Layout::default()
-    })
-    .with_hit_target_style(HitTargetStyle::new(
-        ColorRole::OnSurface,
-        20.0,
-        0.08,
-        0.10,
-        0.10,
-    ))
-    .disabled(disabled)
-    .with_children([View::new(
-        format!("{key}.icon"),
-        Widget::Icon {
-            icon,
-            size: 24.0,
-            color: ColorRole::OnSurfaceVariant,
-        },
-    )
-    .with_semantics_excluded()])
 }
 
 fn resources_page(state: &AppState) -> View {
@@ -806,7 +851,12 @@ fn settings_page(_state: &AppState) -> View {
     page_stack(
         "settings.page",
         vec![
-            AppPageHeader::new("引擎、模型与打包壳").view("settings.header", crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, false),
+            AppPageHeader::new("引擎、模型与打包壳").view(
+                "settings.header",
+                crate::game_launcher_layout::DESKTOP_LAYOUT,
+                0.0,
+                false,
+            ),
             settings_entry_card(
                 "settings.full",
                 "完整设置",

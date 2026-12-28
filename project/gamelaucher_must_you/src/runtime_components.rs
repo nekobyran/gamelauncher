@@ -94,6 +94,7 @@ pub struct RuntimeTarget {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RuntimeTrustedRelease {
+    pub sha256: &'static str,
     pub purpose: &'static str,
     pub source_name: &'static str,
     pub license_name: &'static str,
@@ -129,6 +130,21 @@ impl RuntimeComponentDescriptor {
     }
 }
 
+pub fn client_target() -> (RuntimePlatform, &'static str) {
+    if cfg!(target_os = "android") {
+        let abi = if cfg!(target_arch = "aarch64") {
+            "arm64-v8a"
+        } else if cfg!(target_arch = "arm") {
+            "armeabi-v7a"
+        } else {
+            "x86_64"
+        };
+        (RuntimePlatform::Android, abi)
+    } else {
+        WINDOWS_TARGET
+    }
+}
+
 pub const WINDOWS_TARGET: (RuntimePlatform, &str) = (RuntimePlatform::Windows, "x64");
 
 const ANDROID_ARM64: &[RuntimeTarget] = &[RuntimeTarget {
@@ -144,6 +160,7 @@ const ANDROID_WINDOWS: &[RuntimePlatform] = &[RuntimePlatform::Android, RuntimeP
 const WINDOWS_ONLY: &[RuntimePlatform] = &[RuntimePlatform::Windows];
 
 const RIFE: RuntimeTrustedRelease = RuntimeTrustedRelease {
+    sha256: "d8e4d772d26cd8006ef0ad0bc82eb191b53c68677d1ae2f42506d74cbbbea606",
     purpose: "使用 RIFE v4.6 对两帧图像生成真实的中间帧，用于 2 倍插帧。",
     source_name: "nihui/rife-ncnn-vulkan GitHub Release 20221029",
     license_name: "MIT License",
@@ -156,6 +173,7 @@ const RIFE: RuntimeTrustedRelease = RuntimeTrustedRelease {
 };
 
 const REAL_ESRGAN: RuntimeTrustedRelease = RuntimeTrustedRelease {
+    sha256: "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
     purpose: "使用 Real-ESRGAN animevideov3 官方 ncnn Vulkan 模型执行真实 2 倍图像超分。",
     source_name: "xinntao/Real-ESRGAN GitHub Release v0.2.5.0",
     license_name: "BSD 3-Clause License",
@@ -627,7 +645,7 @@ impl LocalInstallIndex {
             .map(|descriptor| {
                 (
                     descriptor.id,
-                    scan_installation(&root, descriptor, WINDOWS_TARGET),
+                    scan_installation(&root, descriptor, client_target()),
                 )
             })
             .collect();
@@ -639,6 +657,10 @@ impl LocalInstallIndex {
     }
 
     pub fn default_root() -> PathBuf {
+        #[cfg(target_os = "android")]
+        return crate::android_host::files_dir()
+            .expect("Android app storage was initialized before opening the library");
+        #[cfg(not(target_os = "android"))]
         default_storage_root()
     }
 
@@ -654,7 +676,7 @@ impl LocalInstallIndex {
     }
 }
 
-fn scan_installation(
+pub(crate) fn scan_installation(
     root: &Path,
     descriptor: &RuntimeComponentDescriptor,
     target: (RuntimePlatform, &str),
@@ -673,17 +695,13 @@ fn scan_installation(
             .cmp(&modified(left))
             .then_with(|| right.cmp(left))
     });
-    let manifest = manifests.into_iter().next()?;
+    let manifest = manifests.into_iter().find(|path| {
+        path.parent()
+            .is_some_and(|dir| dir.ends_with(Path::new(target.0.wire_name()).join(target.1)))
+    })?;
     let Some(parent) = manifest.parent() else {
         return None;
     };
-    let parts: Vec<_> = parent.iter().filter_map(|part| part.to_str()).collect();
-    if parts.len() < 2
-        || parts[parts.len() - 2] != target.0.wire_name()
-        || parts[parts.len() - 1] != target.1
-    {
-        return None;
-    }
     let data: serde_json::Value = serde_json::from_slice(&fs::read(&manifest).ok()?).ok()?;
     if data
         .get("schemaVersion")

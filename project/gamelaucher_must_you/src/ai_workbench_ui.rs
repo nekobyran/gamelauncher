@@ -4,12 +4,15 @@
 
 use std::path::{Path, PathBuf};
 
+mod config;
+mod layout;
+mod selector;
+use crate::game_launcher_layout::DESKTOP_LAYOUT;
+use selector::GameSelector;
+
 use rustui::{
     core::{ButtonStyle, ColorRole, Command, Direction, Layout, MaterialIcon, View, Widget},
-    flutterdesign::{
-        settings::{AppPageHeader, AppSettingsSectionCard},
-        settings_tiles::AppSettingsTile,
-    },
+    flutterdesign::settings::{AppPageHeader, AppSettingsSectionCard},
     material::{AppExpressiveButton, Theme},
     render::CpuRenderer,
 };
@@ -19,7 +22,7 @@ use crate::game_launcher_layout::{MaterialButton, MaterialIconButton};
 use crate::{
     ai_workbench::{
         AiWorkbenchClient, AiWorkbenchConfig, AiWorkbenchGame, AiWorkbenchSecretStore,
-        AiWorkbenchToolCatalog, AiWorkbenchWorkspace, StagedChangeKind,
+        AiWorkbenchWorkspace, StagedChangeKind,
     },
     state::{AppState, GameEntry},
 };
@@ -41,16 +44,16 @@ pub struct AiWorkbenchUi {
     config_path: PathBuf,
     client: AiWorkbenchClient,
     workspace: Option<AiWorkbenchWorkspace>,
-    show_config: bool,
-    endpoint_draft: String,
-    model_draft: String,
-    credential_draft: String,
+    config_dialog: Option<config::ConfigDialog>,
     prompt: String,
     transcript: Vec<ChatEntry>,
     history: Vec<Value>,
     confirm_apply_all: bool,
     message: Option<String>,
+    message_is_error: bool,
     credential_saved: bool,
+    selector: GameSelector,
+    quick: layout::QuickActions,
 }
 
 impl AiWorkbenchUi {
@@ -75,50 +78,43 @@ impl AiWorkbenchUi {
                 AiWorkbenchConfig::default()
             }
         };
-        let credential_saved = secret_store.read_api_key().ok().flatten().is_some();
-        let client = AiWorkbenchClient::new(secret_store);
-        let workspace = match selected_game(state) {
-            Some(game) => match game_root(game) {
-                Some(root) => match AiWorkbenchWorkspace::open(
-                    AiWorkbenchGame::new(
-                        root,
-                        game.title.clone(),
-                        game.engine.clone().unwrap_or_else(|| "unknown".into()),
-                    )
-                    .with_launch_target(game.launch_target.clone()),
-                ) {
-                    Ok(workspace) => Some(workspace),
-                    Err(error) => {
-                        message = Some(format!("无法打开 AI 工作区：{error}"));
-                        None
-                    }
-                },
-                None => {
-                    message = Some("当前游戏路径没有可用的工程目录。".into());
-                    None
-                }
-            },
-            None => {
-                message = Some("请先在主页选择或添加一个本地游戏。".into());
-                None
+        let credential_saved = match secret_store.read_api_key() {
+            Ok(key) => key.is_some(),
+            Err(error) => {
+                message = Some(error.to_string());
+                false
             }
         };
+        let client = AiWorkbenchClient::new(secret_store);
+        let game = selected_game(state);
+        let workspace = game.and_then(|game| match open_game(game) {
+            Ok(workspace) => Some(workspace),
+            Err(error) => {
+                message = Some(error);
+                None
+            }
+        });
         Self {
-            endpoint_draft: config.endpoint.clone(),
-            model_draft: config.model.clone(),
             config,
             config_path,
             client,
             workspace,
-            show_config: false,
-            credential_draft: String::new(),
+            config_dialog: None,
             prompt: String::new(),
             transcript: Vec::new(),
             history: Vec::new(),
             confirm_apply_all: false,
+            message_is_error: message.is_some(),
             message,
             credential_saved,
+            selector: GameSelector::new(state, game),
+            quick: layout::QuickActions::new(),
         }
+    }
+
+    fn set_message(&mut self, error: bool, message: String) {
+        self.message_is_error = error;
+        self.message = Some(message);
     }
 
     pub fn has_workspace(&self) -> bool {
@@ -129,16 +125,17 @@ impl AiWorkbenchUi {
         &mut self,
         command: &Command,
         state: &AppState,
-        _reduce_motion: bool,
+        reduce_motion: bool,
     ) -> AiWorkbenchOutcome {
-        let _ = state;
+        if self.config_dialog.is_some() {
+            return self.handle_config(command);
+        }
+        if self.handle_selector(command, state, reduce_motion) {
+            return AiWorkbenchOutcome::Changed;
+        }
         if matches!(command, Command::Back)
             || matches!(command, Command::Click { key } if key == "ai-workbench-header.back" || key == "ai-workbench-close")
         {
-            if self.show_config {
-                self.show_config = false;
-                return AiWorkbenchOutcome::Changed;
-            }
             if self.confirm_apply_all {
                 self.confirm_apply_all = false;
                 return AiWorkbenchOutcome::Changed;
@@ -146,36 +143,10 @@ impl AiWorkbenchUi {
             return AiWorkbenchOutcome::Close;
         }
         match command {
-            Command::ChangeText { key, value } => match key.as_str() {
-                "ai-prompt" => {
-                    self.prompt.clone_from(value);
-                    AiWorkbenchOutcome::Changed
-                }
-                "ai-config-endpoint" => {
-                    self.endpoint_draft.clone_from(value);
-                    AiWorkbenchOutcome::Changed
-                }
-                "ai-config-model" => {
-                    self.model_draft.clone_from(value);
-                    AiWorkbenchOutcome::Changed
-                }
-                "ai-config-credential" => {
-                    self.credential_draft.clone_from(value);
-                    AiWorkbenchOutcome::Changed
-                }
-                _ => AiWorkbenchOutcome::Unchanged,
-            },
-            Command::ChangeNumber { key, value } => match key.as_str() {
-                "ai-config-temperature" | "ai-config-temperature.slider" => {
-                    self.config.temperature = f64::from(*value);
-                    AiWorkbenchOutcome::Changed
-                }
-                "ai-config-max-rounds" | "ai-config-max-rounds.slider" => {
-                    self.config.max_tool_rounds = (*value).round().clamp(1.0, 12.0) as u32;
-                    AiWorkbenchOutcome::Changed
-                }
-                _ => AiWorkbenchOutcome::Unchanged,
-            },
+            Command::ChangeText { key, value } if key == "ai-prompt" => {
+                self.prompt.clone_from(value);
+                AiWorkbenchOutcome::Changed
+            }
             Command::Click { key } => self.handle_click(key),
             _ => AiWorkbenchOutcome::Unchanged,
         }
@@ -183,51 +154,13 @@ impl AiWorkbenchUi {
 
     fn handle_click(&mut self, key: &str) -> AiWorkbenchOutcome {
         if key == "ai-config-open" {
-            self.endpoint_draft = self.config.endpoint.clone();
-            self.model_draft = self.config.model.clone();
-            self.credential_draft.clear();
-            self.show_config = true;
-            return AiWorkbenchOutcome::Changed;
-        }
-        if key == "ai-config-back" || key == "ai-config-cancel" {
-            self.show_config = false;
-            return AiWorkbenchOutcome::Changed;
-        }
-        if key == "ai-config-save" {
-            self.save_config();
-            return AiWorkbenchOutcome::Changed;
-        }
-        if key == "ai-config-credential-save" {
-            let credential = self.credential_draft.trim();
-            if credential.is_empty() {
-                self.message = Some("请输入要保存的 API 密钥。".into());
-            } else {
-                match self.client.secret_store().write_api_key(credential) {
-                    Ok(()) => {
-                        self.credential_draft.clear();
-                        self.credential_saved = true;
-                        self.message = Some("API 密钥已使用 Windows DPAPI 加密保存。".into());
-                    }
-                    Err(error) => self.message = Some(format!("保存 API 密钥失败：{error}")),
-                }
-            }
-            return AiWorkbenchOutcome::Changed;
-        }
-        if key == "ai-config-credential-delete" {
-            match self.client.secret_store().delete_api_key() {
-                Ok(()) => {
-                    self.credential_saved = false;
-                    self.credential_draft.clear();
-                    self.message = Some("已删除保存的 API 密钥。".into());
-                }
-                Err(error) => self.message = Some(format!("删除 API 密钥失败：{error}")),
-            }
+            self.config_dialog = Some(config::ConfigDialog::new(&self.config));
             return AiWorkbenchOutcome::Changed;
         }
         if key == "ai-test-connection" {
             match self.client.test_connection(&self.config) {
-                Ok(()) => self.message = Some("AI API 连接测试成功。".into()),
-                Err(error) => self.message = Some(format!("AI API 连接测试失败：{error}")),
+                Ok(()) => self.set_message(false, "AI API 连接测试成功。".into()),
+                Err(error) => self.set_message(true, format!("AI API 连接测试失败：{error}")),
             }
             return AiWorkbenchOutcome::Changed;
         }
@@ -275,8 +208,8 @@ impl AiWorkbenchUi {
         if key == "ai-discard-all" {
             if let Some(workspace) = self.workspace.as_mut() {
                 match workspace.discard_all() {
-                    Ok(count) => self.message = Some(format!("已放弃 {count} 项待应用修改。")),
-                    Err(error) => self.message = Some(format!("放弃修改失败：{error}")),
+                    Ok(count) => self.set_message(false, format!("已放弃 {count} 项待应用修改。")),
+                    Err(error) => self.set_message(true, format!("放弃修改失败：{error}")),
                 }
             }
             return AiWorkbenchOutcome::Changed;
@@ -284,13 +217,14 @@ impl AiWorkbenchUi {
         if let Some(id) = key.strip_prefix("ai-apply-change-") {
             if let Some(workspace) = self.workspace.as_mut() {
                 match workspace.apply_change(id, &self.config) {
-                    Ok(report) => {
-                        self.message = Some(format!(
+                    Ok(report) => self.set_message(
+                        false,
+                        format!(
                             "已应用 {} 项修改并写入工程；备份目录：{}",
                             report.applied_count, report.backup_directory
-                        ))
-                    }
-                    Err(error) => self.message = Some(format!("应用修改失败：{error}")),
+                        ),
+                    ),
+                    Err(error) => self.set_message(true, format!("应用修改失败：{error}")),
                 }
             }
             return AiWorkbenchOutcome::Changed;
@@ -298,9 +232,9 @@ impl AiWorkbenchUi {
         if let Some(id) = key.strip_prefix("ai-discard-change-") {
             if let Some(workspace) = self.workspace.as_mut() {
                 match workspace.discard_change(id) {
-                    Ok(true) => self.message = Some("已放弃该待应用修改。".into()),
-                    Ok(false) => self.message = Some("该修改已不存在。".into()),
-                    Err(error) => self.message = Some(format!("放弃修改失败：{error}")),
+                    Ok(true) => self.set_message(false, "已放弃该待应用修改。".into()),
+                    Ok(false) => self.set_message(false, "该修改已不存在。".into()),
+                    Err(error) => self.set_message(true, format!("放弃修改失败：{error}")),
                 }
             }
             return AiWorkbenchOutcome::Changed;
@@ -308,28 +242,9 @@ impl AiWorkbenchUi {
         AiWorkbenchOutcome::Unchanged
     }
 
-    fn save_config(&mut self) {
-        let candidate = AiWorkbenchConfig {
-            endpoint: self.endpoint_draft.trim().into(),
-            model: self.model_draft.trim().into(),
-            temperature: self.config.temperature,
-            max_tool_rounds: self.config.max_tool_rounds,
-        }
-        .normalized();
-        match candidate.save(&self.config_path) {
-            Ok(()) => {
-                self.config = candidate;
-                self.endpoint_draft = self.config.endpoint.clone();
-                self.model_draft = self.config.model.clone();
-                self.message = Some("AI API 配置已保存。".into());
-            }
-            Err(error) => self.message = Some(format!("保存 AI 配置失败：{error}")),
-        }
-    }
-
     fn analyze_project(&mut self) {
         let Some(workspace) = self.workspace.as_mut() else {
-            self.message = Some("没有可分析的当前游戏。".into());
+            self.set_message(true, "没有可分析的当前游戏。".into());
             return;
         };
         match workspace.inspect_project(&json!({"max_files": 30})) {
@@ -363,20 +278,20 @@ impl AiWorkbenchUi {
                     user: false,
                     text: text.clone(),
                 });
-                self.message = Some(text);
+                self.set_message(false, text);
             }
-            Err(error) => self.message = Some(format!("分析当前游戏失败：{error}")),
+            Err(error) => self.set_message(true, format!("分析当前游戏失败：{error}")),
         }
     }
 
     fn send_prompt(&mut self, prompt: &str) {
         let trimmed = prompt.trim();
         if trimmed.is_empty() {
-            self.message = Some("请输入工作台任务。".into());
+            self.set_message(true, "请输入工作台任务。".into());
             return;
         }
         let Some(workspace) = self.workspace.as_mut() else {
-            self.message = Some("没有可用的当前游戏工作区。".into());
+            self.set_message(true, "没有可用的当前游戏工作区。".into());
             return;
         };
         self.transcript.push(ChatEntry {
@@ -408,7 +323,7 @@ impl AiWorkbenchUi {
                     self.history.drain(0..drain);
                 }
                 self.prompt.clear();
-                self.message = Some(format!("AI 回复完成（{} 轮）。", result.rounds));
+                self.set_message(false, format!("AI 回复完成（{} 轮）。", result.rounds));
             }
             Err(error) => {
                 let text = format!("AI 请求失败：{error}");
@@ -416,7 +331,7 @@ impl AiWorkbenchUi {
                     user: false,
                     text: text.clone(),
                 });
-                self.message = Some(text);
+                self.set_message(true, text);
             }
         }
     }
@@ -424,29 +339,29 @@ impl AiWorkbenchUi {
     fn apply_all(&mut self) {
         self.confirm_apply_all = false;
         let Some(workspace) = self.workspace.as_mut() else {
-            self.message = Some("没有可应用修改的工作区。".into());
+            self.set_message(true, "没有可应用修改的工作区。".into());
             return;
         };
         match workspace.apply_all(&self.config) {
-            Ok(report) => {
-                self.message = Some(format!(
+            Ok(report) => self.set_message(
+                false,
+                format!(
                     "已应用 {} 项修改并保存工程；备份目录：{}",
                     report.applied_count, report.backup_directory
-                ))
-            }
-            Err(error) => self.message = Some(format!("应用全部修改失败：{error}")),
+                ),
+            ),
+            Err(error) => self.set_message(true, format!("应用全部修改失败：{error}")),
         }
     }
 
     pub fn view(
-        &self,
+        &mut self,
         width: f32,
         height: f32,
         theme: &Theme,
         font: &mut CpuRenderer,
         reduce_motion: bool,
     ) -> View {
-        let _ = (theme, font);
         let width = width.max(1.0);
         let height = height.max(1.0);
         let mut header = AppPageHeader::new("AI 工作台");
@@ -458,64 +373,24 @@ impl AiWorkbenchUi {
                     "测试 API",
                     MaterialIcon::NetworkCheckOutlined,
                 )
-                .view()],
+                .page_action()],
             ),
             View::group(
                 "ai-workbench-configure",
-                [MaterialIconButton::new(
-                    "ai-config-open",
-                    "API 配置",
-                    MaterialIcon::Tune,
-                )
-                .view()],
+                [
+                    MaterialIconButton::new("ai-config-open", "API 配置", MaterialIcon::Tune)
+                        .page_action(),
+                ],
             ),
         ];
-        let header = header.view("ai-workbench-header", crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
-        let body = if self.show_config {
-            let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
-            let inner = (width - horizontal * 2.0).max(300.0).min(1040.0);
-            let mut children = Vec::new();
-            if let Some(message) = &self.message {
-                children.push(message_banner("ai-workbench-message", message));
-            }
-            children.push(self.config_view(inner));
-            let content = View::group("ai-workbench-content", children).with_layout(Layout {
-                width: Some(inner),
-                gap: 12.0,
-                padding: 8.0,
-                ..Layout::default()
-            });
-            let side = ((width - inner) * 0.5).max(0.0);
-            let spacer = |id: &str| {
-                View::group(id, []).with_layout(Layout {
-                    width: Some(side),
-                    ..Layout::default()
-                })
-            };
-            let centered = View::group(
-                "ai-workbench-centered",
-                [
-                    spacer("ai-workbench-side-start"),
-                    content,
-                    spacer("ai-workbench-side-end"),
-                ],
-            )
-            .with_layout(Layout {
-                width: Some(width),
-                direction: Direction::Row,
-                ..Layout::default()
-            });
-            View::new("ai-workbench-scroll", Widget::Scroll)
-                .with_layout(Layout {
-                    width: Some(width),
-                    grow: 1.0,
-                    ..Layout::default()
-                })
-                .with_children([centered])
-        } else {
-            self.workbench_view(width, reduce_motion)
-        };
-        View::new(
+        let header = header.view(
+            "ai-workbench-header",
+            crate::game_launcher_layout::DESKTOP_LAYOUT,
+            0.0,
+            true,
+        );
+        let body = self.workbench_view(width, height, theme, font, reduce_motion);
+        let host = View::new(
             "ai-workbench",
             Widget::Surface {
                 color: ColorRole::Surface,
@@ -528,88 +403,36 @@ impl AiWorkbenchUi {
             gap: 0.0,
             ..Layout::default()
         })
-        .with_children([header, body])
+        .with_children([header, body]);
+        self.selector
+            .wrap(host, width, height, theme, font, reduce_motion)
     }
 
-    fn config_view(&self, width: f32) -> View {
-        let credential_hint = if self.credential_saved {
-            "已保存；留空保持不变"
-        } else {
-            "输入后使用 Windows DPAPI 保存"
-        };
-        let children = vec![
-            text(
-                "ai-config-title",
-                "配置 AI API",
-                20.0,
-                ColorRole::OnSurface,
-                true,
-            ),
-            input(
-                "ai-config-endpoint",
-                "OpenAI 兼容 API 地址",
-                &self.endpoint_draft,
-                width - 24.0,
-            ),
-            input("ai-config-model", "模型", &self.model_draft, width - 24.0),
-            input(
-                "ai-config-credential",
-                "API 密钥",
-                &self.credential_draft,
-                width - 24.0,
-            ),
-            hint("ai-config-credential-hint", credential_hint),
-            AppSettingsTile::new("创造性").slider_with_label(
-                "ai-config-temperature",
-                self.config.temperature as f32,
-                0.0,
-                2.0,
-                0.1,
-                format!("{:.1}", self.config.temperature),
-            ),
-            AppSettingsTile::new("最大工具轮数").slider_with_label(
-                "ai-config-max-rounds",
-                self.config.max_tool_rounds as f32,
-                1.0,
-                12.0,
-                1.0,
-                self.config.max_tool_rounds.to_string(),
-            ),
-            View::group(
-                "ai-config-actions",
-                [
-                    outline_action("ai-config-cancel", "取消", MaterialIcon::Close, true),
-                    filled_action(
-                        "ai-config-credential-save",
-                        "保存密钥",
-                        MaterialIcon::KeyOutlined,
-                        true,
-                    ),
-                    filled_action(
-                        "ai-config-credential-delete",
-                        "删除已保存密钥",
-                        MaterialIcon::DeleteOutline,
-                        self.credential_saved,
-                    ),
-                    filled_action(
-                        "ai-config-save",
-                        "保存配置",
-                        MaterialIcon::SaveOutlined,
-                        true,
-                    ),
-                ],
-            )
-            .with_layout(Layout {
-                direction: Direction::Row,
-                gap: 8.0,
-                ..Layout::default()
-            }),
-        ];
-        AppSettingsSectionCard::new("AI API 配置", children).view("ai-config-form")
+    pub fn mount_dialog(
+        &self,
+        host: View,
+        viewport: rustui::flutterdesign::controls::AppDialogViewport,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> View {
+        match &self.config_dialog {
+            Some(dialog) => dialog.mount(host, viewport, theme, font, self.credential_saved),
+            None => host,
+        }
     }
 
-    fn workbench_view(&self, width: f32, reduce_motion: bool) -> View {
-        if width >= 920.0 {
+    fn workbench_view(
+        &mut self,
+        width: f32,
+        height: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+        reduce_motion: bool,
+    ) -> View {
+        let wide = width >= 920.0;
+        let chat_width = if wide { width - 341.0 } else { width };
+        let (conversation, reserved) = self.conversation_panel(chat_width, theme, font);
+        if wide {
             let divider = View::new(
                 "ai-workbench-divider",
                 Widget::Surface {
@@ -624,9 +447,9 @@ impl AiWorkbenchUi {
             View::group(
                 "ai-workbench-body",
                 [
-                    self.side_panel(340.0, None, reduce_motion),
+                    self.side_panel(340.0, None, theme, font, reduce_motion),
                     divider,
-                    self.conversation_panel((width - 341.0).max(1.0), reduce_motion),
+                    conversation,
                 ],
             )
             .with_layout(Layout {
@@ -650,12 +473,16 @@ impl AiWorkbenchUi {
                 height: Some(1.0),
                 ..Layout::default()
             });
+            let header = if DESKTOP_LAYOUT { 40.0 } else { 82.0 };
+            let visible_message = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
+            let side_height =
+                (height - header - 1.0 - reserved - visible_message).clamp(0.0, 300.0);
             View::group(
                 "ai-workbench-body",
                 [
-                    self.side_panel(width, Some(300.0), reduce_motion),
+                    self.side_panel(width, Some(side_height), theme, font, reduce_motion),
                     divider,
-                    self.conversation_panel(width, reduce_motion),
+                    conversation,
                 ],
             )
             .with_layout(Layout {
@@ -668,178 +495,87 @@ impl AiWorkbenchUi {
         }
     }
 
-    fn side_panel(&self, width: f32, height: Option<f32>, reduce_motion: bool) -> View {
-        let _ = reduce_motion;
+    fn side_panel(
+        &mut self,
+        width: f32,
+        height: Option<f32>,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+        reduce_motion: bool,
+    ) -> View {
+        use crate::game_launcher_layout::vertical_spacer;
         let inner_width = (width - 40.0).max(1.0);
         let row_width = (inner_width - 24.0).max(1.0);
-        let game = self.workspace.as_ref().map(|workspace| workspace.game());
-        let mut content = Vec::new();
-
-        let game_rows = if let Some(game) = game {
-            vec![
-                text(
-                    "ai-current-game-title",
-                    &game.display_title(),
-                    16.0,
-                    ColorRole::OnSurface,
-                    true,
-                ),
-                key_value("ai-current-game-engine", "引擎", game.engine_id()),
-                key_value(
-                    "ai-current-game-root",
-                    "工程目录",
-                    &game.root.to_string_lossy(),
-                ),
-                key_value(
-                    "ai-current-game-entry",
-                    "启动入口",
-                    game.launch_target.as_deref().unwrap_or("未指定"),
-                ),
-            ]
-        } else {
-            vec![hint(
-                "ai-current-game-empty",
-                "请先在主页选择或添加一个本地游戏。",
-            )]
-        };
-        content.push(
-            AppSettingsSectionCard::new("当前游戏", game_rows).view("ai-current-game-section"),
-        );
-
-        let (credential_icon, credential_color) = if self.credential_saved {
-            (MaterialIcon::VerifiedUserOutlined, ColorRole::Primary)
-        } else {
-            (MaterialIcon::KeyOffOutlined, ColorRole::Error)
-        };
-        content.push(
-            View::group(
-                "ai-credential-status",
-                [
-                    View::new(
-                        "ai-credential-icon",
-                        Widget::Icon {
-                            icon: credential_icon,
-                            size: 20.0,
-                            color: credential_color,
-                        },
-                    )
-                    .with_layout(Layout {
-                        width: Some(20.0),
-                        height: Some(20.0),
-                        ..Layout::default()
-                    })
-                    .with_semantics_excluded(),
-                    text(
-                        "ai-credential-text",
-                        &format!(
-                            "{} · {}",
-                            self.config.model,
-                            if self.credential_saved {
-                                "凭据已保存"
-                            } else {
-                                "等待 API 凭据"
-                            }
-                        ),
-                        14.0,
-                        ColorRole::OnSurface,
-                        false,
-                    )
-                    .with_layout(Layout {
-                        grow: 1.0,
-                        ..Layout::default()
-                    }),
-                ],
-            )
-            .with_layout(Layout {
+        let enabled = self
+            .workspace
+            .as_ref()
+            .is_none_or(|workspace| workspace.staged_changes().is_empty());
+        let game = self
+            .selector
+            .view(inner_width, theme, font, reduce_motion, enabled);
+        let credential = View::new(
+            "ai-credential-icon",
+            Widget::Icon {
+                icon: if self.credential_saved {
+                    MaterialIcon::VerifiedUserOutlined
+                } else {
+                    MaterialIcon::KeyOffOutlined
+                },
+                size: 20.0,
+                color: if self.credential_saved {
+                    ColorRole::Primary
+                } else {
+                    ColorRole::Error
+                },
+            },
+        )
+        .with_layout(Layout {
+            width: Some(20.0),
+            height: Some(20.0),
+            ..Layout::default()
+        })
+        .with_semantics_excluded();
+        let summary = text(
+            "ai-credential-text",
+            &format!(
+                "{} · {}",
+                self.config.model,
+                if self.credential_saved {
+                    "凭据已保存"
+                } else {
+                    "等待 API 凭据"
+                }
+            ),
+            if DESKTOP_LAYOUT { 13.0 } else { 14.0 },
+            ColorRole::OnSurface,
+            false,
+        )
+        .with_text_format(rustui::core::TextFormat {
+            line_height: Some(if DESKTOP_LAYOUT { 18.0 / 13.0 } else { 1.5 }),
+            platform_even_leading: true,
+            ..Default::default()
+        })
+        .with_layout(Layout {
+            width: Some((inner_width - 30.0).max(1.0)),
+            ..Layout::default()
+        });
+        let mut content = vec![
+            vertical_spacer("ai-side-top", 16.0),
+            layout::section_title("ai-current-game-section", "当前游戏", inner_width),
+            vertical_spacer("ai-game-gap", 8.0),
+            game,
+            vertical_spacer("ai-model-gap", 18.0),
+            View::group("ai-credential-state", [credential, summary]).with_layout(Layout {
                 width: Some(inner_width),
                 direction: Direction::Row,
                 gap: 10.0,
                 ..Layout::default()
             }),
-        );
-
-        let tool_entries = [
-            (
-                "inspect_game_project",
-                "检查工程",
-                MaterialIcon::FolderOpenOutlined,
-            ),
-            (
-                "stage_virtual_controls",
-                "生成键位",
-                MaterialIcon::GamepadOutlined,
-            ),
-            (
-                "stage_translation",
-                "写入翻译",
-                MaterialIcon::TranslateOutlined,
-            ),
-            ("save_game_project", "保存工程", MaterialIcon::SaveOutlined),
+            vertical_spacer("ai-tool-gap", 20.0),
+            layout::section_title("ai-tools-title", "官方函数工具", inner_width),
+            vertical_spacer("ai-tools-before", 8.0),
+            layout::tool_list(inner_width),
         ];
-        let tool_rows = tool_entries
-            .iter()
-            .enumerate()
-            .map(|(index, (name, label, icon))| {
-                View::group(
-                    format!("ai-tool-{name}"),
-                    [
-                        View::new(
-                            format!("ai-tool-{index}-icon"),
-                            Widget::Icon {
-                                icon: *icon,
-                                size: 21.0,
-                                color: ColorRole::OnSurface,
-                            },
-                        )
-                        .with_layout(Layout {
-                            width: Some(21.0),
-                            height: Some(21.0),
-                            ..Layout::default()
-                        })
-                        .with_semantics_excluded(),
-                        View::group(
-                            format!("ai-tool-{index}-labels"),
-                            [
-                                text(
-                                    &format!("ai-tool-{index}-name"),
-                                    label,
-                                    14.0,
-                                    ColorRole::OnSurface,
-                                    false,
-                                ),
-                                text(
-                                    &format!("ai-tool-{index}-detail"),
-                                    name,
-                                    12.0,
-                                    ColorRole::OnSurfaceVariant,
-                                    false,
-                                ),
-                            ],
-                        )
-                        .with_layout(Layout {
-                            grow: 1.0,
-                            gap: 0.0,
-                            ..Layout::default()
-                        }),
-                    ],
-                )
-                .with_layout(Layout {
-                    width: Some(row_width),
-                    direction: Direction::Row,
-                    gap: 12.0,
-                    padding: 4.0,
-                    ..Layout::default()
-                })
-            })
-            .collect::<Vec<_>>();
-        if AiWorkbenchToolCatalog::names().is_empty() {
-            content.push(hint("ai-tool-catalog-empty", "没有可用的官方函数工具。"));
-        } else {
-            content.push(
-                AppSettingsSectionCard::new("官方函数工具", tool_rows).view("ai-tool-catalog"),
-            );
-        }
-
         let pending = self
             .workspace
             .as_ref()
@@ -874,13 +610,11 @@ impl AiWorkbenchUi {
                 }),
                 View::group(
                     "ai-workbench-apply-changes",
-                    [MaterialButton::new(
-                        "ai-apply-all",
-                        "应用并保存工程",
-                        ButtonStyle::Filled,
-                    )
-                    .icon(MaterialIcon::SaveOutlined)
-                    .view()],
+                    [
+                        MaterialButton::new("ai-apply-all", "应用并保存工程", ButtonStyle::Filled)
+                            .icon(MaterialIcon::SaveOutlined)
+                            .view(),
+                    ],
                 )
                 .with_layout(Layout {
                     width: Some(row_width),
@@ -917,7 +651,12 @@ impl AiWorkbenchUi {
                         View::group(
                             "ai-apply-all-buttons",
                             [
-                                outline_action("ai-apply-all-cancel", "取消", MaterialIcon::Close, true),
+                                outline_action(
+                                    "ai-apply-all-cancel",
+                                    "取消",
+                                    MaterialIcon::Close,
+                                    true,
+                                ),
                                 filled_action(
                                     "ai-apply-all-confirm",
                                     "应用并保存工程",
@@ -940,20 +679,22 @@ impl AiWorkbenchUi {
             content.push(AppSettingsSectionCard::new("待应用修改", change_rows).view("ai-changes"));
         }
 
+        content.push(vertical_spacer("ai-side-bottom", 24.0));
+        let list = View::group("ai-workbench-side-content", content).with_layout(Layout {
+            width: Some(inner_width),
+            gap: 0.0,
+            ..Layout::default()
+        });
         let scroll = View::new("ai-workbench-side-scroll", Widget::Scroll)
             .with_layout(Layout {
                 width: Some(width),
                 grow: 1.0,
                 ..Layout::default()
             })
-            .with_children([View::group("ai-workbench-side-content", content).with_layout(
-                Layout {
-                    width: Some(width),
-                    padding: 20.0,
-                    gap: 16.0,
-                    stretch_children: true,
-                    ..Layout::default()
-                },
+            .with_children([crate::game_launcher_layout::centered_row(
+                "ai-side-center",
+                list,
+                width,
             )]);
         let mut layout = Layout {
             width: Some(width),
@@ -977,63 +718,26 @@ impl AiWorkbenchUi {
         .with_children([scroll])
     }
 
-    fn conversation_panel(&self, width: f32, reduce_motion: bool) -> View {
-        let _ = reduce_motion;
+    fn conversation_panel(
+        &mut self,
+        width: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> (View, f32) {
         let enabled = self.workspace.is_some();
         let mut children = Vec::new();
         if let Some(message) = &self.message {
-            children.push(
-                View::group(
-                    "ai-workbench-message",
-                    [View::new(
-                        "ai-workbench-status",
-                        Widget::Surface {
-                            color: ColorRole::SecondaryContainer,
-                            radius: 0.0,
-                        },
-                    )
-                    .with_layout(Layout {
-                        width: Some(width),
-                        direction: Direction::Row,
-                        gap: 12.0,
-                        padding: 16.0,
-                        ..Layout::default()
-                    })
-                    .with_children([
-                    View::new(
-                        "ai-workbench-status-icon",
-                        Widget::Icon {
-                            icon: MaterialIcon::InfoOutline,
-                            size: 24.0,
-                            color: ColorRole::OnSecondaryContainer,
-                        },
-                    )
-                    .with_layout(Layout {
-                        width: Some(24.0),
-                        height: Some(24.0),
-                        ..Layout::default()
-                    })
-                    .with_semantics_excluded(),
-                    text(
-                        "ai-workbench-status-text",
-                        message,
-                        14.0,
-                        ColorRole::OnSecondaryContainer,
-                        false,
-                    )
-                    .with_layout(Layout {
-                        grow: 1.0,
-                        ..Layout::default()
-                    }),
-                        MaterialIconButton::new("ai-dismiss-status", "关闭状态", MaterialIcon::Close)
-                            .view(),
-                    ])],
-                ),
-            );
+            children.push(layout::status(
+                message,
+                self.message_is_error,
+                width,
+                theme,
+                font,
+            ));
         }
 
         let messages = if self.transcript.is_empty() {
-            self.welcome_view(width, enabled)
+            self.welcome_view(width, enabled, theme, font)
         } else {
             let mut rows = Vec::new();
             for (index, entry) in self.transcript.iter().enumerate() {
@@ -1079,178 +783,165 @@ impl AiWorkbenchUi {
                     grow: 1.0,
                     ..Layout::default()
                 })
-                .with_children([View::group("ai-workbench-messages", rows).with_layout(Layout {
-                    width: Some(width),
-                    padding: 24.0,
-                    gap: 14.0,
-                    ..Layout::default()
-                })])
+                .with_children([
+                    View::group("ai-workbench-messages", rows).with_layout(Layout {
+                        width: Some(width),
+                        padding: 24.0,
+                        gap: 14.0,
+                        ..Layout::default()
+                    }),
+                ])
         };
-        children.push(
-            View::group("ai-chat", [messages]).with_layout(Layout {
-                width: Some(width),
-                grow: 1.0,
-                direction: Direction::Column,
-                ..Layout::default()
-            }),
-        );
-
-        let quick_actions = View::group(
-            "ai-workbench-quick-actions",
-            [
-                MaterialButton::new(
-                    "ai-prompt-virtual-controls",
-                    "一键添加键位",
-                    ButtonStyle::Outlined,
-                )
-                .icon(MaterialIcon::GamepadOutlined)
-                .disabled(!enabled)
-                .view(),
-                MaterialButton::new(
-                    "ai-prompt-translation",
-                    "翻译游戏文本",
-                    ButtonStyle::Outlined,
-                )
-                .icon(MaterialIcon::TranslateOutlined)
-                .disabled(!enabled)
-                .view(),
-                MaterialButton::new("ai-prompt-save", "保存 AI 工程", ButtonStyle::Outlined)
-                    .icon(MaterialIcon::SaveOutlined)
-                    .disabled(!enabled)
-                    .view(),
-            ],
-        )
-        .with_layout(Layout {
-            width: Some((width - 32.0).max(1.0)),
-            direction: Direction::Wrap,
-            gap: 8.0,
-            ..Layout::default()
-        });
-        let prompt_input = View::group(
-            "ai-workbench-prompt",
-            [View::new(
-                "ai-prompt",
-                Widget::Input {
-                    label: "描述要对当前游戏执行的修改".into(),
-                    value: self.prompt.clone(),
-                    hint: "告诉 AI 要为当前游戏添加什么能力…".into(),
-                    multiline: true,
-                },
-            )
-            .with_layout(Layout {
-                grow: 1.0,
-                height: Some(56.0),
-                ..Layout::default()
-            })
-            .disabled(!enabled)],
-        )
-        .with_layout(Layout {
+        children.push(View::group("ai-chat", [messages]).with_layout(Layout {
+            width: Some(width),
             grow: 1.0,
-            height: Some(56.0),
-            direction: Direction::Row,
+            direction: Direction::Column,
             ..Layout::default()
-        });
-        let input_row = View::group(
-            "ai-send-row",
-            [
-                prompt_input,
-                View::group(
-                    "ai-workbench-send",
-                    [MaterialButton::new("ai-send", "发送", ButtonStyle::Filled)
-                        .icon(MaterialIcon::ArrowUpward)
-                        .disabled(!enabled)
-                        .view()],
-                ),
-            ],
-        )
-        .with_layout(Layout {
-            width: Some((width - 32.0).max(1.0)),
-            direction: Direction::Row,
-            gap: 10.0,
-            ..Layout::default()
-        });
-        children.push(
-            View::new(
-                "ai-prompt-section",
-                Widget::Surface {
-                    color: ColorRole::SurfaceContainer,
-                    radius: 0.0,
-                },
-            )
-            .with_layout(Layout {
-                width: Some(width),
-                padding: 16.0,
-                gap: 10.0,
-                ..Layout::default()
-            })
-            .with_children([quick_actions, input_row]),
-        );
+        }));
 
-        View::group("ai-workbench-conversation", children).with_layout(Layout {
+        children.push(layout::composer(
+            &mut self.quick,
+            &self.prompt,
+            width,
+            enabled,
+            theme,
+            font,
+        ));
+        let reserved = children
+            .iter()
+            .filter_map(|child| child.layout.height)
+            .sum();
+        let conversation = View::group("ai-workbench-conversation", children).with_layout(Layout {
             width: Some(width),
             grow: 1.0,
             direction: Direction::Column,
             gap: 0.0,
             ..Layout::default()
-        })
+        });
+        (conversation, reserved)
     }
 
-    fn welcome_view(&self, width: f32, enabled: bool) -> View {
-        let welcome_width = (width - 56.0).clamp(1.0, 620.0);
+    fn welcome_view(
+        &self,
+        width: f32,
+        enabled: bool,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> View {
+        use crate::game_launcher_layout::{centered_row, flex_spacer, vertical_spacer};
+        let inner = (width - 56.0).clamp(1.0, 620.0);
+        let icon = View::new(
+            "ai-workbench-welcome-icon",
+            Widget::Icon {
+                icon: MaterialIcon::AutoAwesomeOutlined,
+                size: 58.0,
+                color: ColorRole::Primary,
+            },
+        )
+        .with_layout(Layout {
+            width: Some(58.0),
+            height: Some(58.0),
+            ..Layout::default()
+        })
+        .with_semantics_excluded();
+        let (size, lh) = if DESKTOP_LAYOUT {
+            (20.0, 28.0)
+        } else {
+            (24.0, 32.0)
+        };
+        let title = text(
+            "ai-workbench-welcome-title",
+            "直接改造已添加游戏",
+            size,
+            ColorRole::OnSurface,
+            true,
+        )
+        .with_text_format(rustui::core::TextFormat {
+            line_height: Some(lh / size),
+            weight: if DESKTOP_LAYOUT { 600.0 } else { 400.0 },
+            platform_even_leading: true,
+            ..Default::default()
+        });
+        let body = crate::game_launcher_layout::centered_wrapped_body(
+            "ai-workbench-welcome-description",
+            "AI 只能通过页面列出的受控工具读取当前游戏；键位、翻译与工程文件先生成预览，确认后原子写入并保留备份。",
+            inner,
+            theme,
+            font,
+            if DESKTOP_LAYOUT {
+                (14.0, 20.0)
+            } else {
+                (16.0, 24.0)
+            },
+        );
+        let action = if DESKTOP_LAYOUT {
+            MaterialButton::new("ai-analyze", "先分析当前游戏", ButtonStyle::Filled)
+                .icon(MaterialIcon::Search)
+                .disabled(!enabled)
+                .view()
+        } else {
+            AppExpressiveButton::new("先分析当前游戏", ButtonStyle::Filled)
+                .icon(MaterialIcon::Search)
+                .size(rustui::material::AppButtonSize::Small)
+                .disabled(!enabled)
+                .view("ai-analyze")
+        };
         let content = View::group(
             "ai-workbench-welcome",
             [
-                View::new(
-                    "ai-workbench-welcome-icon",
-                    Widget::Icon {
-                        icon: MaterialIcon::AutoAwesomeOutlined,
-                        size: 58.0,
-                        color: ColorRole::Primary,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(58.0),
-                    height: Some(58.0),
-                    ..Layout::default()
-                })
-                .with_semantics_excluded(),
-                text(
-                    "ai-workbench-welcome-title",
-                    "直接改造已添加游戏",
-                    24.0,
-                    ColorRole::OnSurface,
-                    true,
-                ),
-                text(
-                    "ai-workbench-welcome-description",
-                    "AI 只能通过页面列出的受控工具读取当前游戏；键位、翻译与工程文件先生成预览，确认后原子写入并保留备份。",
-                    16.0,
-                    ColorRole::OnSurfaceVariant,
-                    false,
-                )
-                .with_layout(Layout {
-                    width: Some(welcome_width),
-                    ..Layout::default()
-                }),
-                MaterialButton::new("ai-analyze", "先分析当前游戏", ButtonStyle::Filled)
-                    .icon(MaterialIcon::Search)
-                    .disabled(!enabled)
-                    .view(),
+                vertical_spacer("ai-welcome-top", 28.0),
+                centered_row("ai-welcome-icon-center", icon, inner),
+                vertical_spacer("ai-welcome-icon-gap", 18.0),
+                centered_row("ai-welcome-title-center", title, inner),
+                vertical_spacer("ai-welcome-title-gap", 8.0),
+                body,
+                vertical_spacer("ai-welcome-action-gap", 22.0),
+                centered_row("ai-welcome-action-center", action, inner),
+                vertical_spacer("ai-welcome-bottom", 28.0),
             ],
         )
         .with_layout(Layout {
-            width: Some(welcome_width),
-            gap: 16.0,
+            width: Some(inner),
+            gap: 0.0,
             ..Layout::default()
         });
-        View::group("ai-workbench-welcome-area", [content]).with_layout(Layout {
+        let column = View::group(
+            "ai-welcome-column",
+            [
+                flex_spacer("ai-welcome-leading"),
+                centered_row("ai-welcome-center", content, width),
+                flex_spacer("ai-welcome-trailing"),
+            ],
+        )
+        .with_layout(Layout {
             width: Some(width),
             grow: 1.0,
-            direction: Direction::Column,
-            padding: 28.0,
+            gap: 0.0,
             ..Layout::default()
-        })
-    }}
+        });
+        View::new("ai-workbench-welcome-area", Widget::Scroll)
+            .with_layout(Layout {
+                width: Some(width),
+                grow: 1.0,
+                gap: 0.0,
+                ..Layout::default()
+            })
+            .with_children([column])
+    }
+}
+
+fn open_game(game: &GameEntry) -> Result<AiWorkbenchWorkspace, String> {
+    let root = game_root(game).ok_or_else(|| "当前游戏路径没有可用的工程目录。".to_owned())?;
+    AiWorkbenchWorkspace::open(
+        AiWorkbenchGame::new(
+            root,
+            game.display_title(),
+            game.engine.clone().unwrap_or_else(|| "unknown".into()),
+        )
+        .with_launch_target(game.launch_target.clone()),
+    )
+    .map_err(|error| format!("无法打开 AI 工作区。{error}"))
+}
 
 fn selected_game(state: &AppState) -> Option<&GameEntry> {
     state
@@ -1361,10 +1052,6 @@ fn key_value(key: &str, label: &str, value: &str) -> View {
     })
 }
 
-fn hint(key: &str, value: &str) -> View {
-    text(key, value, 12.0, ColorRole::OnSurfaceVariant, false)
-}
-
 fn message_banner(key: &str, message: &str) -> View {
     View::new(
         key,
@@ -1384,23 +1071,6 @@ fn message_banner(key: &str, message: &str) -> View {
         ColorRole::OnSecondaryContainer,
         false,
     )])
-}
-
-fn input(key: &str, label: &str, value: &str, width: f32) -> View {
-    View::new(
-        key,
-        Widget::Input {
-            label: label.into(),
-            value: value.into(),
-            hint: String::new(),
-            multiline: false,
-        },
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        height: Some(56.0),
-        ..Layout::default()
-    })
 }
 
 fn filled_action(key: &str, label: &str, icon: MaterialIcon, enabled: bool) -> View {
@@ -1584,7 +1254,7 @@ mod tests {
     }
 
     #[test]
-    fn config_page_edits_sliders_saves_config_and_protects_credential() {
+    fn config_dialog_saves_settings_and_requires_confirmation_to_delete_credential() {
         let (state, root) = fixture("config");
         let config_path = root.join("ai-workbench.json");
         let secret_path = root.join(SECRET_FILE_NAME);
@@ -1606,16 +1276,20 @@ mod tests {
             true,
         );
         let view = ui.view(1280.0, 900.0, &theme, &mut font, true);
+        let viewport = rustui::flutterdesign::controls::AppDialogViewport::new(
+            rustui::core::Size::new(1280.0, 900.0),
+        );
+        let view = ui.mount_dialog(view, viewport, &theme, &mut font);
         for key in [
             "ai-config-form",
             "ai-config-endpoint",
             "ai-config-model",
             "ai-config-credential",
             "ai-config-temperature.slider",
-            "ai-config-max-rounds.slider",
             "ai-config-save",
-            "ai-config-credential-save",
-            "ai-config-credential-delete",
+            "ai-config/dialog",
+            "ai-config/content-scroll",
+            "ai-workbench",
             "ai-config-cancel",
         ] {
             assert!(
@@ -1623,6 +1297,8 @@ mod tests {
                 "missing shared config component key {key}"
             );
         }
+        assert!(!has_key(&view, "ai-config-credential-delete"));
+        let initial_rounds = ui.config.max_tool_rounds;
         for (key, value) in [
             ("ai-config-endpoint", "https://example.test/v1"),
             ("ai-config-model", "test-model"),
@@ -1645,46 +1321,42 @@ mod tests {
             &state,
             true,
         );
-        ui.handle_command(
-            &Command::ChangeNumber {
-                key: "ai-config-max-rounds.slider".into(),
-                value: 4.0,
-            },
-            &state,
-            true,
-        );
-        ui.handle_command(
-            &Command::Click {
-                key: "ai-config-save".into(),
-            },
-            &state,
-            true,
-        );
-        ui.handle_command(
-            &Command::Click {
-                key: "ai-config-credential-save".into(),
-            },
-            &state,
-            true,
-        );
+        let click = |ui: &mut AiWorkbenchUi, key: &str| {
+            ui.handle_command(&Command::Click { key: key.into() }, &state, true);
+        };
+        click(&mut ui, "ai-config-save");
+        assert!(ui.config_dialog.is_none());
         let loaded = AiWorkbenchConfig::load(&config_path).unwrap();
         assert_eq!(loaded.endpoint, "https://example.test/v1");
         assert_eq!(loaded.model, "test-model");
         assert!((loaded.temperature - 0.7).abs() < 1e-6);
-        assert_eq!(loaded.max_tool_rounds, 4);
+        assert_eq!(loaded.max_tool_rounds, initial_rounds);
         assert_eq!(
             ui.client.secret_store().read_api_key().unwrap().as_deref(),
             Some("sk-ui-test-not-real")
         );
         let raw = std::fs::read_to_string(secret_path).unwrap();
         assert!(!raw.contains("sk-ui-test-not-real"));
-        ui.handle_command(
-            &Command::Click {
-                key: "ai-config-credential-delete".into(),
-            },
-            &state,
-            true,
+        click(&mut ui, "ai-config-open");
+        let view = ui.view(1280.0, 900.0, &theme, &mut font, true);
+        let view = ui.mount_dialog(view, viewport, &theme, &mut font);
+        assert!(has_key(&view, "ai-config-credential-delete"));
+        click(&mut ui, "ai-config-save");
+        assert_eq!(
+            ui.client.secret_store().read_api_key().unwrap().as_deref(),
+            Some("sk-ui-test-not-real")
         );
+        let delete = Command::ChangeBool {
+            key: "ai-config-credential-delete".into(),
+            value: true,
+        };
+        click(&mut ui, "ai-config-open");
+        ui.handle_command(&delete, &state, true);
+        click(&mut ui, "ai-config-cancel");
+        assert!(ui.client.secret_store().read_api_key().unwrap().is_some());
+        click(&mut ui, "ai-config-open");
+        ui.handle_command(&delete, &state, true);
+        click(&mut ui, "ai-config-save");
         assert_eq!(ui.client.secret_store().read_api_key().unwrap(), None);
         std::fs::remove_dir_all(root).unwrap();
     }

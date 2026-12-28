@@ -46,6 +46,10 @@ impl GameLaunchConfig {
     }
 
     pub fn from_game_with_pc_settings(game: &GameEntry, pc: &PcEngineSettings) -> Self {
+        #[cfg(target_os = "android")]
+        if engine_type_of(game) == Some(crate::package_editor::GameEngineType::Kr2) {
+            return Self::from_android_krkr_game(game);
+        }
         let game_path = PathBuf::from(&game.path);
         if let Some(engine) = engine_type_of(game)
             && !engine.uses_wine_compatibility_runtime()
@@ -185,9 +189,48 @@ impl GameLaunchConfig {
             embedded_engine: None,
         }
     }
+
+    #[cfg(target_os = "android")]
+    fn from_android_krkr_game(game: &GameEntry) -> Self {
+        let engine = crate::package_editor::GameEngineType::Kr2;
+        let runtime_path = crate::windows_engine_launcher::resolve_runtime_path(game, engine);
+        let game_input = crate::windows_engine_launcher::resolve_krkr_project_input(
+            &runtime_path,
+            runtime_path.is_file() || game.launch_target_is_file,
+        );
+        let working_directory = if game_input.is_dir() {
+            game_input.clone()
+        } else {
+            game_input
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| runtime_path.clone())
+        };
+        let library_path = crate::krkr_engine::resolve_bundled_krkr_engine()
+            .unwrap_or_else(|| PathBuf::from("libengine_api.so"));
+        let validation_error = if game_input.exists() {
+            None
+        } else {
+            Some(format!("找不到游戏文件：{}", game_input.display()))
+        };
+        Self {
+            title: game.display_title(),
+            game_path: game.path.clone(),
+            executable: library_path.clone(),
+            working_directory,
+            arguments: Vec::new(),
+            environment: BTreeMap::new(),
+            validation_error,
+            embedded_engine: Some(EmbeddedEngineConfig {
+                library_path,
+                game_input,
+            }),
+        }
+    }
 }
 
-fn engine_type_of(game: &GameEntry) -> Option<crate::package_editor::GameEngineType> {
+pub(crate) fn engine_type_of(game: &GameEntry) -> Option<crate::package_editor::GameEngineType> {
     use crate::package_editor::GameEngineType;
     let raw = game.engine.as_deref()?.trim();
     if raw.is_empty() {

@@ -58,6 +58,12 @@ use crate::{
     state::{AppState, GameEntry, PlatformLaunchTarget, app_data_dir},
 };
 
+#[path = "home_dialog.rs"]
+mod dialog;
+#[path = "home_library_layout.rs"]
+mod library;
+use library::*;
+
 const RENAME_DIALOG: &str = "home-rename-dialog";
 const RENAME_INPUT: &str = "rename-game-title";
 const RENAME_CANCEL: &str = "home-rename-cancel";
@@ -155,6 +161,7 @@ pub struct HomeUi {
     menu_trigger: Rect,
     covers: crate::cover_loader::CoverLoader,
     tile_rects: Vec<(String, Rect)>,
+    pub(crate) system_insets: rustui::platform::AndroidSystemInsets,
     content_origin: (f32, f32),
     scale_factor: f64,
     picker: Option<AppFilePickerButton>,
@@ -212,6 +219,7 @@ impl HomeUi {
             menu_trigger: Rect::default(),
             covers: crate::cover_loader::CoverLoader::new(),
             tile_rects: Vec::new(),
+            system_insets: Default::default(),
             content_origin: (0.0, 0.0),
             scale_factor: 1.0,
             picker: None,
@@ -274,6 +282,12 @@ impl HomeUi {
                 .unwrap_or_else(|| "builtin".into()),
         );
         self.open_material_dialog(DialogKind::Add, reduce_motion, dialog_motion);
+    }
+
+    pub fn suggest_entry_title(&mut self, title: String) {
+        if !title.trim().is_empty() {
+            self.edit_title = title;
+        }
     }
 
     pub fn take_added_game_path(&mut self) -> Option<String> {
@@ -510,10 +524,7 @@ impl HomeUi {
             AppEvent::Touch {
                 id, phase, x, y, ..
             } => {
-                if self.dialog.is_some()
-                    || self.picker.is_some()
-                    || self.menu.is_visible()
-                {
+                if self.dialog.is_some() || self.picker.is_some() || self.menu.is_visible() {
                     return false;
                 }
                 match phase {
@@ -532,8 +543,10 @@ impl HomeUi {
                         false
                     }
                     TouchPhase::Moved => {
-                        if let Some(press) =
-                            self.touch_press.as_mut().filter(|press| press.id == Some(*id))
+                        if let Some(press) = self
+                            .touch_press
+                            .as_mut()
+                            .filter(|press| press.id == Some(*id))
                         {
                             press.last_x = *x;
                             press.last_y = *y;
@@ -861,8 +874,7 @@ impl HomeUi {
                             Some(PlatformLaunchTarget {
                                 kind: "platformApplication".into(),
                                 launcher_id: Some(launcher_id.to_owned()),
-                                package_id: (!package.is_empty())
-                                    .then(|| package.to_owned()),
+                                package_id: (!package.is_empty()).then(|| package.to_owned()),
                                 ..PlatformLaunchTarget::default()
                             })
                         }
@@ -1242,12 +1254,16 @@ impl HomeUi {
     ) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let top_height = if width >= 840.0 { 64.0 } else { 116.0 };
-        let body_height = (height - top_height - 1.0).max(1.0);
+        let top_height = top_bar_height(width);
+        let body_height = (height - top_height).max(1.0);
         let top = top_action_bar(state, width, top_height, self.packaging);
         let divider = View::new("home.top-divider", Widget::Divider).with_layout(Layout {
             width: Some(width),
             height: Some(1.0),
+            absolute: Some(rustui::core::AbsolutePosition {
+                left: 0.0,
+                top: top_height - 1.0,
+            }),
             ..Layout::default()
         });
         let ordered = state.sorted_game_indices();
@@ -1495,516 +1511,8 @@ impl HomeUi {
             let metrics = font.measure_styled_text(label, style);
             DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
         };
-        self.launcher_menu.overlay_view_styled(
-            options,
-            &DropdownUiContent::default(),
-            &mut measure,
-        )
-    }
-
-    fn mount_material_dialog(
-        &self,
-        host: View,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        state: &AppState,
-    ) -> View {
-        let Some(modal) = self.dialog.as_ref() else {
-            return host;
-        };
-        let viewport = AppDialogViewport::new(rustui::core::Size::new(width, height));
-        let desired_width = if matches!(self.dialog_kind, DialogKind::Scan { .. }) {
-            560.0
-        } else if matches!(self.dialog_kind, DialogKind::Add) {
-            520.0
-        } else {
-            420.0
-        };
-        let Some(probe) = modal.geometry_at_width(
-            viewport,
-            DrawSize::new(desired_width, 0.0),
-            f64::from(width),
-        ) else {
-            return host;
-        };
-        let content_width = Some((probe.body.width() - 48.0).max(0.0) as f32);
-        let title_format = TextFormat {
-            weight: 600.0,
-            line_height: Some(28.0 / 20.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let body_format = TextFormat {
-            weight: 400.0,
-            line_height: Some(18.0 / 13.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let delete_format = TextFormat {
-            weight: 400.0,
-            line_height: Some(20.0 / 14.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let (title_text, dialog_key, cancel_key, confirm_key, confirm_label, confirm_color) =
-            match &self.dialog_kind {
-                DialogKind::Add => (
-                    "确认游戏信息",
-                    EDIT_DIALOG,
-                    EDIT_CANCEL,
-                    EDIT_CONFIRM,
-                    "添加".to_owned(),
-                    ColorRole::Primary,
-                ),
-                DialogKind::Rename { .. } => (
-                    "重命名游戏",
-                    RENAME_DIALOG,
-                    RENAME_CANCEL,
-                    RENAME_CONFIRM,
-                    "保存".to_owned(),
-                    ColorRole::Primary,
-                ),
-                DialogKind::Delete { .. } => (
-                    "从游戏库删除？",
-                    DELETE_DIALOG,
-                    DELETE_CANCEL,
-                    DELETE_CONFIRM,
-                    "删除".to_owned(),
-                    ColorRole::Error,
-                ),
-                DialogKind::Scan { selected, .. } => {
-                    let count = selected.iter().filter(|value| **value).count();
-                    (
-                        "发现尚未加入的游戏",
-                        SCAN_DIALOG,
-                        SCAN_CANCEL,
-                        SCAN_CONFIRM,
-                        format!("加入 {count} 个游戏"),
-                        ColorRole::Primary,
-                    )
-                }
-            };
-        let title_height = measure_styled(
-            font,
-            theme,
-            title_text,
-            20.0,
-            content_width,
-            Some(title_format),
-        )
-        .height
-        .max(28.0);
-        let dialog_error = match &self.dialog_kind {
-            DialogKind::Add => self.edit_error.as_deref(),
-            _ => None,
-        };
-        let error_height = dialog_error
-            .map(|error| {
-                measure_styled(font, theme, error, 12.0, content_width, Some(body_format))
-                    .height
-                    .max(18.0)
-            })
-            .unwrap_or(0.0);
-        let delete_message = match &self.dialog_kind {
-            DialogKind::Delete { path } => state
-                .games
-                .iter()
-                .find(|game| game.path == *path)
-                .map(|game| {
-                    format!(
-                        "将移除“{}”的游戏库条目，不会删除游戏文件。",
-                        game.display_title()
-                    )
-                })
-                .unwrap_or_else(|| "将从游戏库移除此条目，不会删除游戏文件。".into()),
-            _ => String::new(),
-        };
-        let delete_height = if matches!(self.dialog_kind, DialogKind::Delete { .. }) {
-            measure_styled(
-                font,
-                theme,
-                &delete_message,
-                14.0,
-                content_width,
-                Some(delete_format),
-            )
-            .height
-            .max(20.0)
-        } else {
-            0.0
-        };
-        let content_height = match &self.dialog_kind {
-            DialogKind::Add => {
-                let selected = self.edit_launcher.as_deref();
-                let mut height = 56.0 + 16.0 + 96.0 + 16.0 + 20.0 + 4.0 + 48.0;
-                if selected == Some("systemApplication") || selected == Some("customExecutable") {
-                    height += 12.0 + 56.0;
-                }
-                if selected.is_some() && selected != Some("customExecutable") {
-                    let note_height = measure_styled(
-                        font,
-                        theme,
-                        ENTRY_LAUNCHER_NOTE,
-                        12.0,
-                        content_width,
-                        Some(body_format),
-                    )
-                    .height
-                    .max(18.0);
-                    height += 8.0 + note_height;
-                }
-                if self.edit_error.is_some() {
-                    height += 8.0 + error_height;
-                }
-                height
-            }
-            DialogKind::Rename { .. } => 56.0,
-            DialogKind::Delete { .. } => delete_height,
-            DialogKind::Scan { candidates, .. } => 48.0 + 8.0 + scan_list_height(candidates.len()),
-        };
-        let metrics = DialogChildMetrics {
-            icon_height: None,
-            title_height: f64::from(title_height),
-            content_height: f64::from(content_height),
-            actions_height: 48.0,
-        };
-        let action_width = |caption: &str, font: &mut CpuRenderer| -> f32 {
-            let format = TextFormat {
-                weight: 500.0,
-                line_height: Some(20.0 / 14.0),
-                platform_even_leading: true,
-                ..TextFormat::default()
-            };
-            (measure_styled(font, theme, caption, 14.0, None, Some(format)).width + 48.0).max(64.0)
-        };
-        let cancel_width = action_width("取消", font);
-        let confirm_width = action_width(&confirm_label, font);
-        let actions = vec![
-            AppDialogAction {
-                view: dialog_action(cancel_key, "取消", ColorRole::Primary, cancel_width),
-                width: cancel_width,
-            },
-            AppDialogAction {
-                view: if matches!(self.dialog_kind, DialogKind::Add) {
-                    AppExpressiveButton::new(&confirm_label, ButtonStyle::Filled)
-                        .icon(MaterialIcon::Add)
-                        .width(confirm_width)
-                        .view(confirm_key)
-                } else {
-                    dialog_action(confirm_key, &confirm_label, confirm_color, confirm_width)
-                },
-                width: confirm_width,
-            },
-        ];
-        let intrinsic = DrawSize::new(
-            desired_width,
-            AppMaterialDialog::intrinsic_height(probe.body.width() as f32, metrics, &actions),
-        );
-        let Some(snapshot) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
-            return host;
-        };
-        let body_size = Size::new(snapshot.body.width() as f32, snapshot.body.height() as f32);
-        let dialog = AppMaterialDialog {
-            semantic_title: title_text.into(),
-            ..AppMaterialDialog::default()
-        };
-        let title = View::new(
-            format!("{dialog_key}.title"),
-            Widget::Text {
-                text: title_text.into(),
-                size: 20.0,
-                color: ColorRole::OnSurface,
-                heading: true,
-            },
-        )
-        .with_text_format(title_format);
-        let content = match &self.dialog_kind {
-            DialogKind::Add => {
-                let width = body_size.width;
-                let mut nodes = Vec::new();
-                nodes.push(
-                    View::new(
-                        EDIT_TITLE_INPUT,
-                        Widget::Input {
-                            label: "名称".into(),
-                            value: self.edit_title.clone(),
-                            hint: String::new(),
-                            multiline: false,
-                        },
-                    )
-                    .with_layout(Layout {
-                        width: Some(width),
-                        height: Some(56.0),
-                        ..Layout::default()
-                    }),
-                );
-                nodes.push(fixed_gap(
-                    format!("{EDIT_DIALOG}.gap-cover"),
-                    width,
-                    16.0,
-                ));
-                nodes.push(entry_cover_row(self, width, theme, font, body_format));
-                nodes.push(fixed_gap(
-                    format!("{EDIT_DIALOG}.gap-launcher"),
-                    width,
-                    16.0,
-                ));
-                let launcher_label = View::new(
-                    format!("{EDIT_DIALOG}.launcher-label"),
-                    Widget::Text {
-                        text: "启动方式".into(),
-                        size: 12.0,
-                        color: ColorRole::OnSurfaceVariant,
-                        heading: false,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(width),
-                    height: Some(20.0),
-                    ..Layout::default()
-                });
-                nodes.push(launcher_label);
-                nodes.push(fixed_gap(
-                    format!("{EDIT_DIALOG}.gap-dropdown"),
-                    width,
-                    4.0,
-                ));
-                let trigger = {
-                    let mut options = DropdownUiOptions::new(
-                        ENTRY_LAUNCHER,
-                        Rect::new(0.0, 0.0, f64::from(width), 48.0),
-                        self.viewport,
-                    );
-                    options.item_ids = &self.launcher_item_ids;
-                    options.text_format = Some(entry_dropdown_text_format());
-                    let mut measure = |label: &str, mut style: TextStyle| {
-                        style.size = theme.text_dp(style.size);
-                        let metrics = font.measure_styled_text(label, style);
-                        DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
-                    };
-                    self.launcher_menu.trigger_view_styled(
-                        options,
-                        &DropdownUiContent::default(),
-                        &mut measure,
-                    )
-                };
-                nodes.push(trigger);
-                let selected = self.edit_launcher.as_deref();
-                if selected == Some("customExecutable") {
-                    nodes.push(fixed_gap(
-                        format!("{EDIT_DIALOG}.gap-executable"),
-                        width,
-                        12.0,
-                    ));
-                    nodes.push(
-                        View::new(
-                            EDIT_EXECUTABLE_INPUT,
-                            Widget::Input {
-                                label: "可执行文件路径".into(),
-                                value: self.edit_executable.clone(),
-                                hint: String::new(),
-                                multiline: false,
-                            },
-                        )
-                        .with_layout(Layout {
-                            width: Some(width),
-                            height: Some(56.0),
-                            ..Layout::default()
-                        }),
-                    );
-                }
-                if selected == Some("systemApplication") {
-                    nodes.push(fixed_gap(
-                        format!("{EDIT_DIALOG}.gap-package"),
-                        width,
-                        12.0,
-                    ));
-                    nodes.push(
-                        View::new(
-                            EDIT_PACKAGE_INPUT,
-                            Widget::Input {
-                                label: "Android 包名".into(),
-                                value: self.edit_package.clone(),
-                                hint: "例如 com.example.emulator".into(),
-                                multiline: false,
-                            },
-                        )
-                        .with_layout(Layout {
-                            width: Some(width),
-                            height: Some(56.0),
-                            ..Layout::default()
-                        }),
-                    );
-                }
-                if selected.is_some() && selected != Some("customExecutable") {
-                    nodes.push(fixed_gap(
-                        format!("{EDIT_DIALOG}.gap-note"),
-                        width,
-                        8.0,
-                    ));
-                    nodes.push(
-                        View::new(
-                            format!("{EDIT_DIALOG}.note"),
-                            Widget::Text {
-                                text: ENTRY_LAUNCHER_NOTE.into(),
-                                size: 12.0,
-                                color: ColorRole::OnSurfaceVariant,
-                                heading: false,
-                            },
-                        )
-                        .with_text_format(body_format)
-                        .with_layout(Layout {
-                            width: Some(width),
-                            ..Layout::default()
-                        }),
-                    );
-                }
-                if let Some(error) = &self.edit_error {
-                    nodes.push(fixed_gap(
-                        format!("{EDIT_DIALOG}.gap-error"),
-                        width,
-                        8.0,
-                    ));
-                    nodes.push(
-                        View::new(
-                            format!("{EDIT_DIALOG}.error"),
-                            Widget::Text {
-                                text: error.clone(),
-                                size: 12.0,
-                                color: ColorRole::Error,
-                                heading: false,
-                            },
-                        )
-                        .with_text_format(body_format),
-                    );
-                }
-                View::group(format!("{EDIT_DIALOG}.content"), nodes).with_layout(Layout {
-                    width: Some(width),
-                    gap: 0.0,
-                    ..Layout::default()
-                })
-            }
-            DialogKind::Rename { .. } => {
-                let input = View::new(
-                    RENAME_INPUT,
-                    Widget::Input {
-                        label: "名称".into(),
-                        value: self.rename_value.clone(),
-                        hint: String::new(),
-                        multiline: false,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(body_size.width),
-                    height: Some(56.0),
-                    ..Layout::default()
-                });
-                View::group(format!("{RENAME_DIALOG}.content"), [input]).with_layout(Layout {
-                    width: Some(body_size.width),
-                    ..Layout::default()
-                })
-            }
-            DialogKind::Delete { .. } => {
-                let message = View::new(
-                    format!("{DELETE_DIALOG}.content"),
-                    Widget::Text {
-                        text: delete_message,
-                        size: 14.0,
-                        color: ColorRole::OnSurfaceVariant,
-                        heading: false,
-                    },
-                )
-                .with_text_format(delete_format)
-                .with_layout(Layout {
-                    width: Some(body_size.width),
-                    height: Some(delete_height),
-                    ..Layout::default()
-                });
-                View::group(format!("{DELETE_DIALOG}.body"), [message]).with_layout(Layout {
-                    width: Some(body_size.width),
-                    ..Layout::default()
-                })
-            }
-            DialogKind::Scan {
-                candidates,
-                selected,
-            } => {
-                let total = candidates.len();
-                let count = selected.iter().filter(|value| **value).count();
-                let count_label = View::new(
-                    format!("{SCAN_DIALOG}.count"),
-                    Widget::Text {
-                        text: format!("已选择 {count} / {total}"),
-                        size: 14.0,
-                        color: ColorRole::OnSurface,
-                        heading: false,
-                    },
-                )
-                .with_layout(Layout {
-                    grow: 1.0,
-                    ..Layout::default()
-                });
-                let header = View::group(
-                    format!("{SCAN_DIALOG}.header"),
-                    [
-                        count_label,
-                        AppExpressiveButton::new("全选", ButtonStyle::Text)
-                            .disabled(count == total)
-                            .view(SCAN_SELECT_ALL),
-                        AppExpressiveButton::new("清空", ButtonStyle::Text)
-                            .disabled(count == 0)
-                            .view(SCAN_CLEAR),
-                    ],
-                )
-                .with_layout(Layout {
-                    direction: Direction::Row,
-                    width: Some(body_size.width),
-                    height: Some(48.0),
-                    gap: 4.0,
-                    ..Layout::default()
-                });
-                let tiles: Vec<View> = candidates
-                    .iter()
-                    .enumerate()
-                    .map(|(index, candidate)| {
-                        let mut tile = AppSettingsTile::new(candidate.title.clone())
-                            .subtitle(candidate.path.to_string_lossy().into_owned())
-                            .checkbox(
-                                &format!("scan-candidate-{index}"),
-                                selected.get(index).copied().unwrap_or(false),
-                            );
-                        tile.layout.width = Some(body_size.width);
-                        tile
-                    })
-                    .collect();
-                let list = View::new("scan-candidates-scroll", Widget::Scroll)
-                    .with_layout(Layout {
-                        width: Some(body_size.width),
-                        height: Some(scan_list_height(total)),
-                        gap: 0.0,
-                        ..Layout::default()
-                    })
-                    .with_children(tiles);
-                View::group(format!("{SCAN_DIALOG}.content"), [header, list]).with_layout(Layout {
-                    width: Some(body_size.width),
-                    gap: 8.0,
-                    ..Layout::default()
-                })
-            }
-        };
-        let child = dialog.view(
-            dialog_key, body_size, metrics, None, title, content, actions,
-        );
-        modal.mount_at_width(
-            dialog_key,
-            host,
-            child,
-            viewport,
-            intrinsic,
-            f64::from(width),
-        )
+        self.launcher_menu
+            .overlay_view_styled(options, &DropdownUiContent::default(), &mut measure)
     }
 }
 
@@ -2080,6 +1588,19 @@ fn fixed_gap(key: String, width: f32, height: f32) -> View {
     })
 }
 
+const COVER_HINT: &str = "未选择时会自动读取目录封面；Windows EXE 会尝试提取程序图标。";
+
+fn entry_cover_height(
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+    format: TextFormat,
+) -> f32 {
+    let available = (width - 72.0 - SPACING_MD).max(1.0);
+    let caption = measure_styled(font, theme, COVER_HINT, 12.0, Some(available), Some(format));
+    (48.0 + 4.0 + caption.height.ceil()).max(96.0)
+}
+
 fn entry_cover_row(
     ui: &HomeUi,
     width: f32,
@@ -2153,716 +1674,43 @@ fn entry_cover_row(
         })
     };
     let picking = ui.picker.is_some();
+    let available = (width - 72.0 - SPACING_MD).max(1.0);
+    let height = entry_cover_height(width, theme, font, body_format);
     let button = AppExpressiveButton::new(
-        if picking { "正在选择" } else { "选择封面" },
+        if picking {
+            "正在选择"
+        } else {
+            "选择封面"
+        },
         ButtonStyle::Text,
     )
+    .size(rustui::material::AppButtonSize::Small)
+    .width(available.min(118.0))
     .icon(MaterialIcon::ImageSearchOutlined)
     .disabled(picking)
     .view(EDIT_PICK_COVER);
     let cover_note = View::new(
         format!("{EDIT_DIALOG}.cover-note"),
         Widget::Text {
-            text: "未选择时会自动读取目录封面；Windows EXE 会尝试提取程序图标。".into(),
+            text: COVER_HINT.into(),
             size: 12.0,
             color: ColorRole::OnSurfaceVariant,
             heading: false,
         },
     )
     .with_text_format(body_format);
-    let _ = (theme, font);
     let actions = View::group(format!("{EDIT_DIALOG}.cover-actions"), [button, cover_note])
         .with_layout(Layout {
-            grow: 1.0,
+            width: Some(available),
             gap: 4.0,
             ..Layout::default()
         });
     View::group(format!("{EDIT_DIALOG}.cover-row"), [preview_view, actions]).with_layout(Layout {
         direction: Direction::Row,
         width: Some(width),
-        height: Some(96.0),
-        gap: 16.0,
-        ..Layout::default()
-    })
-}
-
-fn pager_icons() -> AppPageIconSlots {
-    let icon = |name: &str, icon| {
-        View::new(
-            name,
-            Widget::Icon {
-                icon,
-                size: 24.0,
-                color: ColorRole::OnSurfaceVariant,
-            },
-        )
-    };
-    AppPageIconSlots {
-        first: icon("home.page.first-icon", MaterialIcon::FirstPageRounded),
-        previous: icon("home.page.previous-icon", MaterialIcon::ChevronLeftRounded),
-        next: icon("home.page.next-icon", MaterialIcon::ChevronRightRounded),
-        last: icon("home.page.last-icon", MaterialIcon::LastPageRounded),
-    }
-}
-
-fn top_action_bar(state: &AppState, width: f32, height: f32, packaging: bool) -> View {
-    let selected = state.selected_game();
-    let status_text = if let Some(notice) = state.launch_notice.as_deref() {
-        notice.to_owned()
-    } else if let Some(game) = selected {
-        format!(
-            "{} 个游戏 · {} · {}",
-            state.games.len(),
-            game.engine_label(),
-            game.display_title()
-        )
-    } else {
-        format!("{} 个游戏 · 等待添加游戏", state.games.len())
-    };
-    let status = View::new(
-        "home.library-status",
-        Widget::Text {
-            text: status_text,
-            size: AppDesktopDensity::BODY.0,
-            color: ColorRole::OnSurfaceVariant,
-            heading: false,
-        },
-    )
-    .with_text_format(TextFormat {
-        overflow: TextOverflow::Ellipsis,
-        line_height: Some(AppDesktopDensity::BODY.1 / AppDesktopDensity::BODY.0),
-        platform_even_leading: true,
-        ..TextFormat::default()
-    })
-    .with_layout(Layout {
-        grow: 1.0,
-        ..Layout::default()
-    });
-    let actions = || {
-        View::group(
-            "home.top-actions",
-            [
-                icon_action(
-                    "top-launch-game",
-                    "启动已选游戏",
-                    MaterialIcon::PlayArrowOutlined,
-                    Some(MaterialIcon::PlayCircle),
-                    selected.is_none(),
-                    selected.is_some(),
-                ),
-                icon_action(
-                    "top-add-game",
-                    "添加游戏",
-                    MaterialIcon::AddCircleOutline,
-                    None,
-                    false,
-                    false,
-                ),
-                icon_action(
-                    "top-package-game",
-                    "打包游戏",
-                    MaterialIcon::Inventory2Outlined,
-                    Some(MaterialIcon::Inventory2),
-                    packaging,
-                    false,
-                ),
-                icon_action(
-                    "top-ai-workbench",
-                    "AI 工作台",
-                    MaterialIcon::AutoAwesomeOutlined,
-                    None,
-                    false,
-                    false,
-                ),
-                icon_action(
-                    "top-settings",
-                    "设置",
-                    MaterialIcon::Tune,
-                    None,
-                    false,
-                    false,
-                ),
-            ],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            gap: 0.0,
-            ..Layout::default()
-        })
-    };
-    let scan = || {
-        icon_action(
-            "scan-local-games",
-            "自动识别本地游戏",
-            MaterialIcon::Search,
-            Some(MaterialIcon::ManageSearch),
-            false,
-            false,
-        )
-    };
-    let content = if width >= 840.0 {
-        View::group(
-            "home.top-row",
-            [
-                status,
-                spacer("home.status-gap", SPACING_XS),
-                actions(),
-                scan(),
-            ],
-        )
-        .with_layout(Layout {
-            height: Some(48.0),
-            direction: Direction::Row,
-            gap: 0.0,
-            grow: 1.0,
-            ..Layout::default()
-        })
-    } else {
-        let row = View::group(
-            "home.top-row",
-            [status, spacer("home.status-gap", SPACING_XS), scan()],
-        )
-        .with_layout(Layout {
-            height: Some(48.0),
-            direction: Direction::Row,
-            gap: 0.0,
-            ..Layout::default()
-        });
-        View::group(
-            "home.top-compact",
-            [row, vertical_spacer("home.top-action-gap", 4.0), actions()],
-        )
-        .with_layout(Layout {
-            height: Some(100.0),
-            direction: Direction::Column,
-            gap: 0.0,
-            grow: 1.0,
-            stretch_children: true,
-            ..Layout::default()
-        })
-    };
-    let inset = View::group(
-        "home.top-bar-inset",
-        [
-            spacer("home.top-left-inset", 16.0),
-            content,
-            spacer("home.top-right-inset", 12.0),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(width),
         height: Some(height),
-        direction: Direction::Row,
-        gap: 0.0,
+        gap: SPACING_MD,
         ..Layout::default()
-    });
-    View::new(
-        "home.top-bar",
-        Widget::Surface {
-            color: ColorRole::Surface,
-            radius: 0.0,
-        },
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        height: Some(height),
-        gap: 0.0,
-        ..Layout::default()
-    })
-    .with_children([inset])
-}
-
-fn empty_library(width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
-    let width = width.max(1.0);
-    let height = height.max(1.0);
-    let content_width = (width - 2.0 * SPACING_LG).clamp(1.0, 560.0);
-    let actions = View::group(
-        "home-empty-actions",
-        [
-            MaterialButton::new("home-empty-add", "添加游戏", ButtonStyle::Filled)
-                .icon(MaterialIcon::Add)
-                .view(),
-            MaterialButton::new("home-empty-scan", "自动识别", ButtonStyle::Outlined)
-                .icon(MaterialIcon::ManageSearchOutlined)
-                .view(),
-        ],
-    )
-    .with_layout(Layout {
-        direction: Direction::Wrap,
-        gap: SPACING_XS,
-        ..Layout::default()
-    });
-    let (heading_size, heading_line) = AppDesktopDensity::HEADING;
-    let icon = View::new(
-        "home-empty.icon",
-        Widget::Icon {
-            icon: MaterialIcon::VideoLibraryOutlined,
-            size: 56.0,
-            color: ColorRole::Primary,
-        },
-    )
-    .with_layout(Layout {
-        width: Some(56.0),
-        height: Some(56.0),
-        ..Layout::default()
-    })
-    .with_semantics_excluded();
-    let title = View::new(
-        "home-empty.title",
-        Widget::Text {
-            text: "未发现游戏".into(),
-            size: heading_size,
-            color: ColorRole::OnSurface,
-            heading: true,
-        },
-    )
-    .with_text_format(TextFormat {
-        weight: 600.0,
-        line_height: Some(heading_line / heading_size),
-        platform_even_leading: true,
-        overflow: TextOverflow::Wrap,
-        ..TextFormat::default()
-    });
-    let message = centered_wrapped_body(
-        "home-empty.message",
-        "可把游戏放入 Download、Games、KRKR、Kirikiroid、YukiHub、JoiPlay、ONS 或 RPGMaker 等目录，或手动添加。",
-        content_width,
-        theme,
-        font,
-    );
-    let content = View::group(
-        "home-empty",
-        [
-            centered_row("home-empty.icon-row", icon, content_width),
-            vertical_spacer("home-empty.icon-gap", SPACING_MD),
-            centered_row("home-empty.title-row", title, content_width),
-            vertical_spacer("home-empty.title-gap", SPACING_XS),
-            message,
-            vertical_spacer("home-empty.message-gap", SPACING_LG),
-            centered_row("home-empty.actions-row", actions, content_width),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(content_width),
-        direction: Direction::Column,
-        gap: 0.0,
-        ..Layout::default()
-    });
-    let scroll_content = View::group(
-        "home-empty.scroll-content",
-        [
-            flex_spacer("home-empty.top-flex"),
-            centered_row("home-empty.center-row", content, width),
-            flex_spacer("home-empty.bottom-flex"),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        min_height: height,
-        direction: Direction::Column,
-        gap: 0.0,
-        ..Layout::default()
-    });
-    View::new("home-empty-scroll", Widget::Scroll)
-        .with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            grow: 1.0,
-            ..Layout::default()
-        })
-        .with_children([scroll_content])
-}
-
-fn centered_wrapped_body(
-    key: &str,
-    text: &str,
-    width: f32,
-    theme: &Theme,
-    font: &mut CpuRenderer,
-) -> View {
-    let (size, line_height) = AppDesktopDensity::BODY;
-    let format = TextFormat {
-        weight: 400.0,
-        line_height: Some(line_height / size),
-        platform_even_leading: true,
-        overflow: TextOverflow::Wrap,
-        ..TextFormat::default()
-    };
-    let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut current = String::new();
-        for character in paragraph.chars() {
-            let mut candidate = current.clone();
-            candidate.push(character);
-            let measured = measure_styled(font, theme, &candidate, size, None, Some(format));
-            if !current.is_empty() && f32::from(measured.width) > width {
-                lines.push(current);
-                current = character.to_string();
-            } else {
-                current = candidate;
-            }
-        }
-        lines.push(current);
-    }
-    let mut rows = Vec::new();
-    for (index, line) in lines.into_iter().enumerate() {
-        let measured = measure_styled(font, theme, &line, size, None, Some(format));
-        let view = View::new(
-            format!("{key}.line-{index}"),
-            Widget::Text {
-                text: line,
-                size,
-                color: ColorRole::OnSurfaceVariant,
-                heading: false,
-            },
-        )
-        .with_text_format(format)
-        .with_layout(Layout {
-            width: Some(f32::from(measured.width).clamp(1.0, width)),
-            height: Some(f32::from(measured.height).max(line_height)),
-            ..Layout::default()
-        });
-        rows.push(centered_row(format!("{key}.row-{index}"), view, width));
-    }
-    View::group(key.to_owned(), rows).with_layout(Layout {
-        width: Some(width),
-        direction: Direction::Column,
-        gap: 0.0,
-        ..Layout::default()
-    })
-}
-
-struct TileMeasurements {
-    title: String,
-    title_height: f32,
-    subtitle: String,
-    subtitle_height: f32,
-    cover_width: f32,
-    cover_height: f32,
-}
-
-fn measure_tile(
-    game: &GameEntry,
-    item_width: f32,
-    extent: f32,
-    theme: &Theme,
-    font: &mut CpuRenderer,
-) -> TileMeasurements {
-    let inner_width = (item_width - 24.0).max(1.0);
-    let title_size = AppDesktopDensity::BODY.0;
-    let title_format = TextFormat {
-        weight: 700.0,
-        line_height: Some(1.2),
-        platform_even_leading: true,
-        overflow: TextOverflow::Wrap,
-        ..TextFormat::default()
-    };
-    let display_title = game.display_title();
-    let (title, title_height) = fit_two_line_title(
-        font,
-        theme,
-        &display_title,
-        title_size,
-        inner_width,
-        title_format,
-    );
-    let subtitle = game.subtitle();
-    let (subtitle_size, subtitle_line) = AppDesktopDensity::SUPPORTING;
-    let subtitle_format = TextFormat {
-        weight: 400.0,
-        line_height: Some(subtitle_line / subtitle_size),
-        platform_even_leading: true,
-        overflow: TextOverflow::Ellipsis,
-        ..TextFormat::default()
-    };
-    let subtitle_height = measure_styled(
-        font,
-        theme,
-        &subtitle,
-        subtitle_size,
-        Some(inner_width),
-        Some(subtitle_format),
-    )
-    .height
-    .max(1.0);
-    let cover_width = inner_width;
-    let cover_height = (extent - 24.0 - 8.0 - title_height - 4.0 - subtitle_height).max(1.0);
-    TileMeasurements {
-        title,
-        title_height,
-        subtitle,
-        subtitle_height,
-        cover_width,
-        cover_height,
-    }
-}
-
-fn fit_two_line_title(
-    font: &mut CpuRenderer,
-    theme: &Theme,
-    text: &str,
-    size: f32,
-    width: f32,
-    format: TextFormat,
-) -> (String, f32) {
-    let single_format = TextFormat {
-        overflow: TextOverflow::Ellipsis,
-        ..format
-    };
-    let single_height = measure_styled(font, theme, "国", size, None, Some(single_format))
-        .height
-        .max(1.0);
-    let two_line_limit = single_height * 2.0 + 0.05;
-    let fitted = measure_styled(font, theme, text, size, Some(width), Some(format));
-    if fitted.height <= two_line_limit {
-        return (text.to_owned(), fitted.height.max(single_height));
-    }
-    for (index, _) in text.char_indices().rev() {
-        let candidate = format!("{}…", &text[..index]);
-        let measured = measure_styled(font, theme, &candidate, size, Some(width), Some(format));
-        if measured.height <= two_line_limit {
-            return (candidate, measured.height.max(single_height));
-        }
-    }
-    ("…".into(), single_height)
-}
-
-fn game_tile(
-    game: &GameEntry,
-    selected: bool,
-    preview: Option<&CoverPreview>,
-    measured: &TileMeasurements,
-    theme: &Theme,
-) -> View {
-    let background = if selected {
-        ColorRole::SecondaryContainer
-    } else {
-        ColorRole::SurfaceContainerLow
-    };
-    let foreground = if selected {
-        ColorRole::OnSecondaryContainer
-    } else {
-        ColorRole::OnSurface
-    };
-    let subtitle_color = if selected {
-        ColorRole::OnSecondaryContainer
-    } else {
-        ColorRole::OnSurfaceVariant
-    };
-    let cover_key = format!("game-tile-{}.cover", game.path);
-    let accent = game.engine_visual().accent;
-    let high = theme.color(ColorRole::SurfaceContainerHighest).to_rgba8();
-    let low = theme.color(ColorRole::SurfaceContainerLow).to_rgba8();
-    let cover = if let Some(preview) = preview {
-        View::new(
-            cover_key.clone(),
-            Widget::RasterImage {
-                width: preview.width,
-                height: preview.height,
-                rgba: Arc::clone(&preview.rgba),
-            },
-        )
-        .with_layout(Layout {
-            width: Some(measured.cover_width),
-            height: Some(measured.cover_height),
-            ..Layout::default()
-        })
-        .with_clip_radii(CornerRadii {
-            top_left: 6.0,
-            top_right: 6.0,
-            bottom_right: 6.0,
-            bottom_left: 6.0,
-        })
-        .with_semantic_value(game.display_title())
-    } else {
-        let gradient = fallback_gradient(
-            accent,
-            [high[0], high[1], high[2]],
-            [low[0], low[1], low[2]],
-        );
-        let icon_left = (measured.cover_width - 42.0).max(0.0) / 2.0;
-        let icon_top = (measured.cover_height - 42.0).max(0.0) / 2.0;
-        View::group(
-            cover_key.clone(),
-            [
-                View::new(
-                    format!("{cover_key}.background"),
-                    Widget::RasterImage {
-                        width: 32,
-                        height: 32,
-                        rgba: gradient,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(measured.cover_width),
-                    height: Some(measured.cover_height),
-                    ..Layout::default()
-                }),
-                View::new(
-                    format!("{cover_key}.icon"),
-                    Widget::Icon {
-                        icon: game.engine_visual().icon,
-                        size: 42.0,
-                        color: ColorRole::OnSurface,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(42.0),
-                    height: Some(42.0),
-                    absolute: Some(AbsolutePosition {
-                        left: icon_left,
-                        top: icon_top,
-                    }),
-                    ..Layout::default()
-                })
-                .with_semantics_excluded(),
-            ],
-        )
-        .with_layout(Layout {
-            width: Some(measured.cover_width),
-            height: Some(measured.cover_height),
-            ..Layout::default()
-        })
-        .with_clip_radii(CornerRadii {
-            top_left: 6.0,
-            top_right: 6.0,
-            bottom_right: 6.0,
-            bottom_left: 6.0,
-        })
-    };
-    let card = View::new(
-        format!("game-tile-{}.surface", game.path),
-        Widget::Surface {
-            color: background,
-            radius: 20.0,
-        },
-    )
-    .with_surface_border(
-        if selected {
-            ColorRole::Primary
-        } else {
-            ColorRole::OutlineVariant
-        },
-        2.0,
-        1.0,
-    )
-    .with_layout(Layout {
-        padding: 12.0,
-        gap: 0.0,
-        grow: 1.0,
-        stretch_children: true,
-        ..Layout::default()
-    })
-    .with_children([
-        cover,
-        View::group(format!("game-tile-{}.gap-cover", game.path), []).with_layout(Layout {
-            height: Some(8.0),
-            ..Layout::default()
-        }),
-        View::new(
-            format!("game-tile-{}.title", game.path),
-            Widget::Text {
-                text: measured.title.clone(),
-                size: AppDesktopDensity::BODY.0,
-                color: foreground,
-                heading: false,
-            },
-        )
-        .with_text_format(TextFormat {
-            weight: 700.0,
-            line_height: Some(1.2),
-            platform_even_leading: true,
-            overflow: TextOverflow::Wrap,
-            ..TextFormat::default()
-        })
-        .with_layout(Layout {
-            height: Some(measured.title_height),
-            ..Layout::default()
-        }),
-        View::group(format!("game-tile-{}.gap-title", game.path), []).with_layout(Layout {
-            height: Some(4.0),
-            ..Layout::default()
-        }),
-        View::new(
-            format!("game-tile-{}.subtitle", game.path),
-            Widget::Text {
-                text: measured.subtitle.clone(),
-                size: AppDesktopDensity::SUPPORTING.0,
-                color: subtitle_color,
-                heading: false,
-            },
-        )
-        .with_text_format(TextFormat {
-            weight: 400.0,
-            line_height: Some(AppDesktopDensity::SUPPORTING.1 / AppDesktopDensity::SUPPORTING.0),
-            platform_even_leading: true,
-            overflow: TextOverflow::Ellipsis,
-            ..TextFormat::default()
-        })
-        .with_layout(Layout {
-            height: Some(measured.subtitle_height),
-            ..Layout::default()
-        }),
-    ]);
-    View::new(
-        format!("game-tile-{}", game.path),
-        Widget::HitTarget {
-            label: game.display_title(),
-        },
-    )
-    .with_layout(Layout {
-        grow: 1.0,
-        ..Layout::default()
-    })
-    .with_semantic_selected(selected)
-    .with_children([card])
-}
-
-fn fallback_gradient(accent: [u8; 3], high: [u8; 3], low: [u8; 3]) -> Arc<[u8]> {
-    type GradientKey = ([u8; 3], [u8; 3], [u8; 3]);
-    static CACHE: OnceLock<Mutex<HashMap<GradientKey, Arc<[u8]>>>> = OnceLock::new();
-    let key = (accent, high, low);
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(existing) = cache
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .get(&key)
-        .cloned()
-    {
-        return existing;
-    }
-    const SIZE: usize = 32;
-    let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let t = (x + y) as f32 / ((SIZE - 1) * 2) as f32;
-            let (color, alpha) = if t <= 0.5 {
-                let amount = t / 0.5;
-                (
-                    blend_rgb(accent, high, amount),
-                    0.78 + (1.0 - 0.78) * amount,
-                )
-            } else {
-                let amount = (t - 0.5) / 0.5;
-                (blend_rgb(high, low, amount), 1.0)
-            };
-            rgba.extend_from_slice(&[color[0], color[1], color[2], (alpha * 255.0).round() as u8]);
-        }
-    }
-    let rgba: Arc<[u8]> = Arc::from(rgba);
-    cache
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .insert(key, Arc::clone(&rgba));
-    rgba
-}
-
-fn blend_rgb(from: [u8; 3], to: [u8; 3], amount: f32) -> [u8; 3] {
-    let amount = amount.clamp(0.0, 1.0);
-    std::array::from_fn(|index| {
-        (f32::from(from[index]) + (f32::from(to[index]) - f32::from(from[index])) * amount)
-            .round()
-            .clamp(0.0, 255.0) as u8
     })
 }
 
@@ -2927,9 +1775,9 @@ fn icon_action(
         },
     )
     .with_layout(Layout {
-        width: Some(48.0),
-        height: Some(48.0),
-        padding: 12.0,
+        width: Some(TOP_ACTION_SIZE),
+        height: Some(TOP_ACTION_SIZE),
+        padding: (TOP_ACTION_SIZE - 24.0) / 2.0,
         ..Layout::default()
     })
     .with_hit_target_style(HitTargetStyle::new(
@@ -3309,14 +2157,8 @@ mod tests {
         assert_eq!(state.games.len(), 1);
         assert_eq!(state.games[0].title, "New Name");
         let target = state.games[0].external_launch_target().unwrap();
-        assert_eq!(
-            target.normalized_launcher_id(),
-            Some("systemApplication")
-        );
-        assert_eq!(
-            target.normalized_package_id(),
-            Some("com.example.emulator")
-        );
+        assert_eq!(target.normalized_launcher_id(), Some("systemApplication"));
+        assert_eq!(target.normalized_package_id(), Some("com.example.emulator"));
         assert_eq!(ui.take_added_game_path(), None);
 
         ui.open_entry_editor(

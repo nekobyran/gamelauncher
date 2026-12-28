@@ -4,6 +4,14 @@
 //! retained `RasterImage` widget and receives pointer/keyboard events through
 //! the same logical-key ids and pointer semantics as Flutter's `EngineSurface`.
 
+#[cfg(target_os = "android")]
+mod mobile;
+#[cfg(target_os = "android")]
+mod mobile_controls;
+#[cfg(target_os = "android")]
+mod mobile_menu;
+mod touch;
+
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -17,7 +25,7 @@ use rustui::{
         TextFormat, View, Widget, model::TextOverflow,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
-    platform::{AppEvent, ButtonState, Key, MouseButton, ScrollUnit, TouchPhase},
+    platform::{AppEvent, ButtonState, Key, MouseButton, ScrollUnit},
     render::CpuRenderer,
 };
 
@@ -82,6 +90,8 @@ pub struct KrkrRuntimeUi {
     started_at: Instant,
     last_tick_at: Option<Instant>,
     viewport: (u32, u32),
+    #[cfg(target_os = "android")]
+    android_surface_size: (u32, u32),
     surface_size: Option<(u32, u32)>,
     frame: Option<EngineFrame>,
     renderer_info: String,
@@ -92,6 +102,9 @@ pub struct KrkrRuntimeUi {
     last_translation_result: Option<RuntimeTranslationResult>,
     auto_translate_last_at: Instant,
     pressed: PressedInputs,
+    touch: touch::TouchInput,
+    #[cfg(target_os = "android")]
+    mobile: mobile::MobileRuntime,
     cursor_logical: (f64, f64),
     last_surface_error: Option<String>,
 }
@@ -102,12 +115,20 @@ impl KrkrRuntimeUi {
         embedded: EmbeddedEngineConfig,
         settings: AppSettings,
         overlay_info: RuntimeOverlayInfo,
+        viewport: (u32, u32),
     ) -> Self {
+        let viewport = if viewport.0 > 0 && viewport.1 > 0 {
+            viewport
+        } else {
+            (1280, 820)
+        };
         let display_path = embedded.game_input.to_string_lossy().into_owned();
         let overlay = RuntimeOverlayState::with_settings(overlay_info, settings.clone());
         let mut ui = Self {
             config: embedded,
             display_path,
+            #[cfg(target_os = "android")]
+            mobile: mobile::MobileRuntime::new(&settings),
             settings,
             phase: KrkrRuntimePhase::Creating,
             session: None,
@@ -115,7 +136,9 @@ impl KrkrRuntimeUi {
             error: None,
             started_at: Instant::now(),
             last_tick_at: None,
-            viewport: (1280, 820),
+            viewport,
+            #[cfg(target_os = "android")]
+            android_surface_size: viewport,
             surface_size: None,
             frame: None,
             renderer_info: String::new(),
@@ -125,6 +148,7 @@ impl KrkrRuntimeUi {
             last_translation_hash: None,
             last_translation_result: None,
             auto_translate_last_at: Instant::now(),
+            touch: Default::default(),
             pressed: PressedInputs {
                 keys: HashSet::new(),
                 buttons: HashSet::new(),
@@ -148,6 +172,10 @@ impl KrkrRuntimeUi {
     }
 
     pub fn wants_continuous_frames(&self) -> bool {
+        #[cfg(target_os = "android")]
+        if self.mobile.paused && self.mobile.editor.is_none() {
+            return self.mobile.feedback.is_some();
+        }
         matches!(
             self.phase,
             KrkrRuntimePhase::Initializing
@@ -199,8 +227,18 @@ impl KrkrRuntimeUi {
         self.error = Some(message);
     }
 
+    #[cfg(target_os = "android")]
+    fn uses_window_surface(&self) -> bool {
+        self.settings
+            .client_angle_backend
+            .trim()
+            .eq_ignore_ascii_case("vulkan")
+    }
+
     fn start_engine(&mut self) {
         self.session = None;
+        #[cfg(target_os = "android")]
+        let _ = crate::android_host::release_krkr_surface();
         self.error = None;
         self.phase = KrkrRuntimePhase::Creating;
         self.started_at = Instant::now();
@@ -211,6 +249,7 @@ impl KrkrRuntimeUi {
         self.last_surface_error = None;
         self.pressed.keys.clear();
         self.pressed.buttons.clear();
+        self.touch = Default::default();
 
         let session = match EngineSession::create(&self.config.library_path) {
             Ok(session) => session,
@@ -225,13 +264,47 @@ impl KrkrRuntimeUi {
             }
         };
         self.log("engine_create => OK");
+        #[cfg(target_os = "android")]
+        {
+            let (width, height) = self.android_surface_size;
+            if self.uses_window_surface() {
+                if let Err(error) = crate::android_host::prepare_krkr_surface(width, height) {
+                    self.fail(format!("Android KRKR surface unavailable: {error}"));
+                    return;
+                }
+                self.log(format!("Android ImageReader surface: {width}x{height}"));
+            } else {
+                // Some GLES producers expose stale gralloc memory through ImageReader.
+                // Size the EGL Pbuffer before the startup worker creates its context.
+                if let Err(error) = session.set_surface_size(width, height) {
+                    self.fail(engine_call_message(&error, "engine_set_surface_size"));
+                    return;
+                }
+                self.log(format!("Android GLES Pbuffer: {width}x{height}"));
+            }
+        }
         let renderer = normalized_choice(
             &self.settings.client_renderer,
             &["opengl", "vulkan", "angle", "skia", "impeller", "software"],
             "opengl",
         );
         self.log(format!("Setting renderer={renderer}"));
-        let _ = session.set_option("renderer", &renderer);
+        if let Err(error) = session.set_option("renderer", &renderer) {
+            self.log(format!("renderer: {}", error.message));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let backend = if self.uses_window_surface() {
+                "vulkan"
+            } else {
+                "gles"
+            };
+            self.log(format!("Setting angle_backend={backend}"));
+            if let Err(error) = session.set_option("angle_backend", backend) {
+                self.fail(format!("无法设置 Android 图形后端。{}", error.message));
+                return;
+            }
+        }
 
         for (key, value) in runtime_option_pairs(&self.settings) {
             let _ = session.set_option(key, &value);
@@ -256,27 +329,42 @@ impl KrkrRuntimeUi {
     }
 
     fn ensure_surface_size(&mut self) {
-        let (width, height) = self.viewport;
-        if width == 0 || height == 0 || self.surface_size == Some((width, height)) {
+        #[cfg(target_os = "android")]
+        {
+            // The surface is sized before startup, either by set_surface_size
+            // for GLES or the ImageReader attached on Vulkan's first tick.
+            let (width, height) = self.android_surface_size;
+            if self.surface_size == Some((width, height)) {
+                return;
+            }
+            self.surface_size = Some((width, height));
+            self.log(format!("Android surface ready: {width}x{height}"));
             return;
         }
-        let Some(session) = self.session.as_ref() else {
-            return;
-        };
-        self.surface_size = Some((width, height));
-        if let Err(error) = session.set_surface_size(width, height) {
-            let message = format!(
-                "surface: engine_set_surface_size failed: result={}, error={}",
-                error.result.unwrap_or(-5),
-                session.last_error()
-            );
-            if self.last_surface_error.as_deref() != Some(message.as_str()) {
-                self.last_surface_error = Some(message.clone());
-                self.log(message);
+        #[cfg(not(target_os = "android"))]
+        {
+            let (width, height) = self.viewport;
+            if width == 0 || height == 0 || self.surface_size == Some((width, height)) {
+                return;
             }
-        } else {
-            self.last_surface_error = None;
-            self.log(format!("surface resized: {width}x{height} (dpr=1.00)"));
+            let Some(session) = self.session.as_ref() else {
+                return;
+            };
+            self.surface_size = Some((width, height));
+            if let Err(error) = session.set_surface_size(width, height) {
+                let message = format!(
+                    "surface: engine_set_surface_size failed: result={}, error={}",
+                    error.result.unwrap_or(-5),
+                    session.last_error()
+                );
+                if self.last_surface_error.as_deref() != Some(message.as_str()) {
+                    self.last_surface_error = Some(message.clone());
+                    self.log(message);
+                }
+            } else {
+                self.last_surface_error = None;
+                self.log(format!("surface resized: {width}x{height} (dpr=1.00)"));
+            }
         }
     }
 
@@ -353,6 +441,7 @@ impl KrkrRuntimeUi {
                     self.phase = KrkrRuntimePhase::Running;
                     self.last_tick_at = Some(now);
                     self.ensure_surface_size();
+                    #[cfg(not(target_os = "android"))]
                     self.refresh_embedded_media_state();
                     return true;
                 }
@@ -369,6 +458,13 @@ impl KrkrRuntimeUi {
                 }
             }
             KrkrRuntimePhase::Running => {
+                #[cfg(target_os = "android")]
+                {
+                    changed |= self.poll_mobile(now);
+                    if self.mobile.paused {
+                        return changed;
+                    }
+                }
                 changed |= self.step_runtime(now);
                 changed |= self.poll_embedded_translation();
                 let auto_enabled = self
@@ -456,13 +552,10 @@ impl KrkrRuntimeUi {
             }
         }
         let previous_serial = self.frame.as_ref().map(|frame| frame.frame_serial);
-        let frame_result = self
-            .session
-            .as_mut()
-            .map(EngineSession::read_frame)
-            .unwrap_or(Ok(None));
-        match frame_result {
+        match self.read_engine_frame() {
             Ok(Some(frame)) if previous_serial != Some(frame.frame_serial) => {
+                #[cfg(target_os = "android")]
+                self.mobile.present(now);
                 self.frame = Some(frame);
                 let mut metrics = RuntimeOverlayMetrics::default();
                 metrics.running = true;
@@ -483,6 +576,43 @@ impl KrkrRuntimeUi {
                 false
             }
         }
+    }
+
+    fn read_engine_frame(&mut self) -> Result<Option<EngineFrame>, EngineError> {
+        #[cfg(target_os = "android")]
+        if self.uses_window_surface() {
+            return self.read_android_frame().map_err(|message| EngineError {
+                result: None,
+                message,
+            });
+        }
+        self.session
+            .as_mut()
+            .map(EngineSession::read_frame)
+            .unwrap_or(Ok(None))
+    }
+
+    #[cfg(target_os = "android")]
+    fn read_android_frame(&self) -> Result<Option<EngineFrame>, String> {
+        let (width, height) = self.android_surface_size;
+        let byte_len = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| "Android KRKR frame size overflow".to_owned())?;
+        let mut pixels = vec![0_u8; byte_len];
+        if !crate::android_host::read_krkr_frame(&mut pixels)? {
+            return Ok(None);
+        }
+        let frame_serial = self
+            .frame
+            .as_ref()
+            .map_or(1, |frame| frame.frame_serial.saturating_add(1));
+        Ok(Some(EngineFrame {
+            width: u16::try_from(width).map_err(|_| "Android KRKR frame width overflow")?,
+            height: u16::try_from(height).map_err(|_| "Android KRKR frame height overflow")?,
+            frame_serial,
+            rgba: std::sync::Arc::from(pixels),
+        }))
     }
 
     fn embedded_window_handle(&self) -> isize {
@@ -643,6 +773,12 @@ impl KrkrRuntimeUi {
     }
 
     pub fn handle_command(&mut self, command: &Command) -> KrkrUiOutcome {
+        #[cfg(target_os = "android")]
+        if self.phase == KrkrRuntimePhase::Running
+            && let Some(outcome) = self.mobile_command(command)
+        {
+            return outcome;
+        }
         match command {
             Command::Back => {
                 if self.phase == KrkrRuntimePhase::Running
@@ -802,6 +938,10 @@ impl KrkrRuntimeUi {
     }
 
     pub fn sync_paint(&mut self, snapshot: &rustui::core::Snapshot) -> bool {
+        #[cfg(target_os = "android")]
+        if let Some(editor) = &mut self.mobile.editor {
+            return editor.sync_geometry(snapshot);
+        }
         if self.phase == KrkrRuntimePhase::Running {
             self.overlay.sync_priority_trigger(snapshot)
         } else {
@@ -810,22 +950,29 @@ impl KrkrRuntimeUi {
     }
 
     fn overlay_contains_cursor(&self, logical_width: f32, logical_height: f32) -> bool {
-        if self.overlay.expanded || self.overlay.priority_menu.overlay_visible() {
-            return true;
+        #[cfg(target_os = "android")]
+        {
+            self.mobile_contains_pointer(logical_width, logical_height)
         }
-        let (overlay_width, overlay_height) = self.overlay.logical_size();
-        let left = if self.settings.runtime_menu_dock_side == "left" {
-            16.0
-        } else {
-            (logical_width - overlay_width - 16.0).max(0.0)
-        };
-        let top = 16.0;
-        let (x, y) = self.cursor_logical;
-        x >= f64::from(left)
-            && x <= f64::from(left + overlay_width)
-            && y >= f64::from(top)
-            && y <= f64::from(top + overlay_height)
-            && y <= f64::from(logical_height)
+        #[cfg(not(target_os = "android"))]
+        {
+            if self.overlay.expanded || self.overlay.priority_menu.overlay_visible() {
+                return true;
+            }
+            let (overlay_width, overlay_height) = self.overlay.logical_size();
+            let left = if self.settings.runtime_menu_dock_side == "left" {
+                16.0
+            } else {
+                (logical_width - overlay_width - 16.0).max(0.0)
+            };
+            let top = 16.0;
+            let (x, y) = self.cursor_logical;
+            x >= f64::from(left)
+                && x <= f64::from(left + overlay_width)
+                && y >= f64::from(top)
+                && y <= f64::from(top + overlay_height)
+                && y <= f64::from(logical_height)
+        }
     }
 
     fn overlay_can_capture_pointer(&self, logical_width: f32, logical_height: f32) -> bool {
@@ -898,6 +1045,10 @@ impl KrkrRuntimeUi {
     pub fn handle_event(&mut self, event: &AppEvent, scale: f64) -> bool {
         let logical_width = self.viewport.0 as f32 / scale.max(0.01) as f32;
         let logical_height = self.viewport.1 as f32 / scale.max(0.01) as f32;
+        #[cfg(target_os = "android")]
+        if let Some(changed) = self.mobile_event(event, logical_width, logical_height, scale) {
+            return changed;
+        }
         match event {
             AppEvent::Opened { width, height, .. } | AppEvent::Resized { width, height } => {
                 self.set_viewport(*width, *height);
@@ -998,30 +1149,13 @@ impl KrkrRuntimeUi {
             AppEvent::Touch {
                 id, phase, x, y, ..
             } => {
-                if self.phase != KrkrRuntimePhase::Running
-                    || self.overlay_can_capture_pointer(logical_width, logical_height)
-                {
-                    return false;
-                }
-                let event_type = match phase {
-                    TouchPhase::Started => INPUT_POINTER_DOWN,
-                    TouchPhase::Moved => INPUT_POINTER_MOVE,
-                    TouchPhase::Ended | TouchPhase::Cancelled => INPUT_POINTER_UP,
-                };
-                self.cursor_logical = (*x, *y);
-                let (pointer_x, pointer_y, _, _) =
-                    self.map_pointer_to_surface(*x, *y, logical_width, logical_height, scale);
-                let event = pointer_input(
-                    event_type,
-                    pointer_x,
-                    pointer_y,
-                    0.0,
-                    0.0,
-                    1000_i32.saturating_add(*id as i32),
-                    0,
-                    0,
+                self.on_surface_touch(
+                    *id,
+                    *phase,
+                    (*x, *y),
+                    (logical_width, logical_height),
+                    scale,
                 );
-                self.send_input(event);
                 false
             }
             AppEvent::KeyboardInput {
@@ -1077,11 +1211,16 @@ impl KrkrRuntimeUi {
 
     fn send_input(&self, event: krkr_engine::EngineInputEvent) {
         if let Some(session) = self.session.as_ref() {
-            let _ = session.send_input(event);
+            if let Err(error) = session.send_input(event) {
+                eprintln!("KRKR input dispatch failed: {}", error.message);
+            }
         }
     }
 
     fn release_inputs(&mut self) {
+        #[cfg(target_os = "android")]
+        self.release_controls();
+        self.release_touches();
         let keys: Vec<i32> = self.pressed.keys.drain().collect();
         for code in keys {
             self.send_logical_key(code, false);
@@ -1637,37 +1776,44 @@ impl KrkrRuntimeUi {
         let translation_layer = placement.and_then(|placement| {
             self.translation_overlay_view(placement, width, height, theme, font)
         });
-        let (overlay_width, overlay_height) = self.overlay.logical_size();
-        let left = if self.settings.runtime_menu_dock_side == "left" {
-            16.0
-        } else {
-            (width - overlay_width - 16.0).max(0.0)
-        };
-        let overlay_view = self
-            .overlay
-            .view(overlay_width, overlay_height, theme, font);
-        let overlay_layer = View::new("game-engine-runtime-overlay-layer", Widget::Group)
-            .with_layout(Layout {
-                width: Some(overlay_width),
-                height: Some(overlay_height),
-                absolute: Some(AbsolutePosition { left, top: 16.0 }),
-                ..Layout::default()
-            })
-            .with_children([overlay_view]);
         let mut children = vec![surface];
         if let Some(translation) = translation_layer {
             children.push(translation);
         }
-        children.push(overlay_layer);
-        let root = View::group("game-engine-running-page", children).with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            direction: Direction::Column,
-            gap: 0.0,
-            ..Layout::default()
-        });
-        self.overlay
-            .mount_priority_overlay(root, width, height, theme, font)
+        #[cfg(target_os = "android")]
+        {
+            self.mobile_running_view(children, width, height, theme, font)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let (overlay_width, overlay_height) = self.overlay.logical_size();
+            let left = if self.settings.runtime_menu_dock_side == "left" {
+                16.0
+            } else {
+                (width - overlay_width - 16.0).max(0.0)
+            };
+            let overlay_view = self
+                .overlay
+                .view(overlay_width, overlay_height, theme, font);
+            let overlay_layer = View::new("game-engine-runtime-overlay-layer", Widget::Group)
+                .with_layout(Layout {
+                    width: Some(overlay_width),
+                    height: Some(overlay_height),
+                    absolute: Some(AbsolutePosition { left, top: 16.0 }),
+                    ..Layout::default()
+                })
+                .with_children([overlay_view]);
+            children.push(overlay_layer);
+            let root = View::group("game-engine-running-page", children).with_layout(Layout {
+                width: Some(width),
+                height: Some(height),
+                direction: Direction::Column,
+                gap: 0.0,
+                ..Layout::default()
+            });
+            self.overlay
+                .mount_priority_overlay(root, width, height, theme, font)
+        }
     }
 
     fn translation_overlay_view(
@@ -1780,6 +1926,8 @@ impl Drop for KrkrRuntimeUi {
     fn drop(&mut self) {
         let _ = self.media_control.restore_all();
         self.session = None;
+        #[cfg(target_os = "android")]
+        let _ = crate::android_host::release_krkr_surface();
     }
 }
 
@@ -2414,7 +2562,7 @@ mod tests {
             title: "KRKR Fixture".into(),
             ..RuntimeOverlayInfo::default()
         };
-        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info);
+        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info, (1280, 820));
         ui.settings.screen_adaptive_enabled = true;
         ui.frame = Some(EngineFrame {
             width: 1280,
@@ -2443,7 +2591,7 @@ mod tests {
             title: "KRKR Fixture".into(),
             ..RuntimeOverlayInfo::default()
         };
-        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info);
+        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info, (1280, 820));
         ui.phase = KrkrRuntimePhase::Opening;
         ui.error = None;
         ui.logs.clear();
@@ -2475,7 +2623,7 @@ mod tests {
             title: "KRKR Fixture".into(),
             ..RuntimeOverlayInfo::default()
         };
-        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info);
+        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info, (1280, 820));
         ui.phase = KrkrRuntimePhase::Running;
         ui.error = None;
         ui.session = None;
@@ -2511,7 +2659,7 @@ mod tests {
             title: "KRKR Fixture".into(),
             ..RuntimeOverlayInfo::default()
         };
-        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info);
+        let mut ui = KrkrRuntimeUi::new(&config, embedded, settings(), info, (1280, 820));
         ui.overlay.translation_result = Some(RuntimeTranslationResult {
             source_text: "KAGとは".into(),
             translated_text: "什么是 KAG".into(),

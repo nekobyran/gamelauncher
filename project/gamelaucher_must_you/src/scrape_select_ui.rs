@@ -12,8 +12,8 @@ use rustui::{
         ButtonStyle, ColorRole, Command, CornerRadii, Direction, Layout, MaterialIcon, TextFormat,
         View, Widget,
     },
-    flutterdesign::{
-        settings::{AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader},
+    flutterdesign::settings::{
+        AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
     },
     material::{AppExpressiveButton, Theme},
     render::CpuRenderer,
@@ -191,7 +191,7 @@ impl ScrapeSelectUi {
             || matches!(
                 command,
                 Command::Click { key }
-                    if key == HEADER_KEY
+                    if key == "scrape-select.header.back"
                         || key == BACK_KEY
                         || key == BACK_EMPTY_KEY
             )
@@ -268,7 +268,12 @@ impl ScrapeSelectUi {
         let _ = font;
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let header = AppPageHeader::new("选择匹配作品").view(HEADER_KEY, crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
+        let header = AppPageHeader::new("选择匹配作品").view(
+            HEADER_KEY,
+            crate::game_launcher_layout::DESKTOP_LAYOUT,
+            0.0,
+            true,
+        );
         let body_width = (width - 32.0).clamp(1.0, 1120.0);
         let side = ((width - body_width) * 0.5).max(0.0);
         let body_height = (height - 64.0 - 56.0).max(160.0);
@@ -527,43 +532,50 @@ impl ScrapeSelectUi {
             cover_height,
             placeholder_icon,
         );
-        let mut details = vec![View::new(
-            format!("{PREVIEW_KEY}.title"),
-            Widget::Text {
-                text: candidate.title.clone(),
-                size: 20.0,
-                color: ColorRole::OnSurface,
-                heading: true,
-            },
-        )
-        .with_text_format(TextFormat {
-            weight: 600.0,
-            line_height: Some(28.0 / 20.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        })];
-        if let Some(developer) = candidate.developer.as_deref() {
-            details.push(View::new(
-                format!("{PREVIEW_KEY}.developer"),
+        let mut details = vec![
+            View::new(
+                format!("{PREVIEW_KEY}.title"),
                 Widget::Text {
-                    text: developer.into(),
-                    size: 14.0,
-                    color: ColorRole::OnSurfaceVariant,
-                    heading: false,
+                    text: candidate.title.clone(),
+                    size: 20.0,
+                    color: ColorRole::OnSurface,
+                    heading: true,
                 },
             )
             .with_text_format(TextFormat {
-                weight: 500.0,
-                line_height: Some(20.0 / 14.0),
+                weight: 600.0,
+                line_height: Some(28.0 / 20.0),
                 platform_even_leading: true,
                 ..TextFormat::default()
-            })
-            .with_layout(Layout {
-                padding: 0.0,
-                ..Layout::default()
-            }));
+            }),
+        ];
+        if let Some(developer) = candidate.developer.as_deref() {
+            details.push(
+                View::new(
+                    format!("{PREVIEW_KEY}.developer"),
+                    Widget::Text {
+                        text: developer.into(),
+                        size: 14.0,
+                        color: ColorRole::OnSurfaceVariant,
+                        heading: false,
+                    },
+                )
+                .with_text_format(TextFormat {
+                    weight: 500.0,
+                    line_height: Some(20.0 / 14.0),
+                    platform_even_leading: true,
+                    ..TextFormat::default()
+                })
+                .with_layout(Layout {
+                    padding: 0.0,
+                    ..Layout::default()
+                }),
+            );
         }
-        let source_value = match (candidate.source_label.as_deref(), candidate.source_id.as_deref()) {
+        let source_value = match (
+            candidate.source_label.as_deref(),
+            candidate.source_id.as_deref(),
+        ) {
             (Some(label), Some(id)) => format!("{label} · {id}"),
             (Some(label), None) => label.to_owned(),
             (None, Some(id)) => format!("VNDB · {id}"),
@@ -589,7 +601,13 @@ impl ScrapeSelectUi {
                     View::group(
                         format!("{key}.labels"),
                         [
-                            text(&format!("{key}.title"), title, 14.0, ColorRole::OnSurface, false),
+                            text(
+                                &format!("{key}.title"),
+                                title,
+                                14.0,
+                                ColorRole::OnSurface,
+                                false,
+                            ),
                             text(
                                 &format!("{key}.subtitle"),
                                 subtitle,
@@ -642,11 +660,14 @@ impl ScrapeSelectUi {
         let _ = height;
         View::group(
             PREVIEW_KEY,
-            [cover, View::group(format!("{PREVIEW_KEY}.details"), details).with_layout(Layout {
-                grow: 1.0,
-                gap: 12.0,
-                ..Layout::default()
-            })],
+            [
+                cover,
+                View::group(format!("{PREVIEW_KEY}.details"), details).with_layout(Layout {
+                    grow: 1.0,
+                    gap: 12.0,
+                    ..Layout::default()
+                }),
+            ],
         )
         .with_layout(Layout {
             width: Some(width),

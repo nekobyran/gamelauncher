@@ -10,6 +10,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::atomic::AtomicBool,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::SystemTime,
@@ -20,8 +21,13 @@ use sha2::{Digest, Sha256};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
-    package_editor::{PackageGameEditorResult, RuntimePlatform},
+    package_editor::{PackageGameEditorResult, PackageHost, RuntimePlatform},
     package_history_ui::{PackageTask, PackageTaskStatus},
+    runtime_component_manager::InstallProgress,
+    runtime_components::LocalInstallIndex,
+    runtime_packaging_shell::{
+        AndroidPackagingTemplateOverride, ensure_android_shell, local_template,
+    },
 };
 
 const RUNTIME_ARGUMENT_EXCLUSIONS: [&str; 4] = [
@@ -63,13 +69,6 @@ impl ArtifactKind {
             Self::Exe => "EXE",
         }
     }
-
-    const fn output_key(self) -> &'static str {
-        match self {
-            Self::Apk => "apk",
-            Self::Exe => "package_exe",
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -106,15 +105,11 @@ fn execute_package_job(spec: PackageJobSpec, sender: Sender<PackageTask>) {
     let mut task = spec.initial_task.clone();
     let started_at = timestamp();
     task.status = PackageTaskStatus::Running;
-    task.progress = None;
-    task.detail = format!(
-        "正在启动 {} {} 打包脚本",
-        spec.result.target_platform.display_label(),
-        spec.result.engine.label()
-    );
+    task.progress = Some(0.06);
+    task.detail = "正在检查打包壳".into();
     let _ = sender.send(task.clone());
 
-    let outcome = run_package_job(&spec, &started_at);
+    let outcome = run_package_job(&spec, &started_at, &sender, &mut task);
     let finished_at = timestamp();
     match outcome {
         Ok(completed) => {
@@ -128,30 +123,37 @@ fn execute_package_job(spec: PackageJobSpec, sender: Sender<PackageTask>) {
                     "artifactPath": path_text(&completed.artifact_path),
                     "artifactBytes": completed.artifact_bytes,
                     "artifactSha256": completed.sha256,
+                    "packaging": completed.packaging,
+                    "installerOpened": completed.installer_opened,
+                    "installerError": completed.installer_error,
                     "startedAt": started_at,
                     "finishedAt": finished_at,
                     "script": completed.script,
                     "exitCode": 0,
                     "commandOutputTail": completed.output_tail,
+                    "templateOverride": completed
+                        .template_override
+                        .as_ref()
+                        .map(AndroidPackagingTemplateOverride::to_contract_json),
                 }),
             )
-            .ok();
+            .map_err(|error| format!("安装包已生成，写入结果记录失败 {error}"));
             task.status = PackageTaskStatus::Succeeded;
             task.progress = Some(1.0);
-            task.detail = match result_path {
-                Some(path) => format!(
-                    "{} 已完成：{}（{:.1} MiB），结果记录：{}",
-                    completed.artifact_kind.label(),
-                    completed.artifact_path.display(),
-                    completed.artifact_bytes as f64 / 1_048_576.0,
-                    path.display()
+            task.detail = match (result_path, completed.installer_error) {
+                (Ok(_), _) if completed.installer_opened => {
+                    format!("{} 已完成，安装器已打开", completed.artifact_kind.label())
+                }
+                (Ok(_), Some(reason)) => format!(
+                    "安装包已保存到 {}，未打开安装器。{reason}",
+                    completed.artifact_path.display()
                 ),
-                None => format!(
-                    "{} 已完成：{}（{:.1} MiB）",
+                (Ok(_), None) => format!(
+                    "{} 已完成 · {}",
                     completed.artifact_kind.label(),
-                    completed.artifact_path.display(),
-                    completed.artifact_bytes as f64 / 1_048_576.0
+                    completed.artifact_path.display()
                 ),
+                (Err(error), _) => format!("{} · {error}", completed.artifact_path.display()),
             };
         }
         Err(failure) => {
@@ -168,13 +170,12 @@ fn execute_package_job(spec: PackageJobSpec, sender: Sender<PackageTask>) {
                     "script": failure.script,
                     "commandOutputTail": failure.output_tail,
                 }),
-            )
-            .ok();
+            );
             task.status = PackageTaskStatus::Failed;
             task.progress = Some(1.0);
             task.detail = match result_path {
-                Some(path) => format!("{}；失败记录：{}", failure.detail, path.display()),
-                None => failure.detail,
+                Ok(_) => failure.detail,
+                Err(error) => format!("{} · 无法保存失败记录 {error}", failure.detail),
             };
         }
     }
@@ -185,9 +186,13 @@ struct CompletedPackage {
     artifact_kind: ArtifactKind,
     artifact_path: PathBuf,
     artifact_bytes: u64,
-    sha256: String,
+    sha256: Option<String>,
+    packaging: Option<Value>,
+    installer_opened: bool,
+    installer_error: Option<String>,
     script: String,
     output_tail: String,
+    template_override: Option<AndroidPackagingTemplateOverride>,
 }
 
 #[derive(Debug)]
@@ -212,7 +217,40 @@ impl PackageFailure {
 fn run_package_job(
     spec: &PackageJobSpec,
     _started_at: &str,
+    sender: &Sender<PackageTask>,
+    task: &mut PackageTask,
 ) -> Result<CompletedPackage, PackageFailure> {
+    let template_override = ensure_android_packaging_shell(spec, task, sender)?;
+    task.progress = Some(0.45);
+    task.detail = "正在生成".into();
+    let _ = sender.send(task.clone());
+    if let Some(template) = template_override {
+        #[cfg(target_os = "android")]
+        let output = crate::android_host::package_downloads().map_err(PackageFailure::new)?;
+        #[cfg(not(target_os = "android"))]
+        let output = std::env::var_os("CODEXMAX_RELEASE_DIR")
+            .map(PathBuf::from)
+            .or_else(|| spec.request_path.parent().map(Path::to_owned))
+            .ok_or_else(|| PackageFailure::new("找不到安装包输出目录"))?;
+        let artifact = crate::android_package::export(spec, &template, &output, |value, detail| {
+            task.progress = Some(value);
+            task.detail = detail.to_owned();
+            let _ = sender.send(task.clone());
+        })
+        .map_err(|e| PackageFailure::new(format!("APK 打包失败 {e:#}")))?;
+        return Ok(CompletedPackage {
+            artifact_kind: ArtifactKind::Apk,
+            artifact_path: artifact.path,
+            artifact_bytes: artifact.bytes,
+            sha256: None,
+            packaging: Some(artifact.evidence),
+            installer_opened: artifact.installer_opened,
+            installer_error: artifact.installer_error,
+            script: "rust-android-packager".into(),
+            output_tail: String::new(),
+            template_override: Some(template),
+        });
+    }
     let plan = build_command_plan(spec)?;
     let artifact_kind = plan.artifact_kind;
     fs::create_dir_all(&plan.output_dir).map_err(|error| {
@@ -222,22 +260,18 @@ fn run_package_job(
         ))
     })?;
     let script_text = path_text(&plan.script);
-    let mut child = spawn_packager_process(&plan.args).map_err(|error| {
-        let mut failure = PackageFailure::new(format!("无法启动 PowerShell 打包进程：{error}"));
+    let child = spawn_packager_process(&plan.args).map_err(|error| {
+        let mut failure = PackageFailure::new(format!("无法启动 PowerShell 打包进程 {error}"));
         failure.script = Some(script_text.clone());
         failure
     })?;
-
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    if let Some(mut pipe) = child.stdout.take() {
-        let _ = pipe.read_to_end(&mut stdout);
-    }
-    if let Some(mut pipe) = child.stderr.take() {
-        let _ = pipe.read_to_end(&mut stderr);
-    }
-    let status = child.wait().map_err(|error| {
-        let mut failure = PackageFailure::new(format!("等待打包进程失败：{error}"));
+    // Drain stdout and stderr together so a verbose Gradle build cannot block.
+    let std::process::Output {
+        status,
+        stdout,
+        stderr,
+    } = child.wait_with_output().map_err(|error| {
+        let mut failure = PackageFailure::new(format!("等待打包进程失败 {error}"));
         failure.script = Some(script_text.clone());
         failure
     })?;
@@ -316,17 +350,17 @@ fn run_package_job(
         failure.output_tail = output_tail.clone();
         return Err(failure);
     }
-    let computed_sha256 = file_sha256(&artifact_path).map_err(|error| {
-        let mut failure = PackageFailure::new(format!(
-            "无法读取产物校验值 {}：{error}",
-            artifact_path.display()
-        ));
-        failure.exit_code = exit_code;
-        failure.script = Some(script_text.clone());
-        failure.output_tail = output_tail.clone();
-        failure
-    })?;
-    if let Some(reported_sha) = parsed.sha256.as_deref() {
+    let computed_sha256 = if let Some(reported_sha) = parsed.sha256.as_deref() {
+        let computed_sha256 = file_sha256(&artifact_path).map_err(|error| {
+            let mut failure = PackageFailure::new(format!(
+                "无法读取产物校验值 {}：{error}",
+                artifact_path.display()
+            ));
+            failure.exit_code = exit_code;
+            failure.script = Some(script_text.clone());
+            failure.output_tail = output_tail.clone();
+            failure
+        })?;
         if !reported_sha.eq_ignore_ascii_case(&computed_sha256) {
             let mut failure = PackageFailure::new(format!(
                 "产物 SHA-256 与脚本报告不一致：{}",
@@ -337,15 +371,84 @@ fn run_package_job(
             failure.output_tail = output_tail;
             return Err(failure);
         }
-    }
+        Some(computed_sha256)
+    } else {
+        None
+    };
     Ok(CompletedPackage {
         artifact_kind,
         artifact_path,
         artifact_bytes: metadata.len(),
         sha256: computed_sha256,
+        packaging: None,
+        installer_opened: false,
+        installer_error: None,
         script: script_text,
         output_tail,
+        template_override,
     })
+}
+
+/// Flutter `HomePage._openPackageDialog` resolves the Android packaging shell
+/// before generating the package: on an Android host targeting Android it
+/// checks the shell for the single selected ABI, downloads and verifies the
+/// component when missing, and reports progress on the package task.
+fn ensure_android_packaging_shell(
+    spec: &PackageJobSpec,
+    task: &mut PackageTask,
+    sender: &Sender<PackageTask>,
+) -> Result<Option<AndroidPackagingTemplateOverride>, PackageFailure> {
+    if spec.result.target_platform != RuntimePlatform::Android {
+        return Ok(None);
+    }
+    if spec.result.selected_android_abis.len() != 1 {
+        return Err(PackageFailure::new(
+            "Android 设备端打包必须只选择一个精确 ABI",
+        ));
+    }
+    let engine = spec.result.engine;
+    let abi = spec.result.selected_android_abis[0];
+    let support_root = LocalInstallIndex::default_root();
+    let local = local_template(&support_root, engine, abi).map_err(PackageFailure::new)?;
+    let device = PackageHost::current() == PackageHost::Android;
+    let snapshot = &spec.manifest["runtimeSettingsSnapshot"];
+    let glibc = snapshot["runtimeWineCompatibilityLayer"] == "wine9.2-glibc";
+    let explicit = std::env::var_os("GAMELAUNCHER_ANDROID_SHELL").is_some();
+    if !device
+        && !explicit
+        && !glibc
+        && (local.is_none()
+            || (engine.uses_wine_compatibility_runtime()
+                && snapshot["runtimeWineDirectXMode"] != "wined3d"))
+    {
+        return Ok(None);
+    }
+    let cancel = AtomicBool::new(false);
+    let mut progress = |update: InstallProgress| {
+        match update {
+            InstallProgress::Download {
+                received_bytes,
+                total_bytes,
+            } => {
+                let fraction = if total_bytes > 0 {
+                    (received_bytes as f64 / total_bytes as f64).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                task.progress = Some(0.08 + fraction as f32 * 0.3);
+                task.detail = format!("正在下载并校验 {} 打包壳", engine.label());
+            }
+            InstallProgress::Verifying => {
+                task.progress = Some(0.38);
+                task.detail = format!("正在校验 {} 打包壳", engine.label());
+            }
+        }
+        let _ = sender.send(task.clone());
+    };
+    let template_override =
+        ensure_android_shell(&support_root, engine, abi, local, &cancel, &mut progress)
+            .map_err(PackageFailure::new)?;
+    Ok(Some(template_override))
 }
 
 fn spawn_packager_process(args: &[String]) -> std::io::Result<std::process::Child> {
@@ -690,6 +793,56 @@ fn find_packaging_script(relative: &str) -> Option<PathBuf> {
 
 fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// Headless entry for the same validated editor results that drive the UI.
+/// The input never selects a script or executable. Those come from the target plan.
+pub fn run_package_file(path: &Path) -> anyhow::Result<()> {
+    use crate::package_editor::prepare_package_request_for_host;
+    let bytes = fs::read(path)?;
+    let result: PackageGameEditorResult = serde_json::from_slice(&bytes)?;
+    let prepared = prepare_package_request_for_host(
+        &result,
+        &result.runtime_settings,
+        OffsetDateTime::now_utc(),
+        PackageHost::current(),
+    )?;
+    let output = std::env::var_os("GAMELAUNCHER_REQUEST_DIRECTORY")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| path.parent().unwrap_or(Path::new(".")).to_owned());
+    let written = prepared.write_atomic(&output)?;
+    println!("request={}", written.request_path.display());
+    let task = PackageTask {
+        id: OffsetDateTime::now_utc().unix_timestamp_nanos() as u64,
+        title: written.manifest["packageGameTitle"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        status: PackageTaskStatus::Queued,
+        progress: Some(0.05),
+        detail: String::new(),
+    };
+    let receiver = spawn_package_job(PackageJobSpec {
+        initial_task: task,
+        request_path: written.request_path,
+        manifest: written.manifest,
+        result,
+    })?;
+    for update in receiver {
+        println!(
+            "{}  {:.0}%  {}",
+            update.status.label(),
+            update.progress.unwrap_or(0.0) * 100.0,
+            update.detail
+        );
+        if update.status == PackageTaskStatus::Succeeded {
+            return Ok(());
+        }
+        if update.status == PackageTaskStatus::Failed {
+            anyhow::bail!("{}", update.detail)
+        }
+    }
+    anyhow::bail!("打包线程已退出，未返回产物")
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Rust port of the Flutter runtime-component resolve/download/install path.
 //!
-//! The manager accepts only HTTPS manifests and artifacts, validates manifest
+//! The manager accepts local file pairs or HTTPS downloads, validates manifest
 //! identity against the catalogue, limits archive traversal and extraction,
 //! verifies the downloaded byte count, and writes the same installed manifest
 //! layout used by the Flutter client.
@@ -14,6 +14,7 @@ use std::{
 };
 
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use url::Url;
 use zip::ZipArchive;
 
@@ -33,6 +34,31 @@ pub struct InstallRequest {
     pub source: RuntimeComponentSource,
     pub manifest_url: Option<String>,
     pub force_reinstall: bool,
+}
+
+/// Target platform and ABI of an install. Flutter's `RuntimeComponentManager`
+/// accepts `targetPlatformOverride` / `targetAbiOverride` so packaging shells
+/// can be resolved for the ABI being packaged instead of the running host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallTarget {
+    pub platform: RuntimePlatform,
+    pub abi: String,
+}
+
+impl InstallTarget {
+    pub fn windows_x64() -> Self {
+        Self {
+            platform: RuntimePlatform::Windows,
+            abi: "x64".into(),
+        }
+    }
+
+    pub fn android(abi: &str) -> Self {
+        Self {
+            platform: RuntimePlatform::Android,
+            abi: abi.into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +100,7 @@ impl VersionStatus {
 
 #[derive(Clone, Debug)]
 struct RuntimeArtifact {
+    sha256: Option<String>,
     platform: String,
     abi: String,
     format: String,
@@ -107,13 +134,37 @@ pub fn install_component(
     support_root: &Path,
     request: &InstallRequest,
     cancel: &AtomicBool,
+    progress: impl FnMut(InstallProgress),
+) -> Result<InstallOutcome, String> {
+    let (platform, abi) = crate::runtime_components::client_target();
+    install_component_for_target(
+        support_root,
+        request,
+        &InstallTarget {
+            platform,
+            abi: abi.to_owned(),
+        },
+        cancel,
+        progress,
+    )
+}
+
+pub fn install_component_for_target(
+    support_root: &Path,
+    request: &InstallRequest,
+    target_spec: &InstallTarget,
+    cancel: &AtomicBool,
     mut progress: impl FnMut(InstallProgress),
 ) -> Result<InstallOutcome, String> {
     cancelled(cancel)?;
     let descriptor = component(&request.component_id)
         .ok_or_else(|| format!("未知运行组件：{}", request.component_id))?;
-    if !descriptor.supports_platform(RuntimePlatform::Windows) {
-        return Err(format!("{} 不支持 Windows 客户端", descriptor.display_name));
+    if !descriptor.supports_platform(target_spec.platform) {
+        return Err(format!(
+            "{} 不支持 {} 客户端",
+            descriptor.display_name,
+            target_spec.platform.wire_name()
+        ));
     }
     if let Some(blocker) = descriptor.blocker {
         return Err(format!(
@@ -123,15 +174,16 @@ pub fn install_component(
     }
 
     let resolved = resolve_component(descriptor, request)?;
-    let artifact = select_artifact(&resolved)?;
-    if artifact.format != "zip" {
-        return Err(format!(
-            "{} 的 {} 包格式尚不支持原生安装",
-            descriptor.display_name, artifact.format
-        ));
-    }
-    let target = component_directory(support_root, descriptor, &resolved);
-    if !request.force_reinstall && installed_is_usable(&target) {
+    let artifact = select_artifact_for_target(&resolved, target_spec)?;
+    let target = component_directory(support_root, descriptor, &resolved, target_spec);
+    if !request.force_reinstall
+        && installed_is_usable(&target)
+        && (artifact.format == "zip"
+            || target
+                .join(&artifact.file_name)
+                .metadata()
+                .is_ok_and(|file| file.is_file() && file.len() == artifact.size_bytes))
+    {
         progress(InstallProgress::Download {
             received_bytes: artifact.size_bytes,
             total_bytes: artifact.size_bytes,
@@ -159,10 +211,94 @@ pub fn install_component(
         &resolved,
         &target,
         &archive,
+        target_spec,
         cancel,
     );
-    let _ = fs::remove_file(&archive);
+    if let Err(e) = fs::remove_file(&archive) {
+        return Err(format!("无法清理组件下载文件 {} {e}", archive.display()));
+    }
     result
+}
+
+/// Local imports use the same manifest contract and staged installer as a
+/// download. The original file is never opened for writing or moved.
+pub fn import_local_component(
+    support_root: &Path,
+    component_id: &str,
+    manifest_path: &Path,
+    artifact_path: &Path,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(InstallProgress),
+) -> Result<InstallOutcome, String> {
+    cancelled(cancel)?;
+    let descriptor =
+        component(component_id).ok_or_else(|| format!("未知运行组件。{component_id}"))?;
+    let (platform, abi) = crate::runtime_components::client_target();
+    if !descriptor.supports_platform(platform) {
+        return Err(format!("{} 不支持当前平台。", descriptor.display_name));
+    }
+    let target_spec = InstallTarget {
+        platform,
+        abi: abi.to_owned(),
+    };
+    let manifest_file = local_file(manifest_path, "清单")?;
+    let mut json = Vec::new();
+    manifest_file
+        .take(MAX_MANIFEST_BYTES + 1)
+        .read_to_end(&mut json)
+        .map_err(|error| format!("读取本地组件清单失败。{error}"))?;
+    if json.is_empty() || json.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err("本地组件清单大小无效。".into());
+    }
+    let value =
+        serde_json::from_slice(&json).map_err(|error| format!("无法解析组件清单。{error}"))?;
+    let manifest = validate_manifest(descriptor, value)?;
+    let artifact = select_artifact_for_target(&manifest, &target_spec)?;
+    let target = component_directory(support_root, descriptor, &manifest, &target_spec);
+    let source = local_file(artifact_path, "组件")?;
+    let actual = source.metadata().map_err(|error| error.to_string())?.len();
+    if actual != artifact.size_bytes {
+        return Err(format!(
+            "本地组件需要 {} 字节，所选文件为 {actual} 字节。",
+            artifact.size_bytes
+        ));
+    }
+    let imports = support_root.join("components").join(".imports");
+    fs::create_dir_all(&imports).map_err(|error| format!("创建导入目录失败。{error}"))?;
+    let mut verified = tempfile::NamedTempFile::new_in(&imports)
+        .map_err(|error| format!("创建导入临时文件失败。{error}"))?;
+    copy_payload(
+        source,
+        verified.as_file_mut(),
+        &artifact,
+        cancel,
+        &mut progress,
+    )?;
+    cancelled(cancel)?;
+    progress(InstallProgress::Verifying);
+    let result = install_archive(
+        support_root,
+        descriptor,
+        &manifest,
+        &target,
+        verified.path(),
+        &target_spec,
+        cancel,
+    );
+    verified
+        .close()
+        .map_err(|error| format!("清理导入临时文件失败。{error}"))?;
+    result
+}
+
+fn local_file(path: &Path, label: &str) -> Result<File, String> {
+    let info = path
+        .symlink_metadata()
+        .map_err(|error| format!("无法读取本地{label}。{error}"))?;
+    if !info.is_file() {
+        return Err(format!("本地{label}必须是普通文件，不能是目录或链接。"));
+    }
+    File::open(path).map_err(|error| format!("无法打开本地{label}。{error}"))
 }
 
 pub fn uninstall_component(support_root: &Path, component_id: &str) -> Result<bool, String> {
@@ -243,6 +379,7 @@ fn resolve_component(
             runner_api: descriptor.runner_api.into(),
             tested_targets: vec![("windows".into(), "x64".into())],
             artifacts: vec![RuntimeArtifact {
+                sha256: Some(release.sha256.into()),
                 platform: "windows".into(),
                 abi: "x64".into(),
                 format: "zip".into(),
@@ -537,7 +674,14 @@ fn validate_manifest(
         if !valid_file_name(&file_name) {
             return Err("artifact.fileName 必须是安全的基础文件名".into());
         }
+        let sha256 = optional_string(artifact_map.get("sha256"), "artifact.sha256")?;
+        if let Some(hash) = &sha256
+            && (hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            return Err("组件清单中的 SHA-256 格式无效。".into());
+        }
         artifacts.push(RuntimeArtifact {
+            sha256,
             platform,
             abi,
             format,
@@ -612,19 +756,24 @@ fn validate_descriptor_contract(
     Ok(manifest)
 }
 
-fn select_artifact(manifest: &RuntimeManifest) -> Result<RuntimeArtifact, String> {
-    let exact = manifest
-        .artifacts
-        .iter()
-        .find(|artifact| artifact.platform == "windows" && artifact.abi == "x64");
+fn select_artifact_for_target(
+    manifest: &RuntimeManifest,
+    target: &InstallTarget,
+) -> Result<RuntimeArtifact, String> {
+    let exact = manifest.artifacts.iter().find(|artifact| {
+        artifact.platform == target.platform.wire_name() && artifact.abi == target.abi
+    });
     let portable = manifest
         .artifacts
         .iter()
         .find(|artifact| artifact.platform == "any" && artifact.abi == "universal");
     exact.or(portable).cloned().ok_or_else(|| {
         format!(
-            "{}@{} 没有适用于 windows/x64 的构件",
-            manifest.id, manifest.version
+            "{}@{} 没有适用于 {}/{} 的构件",
+            manifest.id,
+            manifest.version,
+            target.platform.wire_name(),
+            target.abi
         )
     })
 }
@@ -660,14 +809,7 @@ fn download_artifact(
     }
     let mut errors = Vec::new();
     for candidate in candidates {
-        match download_to_file(
-            &agent,
-            &candidate,
-            &temporary,
-            artifact.size_bytes,
-            cancel,
-            progress,
-        ) {
+        match download_to_file(&agent, &candidate, &temporary, artifact, cancel, progress) {
             Ok(()) => return Ok(temporary),
             Err(error) => {
                 let _ = fs::remove_file(&temporary);
@@ -689,10 +831,11 @@ fn download_to_file(
     agent: &ureq::Agent,
     raw: &str,
     destination: &Path,
-    expected_bytes: u64,
+    artifact: &RuntimeArtifact,
     cancel: &AtomicBool,
     progress: &mut impl FnMut(InstallProgress),
 ) -> Result<(), String> {
+    let expected_bytes = artifact.size_bytes;
     let response = open_validated(agent, raw)?;
     if let Some(length) = response
         .header("content-length")
@@ -703,9 +846,21 @@ fn download_to_file(
             "响应体积 {length} B 超过清单声明的 {expected_bytes} B"
         ));
     }
-    let mut reader = response.into_reader();
+    let reader = response.into_reader();
     let mut file =
-        File::create(destination).map_err(|error| format!("无法创建下载临时文件：{error}"))?;
+        File::create(destination).map_err(|error| format!("无法创建组件临时文件：{error}"))?;
+    copy_payload(reader, &mut file, artifact, cancel, progress)
+}
+
+fn copy_payload(
+    mut reader: impl Read,
+    file: &mut File,
+    artifact: &RuntimeArtifact,
+    cancel: &AtomicBool,
+    progress: &mut impl FnMut(InstallProgress),
+) -> Result<(), String> {
+    let expected_bytes = artifact.size_bytes;
+    let mut digest = artifact.sha256.as_ref().map(|_| Sha256::new());
     let mut bytes = 0_u64;
     let mut last_reported = 0_u64;
     let mut buffer = [0_u8; 64 * 1024];
@@ -717,16 +872,19 @@ fn download_to_file(
         cancelled(cancel)?;
         let read = reader
             .read(&mut buffer)
-            .map_err(|error| format!("读取下载数据失败：{error}"))?;
+            .map_err(|error| format!("读取组件文件失败：{error}"))?;
         if read == 0 {
             break;
         }
         bytes = bytes.saturating_add(read as u64);
         if bytes > expected_bytes {
-            return Err(format!("下载内容超过清单声明的 {expected_bytes} B"));
+            return Err(format!("组件大小超过清单声明的 {expected_bytes} B"));
+        }
+        if let Some(digest) = &mut digest {
+            digest.update(&buffer[..read]);
         }
         file.write_all(&buffer[..read])
-            .map_err(|error| format!("写入下载临时文件失败：{error}"))?;
+            .map_err(|error| format!("写入组件临时文件失败：{error}"))?;
         if bytes.saturating_sub(last_reported) >= 64 * 1024 || bytes == expected_bytes {
             progress(InstallProgress::Download {
                 received_bytes: bytes,
@@ -736,16 +894,17 @@ fn download_to_file(
         }
     }
     file.flush()
-        .map_err(|error| format!("刷新下载临时文件失败：{error}"))?;
+        .map_err(|error| format!("刷新组件临时文件失败：{error}"))?;
     if bytes != expected_bytes {
         return Err(format!(
-            "下载体积不匹配：需要 {expected_bytes} B，实际收到 {bytes} B"
+            "组件大小不匹配：需要 {expected_bytes} B，实际收到 {bytes} B"
         ));
     }
-    progress(InstallProgress::Download {
-        received_bytes: bytes,
-        total_bytes: expected_bytes,
-    });
+    if let (Some(digest), Some(expected)) = (digest, &artifact.sha256)
+        && !expected.eq_ignore_ascii_case(&format!("{:x}", digest.finalize()))
+    {
+        return Err("组件文件与清单中的 SHA-256 不匹配。".into());
+    }
     Ok(())
 }
 
@@ -755,24 +914,28 @@ fn install_archive(
     manifest: &RuntimeManifest,
     target: &Path,
     archive_path: &Path,
+    target_spec: &InstallTarget,
     cancel: &AtomicBool,
 ) -> Result<InstallOutcome, String> {
-    let artifact = select_artifact(manifest)?;
+    let artifact = select_artifact_for_target(manifest, target_spec)?;
     let parent = target
         .parent()
         .ok_or_else(|| "运行组件目标目录无效".to_owned())?;
     fs::create_dir_all(parent).map_err(|error| format!("无法创建组件目录：{error}"))?;
-    let staging = parent.join(format!(
-        "{}.installing-{}-{}",
-        target
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("component"),
-        std::process::id(),
-        nonce()
-    ));
-    fs::create_dir(&staging).map_err(|error| format!("无法创建安装暂存目录：{error}"))?;
-    let result = (|| -> Result<(), String> {
+    let scope = support_root.canonicalize().map_err(|e| e.to_string())?;
+    let actual_parent = parent.canonicalize().map_err(|e| e.to_string())?;
+    if !actual_parent.starts_with(scope)
+        || target != component_directory(support_root, descriptor, manifest, target_spec)
+    {
+        return Err("组件目录不在所选安装位置".into());
+    }
+    let stage = tempfile::Builder::new()
+        .prefix(".install-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
+    let staging = stage.path();
+    cancelled(cancel)?;
+    if artifact.format == "zip" {
         let file =
             File::open(archive_path).map_err(|error| format!("无法打开下载归档：{error}"))?;
         let mut archive =
@@ -844,47 +1007,76 @@ fn install_archive(
                 ));
             }
         }
-        let installed_manifest = json!({
-            "schemaVersion": 2,
-            "id": manifest.id,
-            "kind": manifest.kind,
-            "version": manifest.version,
-            "platform": artifact.platform,
-            "abi": artifact.abi,
-            "payloadClass": manifest.payload_class,
-            "runnerApi": manifest.runner_api,
-            "requires": manifest.requires,
-            "installedAt": rfc3339_now(),
-        });
-        let manifest_bytes = serde_json::to_vec_pretty(&installed_manifest)
-            .map_err(|error| format!("序列化安装记录失败：{error}"))?;
-        fs::write(staging.join("installed-manifest.json"), manifest_bytes)
-            .map_err(|error| format!("写入安装记录失败：{error}"))?;
-        if target.exists() {
-            if fs::symlink_metadata(target)
-                .map(|metadata| metadata.file_type().is_symlink())
-                .unwrap_or(false)
-            {
-                return Err("拒绝替换链接形式的运行组件目录".into());
+    } else {
+        if artifact.format == "apk" {
+            let mut apk = ZipArchive::new(File::open(archive_path).map_err(|e| e.to_string())?)
+                .map_err(|e| format!("打包壳不是有效 APK {e}"))?;
+            for name in ["AndroidManifest.xml", "resources.arsc", "classes.dex"] {
+                let entry = apk
+                    .by_name(name)
+                    .map_err(|_| format!("打包壳缺少 {name}"))?;
+                if entry.size() == 0 {
+                    return Err(format!("打包壳包含空文件 {name}"));
+                }
             }
-            fs::remove_dir_all(target).map_err(|error| format!("替换旧运行组件失败：{error}"))?;
         }
-        fs::rename(&staging, target).map_err(|error| format!("安装运行组件失败：{error}"))?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_dir_all(&staging);
+        let copied = fs::copy(archive_path, staging.join(&artifact.file_name))
+            .map_err(|e| format!("写入组件失败 {e}"))?;
+        if copied != artifact.size_bytes || copied > artifact.max_installed_bytes {
+            return Err(format!(
+                "组件体积与清单不符，应为 {} B，实际 {copied} B",
+                artifact.size_bytes
+            ));
+        }
     }
-    result.map(|_| InstallOutcome {
-        version: manifest.version.clone(),
-        directory: target.to_path_buf(),
-        reused: false,
-    })?;
-    let target_inside_root = target.starts_with(support_root);
-    if !target_inside_root || !installed_is_usable(target) {
-        return Err("安装完成后未找到可用的载荷文件".into());
+    cancelled(cancel)?;
+    let mut record = json!({
+        "schemaVersion":2,"id":manifest.id,"kind":manifest.kind,"version":manifest.version,
+        "platform":artifact.platform,"abi":artifact.abi,"format":artifact.format,
+        "payloadClass":manifest.payload_class,"runnerApi":manifest.runner_api,"requires":manifest.requires,
+        "sourceAssetUrl":artifact.url,"sizeBytes":artifact.size_bytes,"installedAt":rfc3339_now(),
+    });
+    if let Some(hash) = artifact.sha256 {
+        record["sha256"] = Value::String(hash);
     }
-    let _ = descriptor;
+    fs::write(
+        staging.join("installed-manifest.json"),
+        serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("写入组件安装记录失败 {e}"))?;
+    if !installed_is_usable(staging) {
+        return Err("组件没有可用的载荷文件".into());
+    }
+    let old = parent.join(format!(".previous-{}-{}", descriptor.id, nonce()));
+    let replacing = target.try_exists().map_err(|e| e.to_string())?;
+    if replacing {
+        if target
+            .symlink_metadata()
+            .map_err(|e| e.to_string())?
+            .file_type()
+            .is_symlink()
+            || target.canonicalize().map_err(|e| e.to_string())?.parent()
+                != Some(actual_parent.as_path())
+        {
+            return Err("拒绝替换链接形式的运行组件目录".into());
+        }
+        fs::rename(target, &old).map_err(|e| format!("保留已安装组件失败 {e}"))?;
+    }
+    if let Err(error) = fs::rename(staging, target) {
+        if replacing {
+            fs::rename(&old, target).map_err(|e| {
+                format!(
+                    "更新失败 {error}，恢复失败 {e}，原组件位于 {}",
+                    old.display()
+                )
+            })?;
+        }
+        return Err(format!("安装组件失败 {error}"));
+    }
+    let _committed = stage.keep();
+    if replacing {
+        fs::remove_dir_all(&old).map_err(|e| format!("组件已安装，但旧版目录清理失败 {e}"))?;
+    }
     Ok(InstallOutcome {
         version: manifest.version.clone(),
         directory: target.to_path_buf(),
@@ -896,14 +1088,15 @@ fn component_directory(
     support_root: &Path,
     descriptor: &RuntimeComponentDescriptor,
     manifest: &RuntimeManifest,
+    target: &InstallTarget,
 ) -> PathBuf {
     support_root
         .join("components")
         .join(descriptor.kind.wire_name())
         .join(descriptor.id)
         .join(&manifest.version)
-        .join("windows")
-        .join("x64")
+        .join(target.platform.wire_name())
+        .join(&target.abi)
 }
 
 fn installed_is_usable(directory: &Path) -> bool {
@@ -1200,7 +1393,15 @@ mod tests {
     #[test]
     fn manifest_contract_and_target_selection_reject_mismatches() {
         let manifest = validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
-        assert_eq!(select_artifact(&manifest).unwrap().file_name, "krkr.zip");
+        assert_eq!(
+            select_artifact_for_target(&manifest, &InstallTarget::windows_x64())
+                .unwrap()
+                .file_name,
+            "krkr.zip"
+        );
+        assert!(
+            select_artifact_for_target(&manifest, &InstallTarget::android("arm64-v8a")).is_err()
+        );
         let mut wrong = manifest_json();
         wrong["runnerApi"] = json!("other-v1");
         assert!(validate_manifest(descriptor(), wrong).is_err());
@@ -1213,7 +1414,8 @@ mod tests {
     fn install_archive_writes_flutter_compatible_manifest_and_payload() {
         let root = isolated_root();
         let manifest = validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
-        let target = component_directory(&root, descriptor(), &manifest);
+        let windows = InstallTarget::windows_x64();
+        let target = component_directory(&root, descriptor(), &manifest, &windows);
         let archive = archive_with(&[
             ("bin/krkr.exe", b"MZ-fixture-binary"),
             ("data/runtime.txt", b"runtime payload"),
@@ -1224,6 +1426,7 @@ mod tests {
             &manifest,
             &target,
             &archive,
+            &windows,
             &AtomicBool::new(false),
         )
         .expect("install archive");
@@ -1243,7 +1446,8 @@ mod tests {
     fn install_archive_rejects_path_traversal_and_cancel() {
         let root = isolated_root();
         let manifest = validate_manifest(descriptor(), manifest_json()).expect("valid manifest");
-        let target = component_directory(&root, descriptor(), &manifest);
+        let windows = InstallTarget::windows_x64();
+        let target = component_directory(&root, descriptor(), &manifest, &windows);
         let archive = archive_with(&[("../escape.txt", b"no")]);
         assert!(
             install_archive(
@@ -1252,6 +1456,7 @@ mod tests {
                 &manifest,
                 &target,
                 &archive,
+                &windows,
                 &AtomicBool::new(false),
             )
             .is_err()

@@ -1,4 +1,4 @@
-//! Screen translation image preparation, provider requests and Windows OCR.
+//! Screen translation image preparation, provider requests and offline platform OCR.
 
 use std::io::Read;
 
@@ -759,11 +759,13 @@ fn base64_encode(bytes: &[u8]) -> String {
 }
 
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(target_os = "android", derive(serde::Deserialize))]
 struct LocalOcrResult {
     regions: Vec<LocalOcrRegion>,
 }
 
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(target_os = "android", derive(serde::Deserialize))]
 struct LocalOcrRegion {
     x: f64,
     y: f64,
@@ -771,6 +773,10 @@ struct LocalOcrRegion {
     height: f64,
     text: String,
     confidence: f64,
+}
+
+pub(crate) fn ensure_local_ocr(source_language: &str) -> Result<(), String> {
+    local_ocr::ensure_available(source_language.trim())
 }
 
 #[cfg(windows)]
@@ -791,9 +797,22 @@ mod local_ocr {
         if jpeg_bytes.is_empty() || jpeg_bytes.len() > 4 * 1024 * 1024 {
             return Err("本机 OCR 输入图片为空或超过 4 MiB。".into());
         }
+        with_engine(source_language, |engine| {
+            recognize_inner(jpeg_bytes, engine)
+        })
+    }
+
+    pub fn ensure_available(source_language: &str) -> Result<(), String> {
+        with_engine(source_language, |_| Ok(()))
+    }
+
+    fn with_engine<T>(
+        source_language: &str,
+        operation: impl FnOnce(OcrEngine) -> Result<T, String>,
+    ) -> Result<T, String> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let should_uninitialize = initialized.is_ok();
-        let result = recognize_inner(jpeg_bytes, source_language);
+        let result = create_engine(source_language).and_then(operation);
         if should_uninitialize {
             unsafe {
                 CoUninitialize();
@@ -802,8 +821,7 @@ mod local_ocr {
         result
     }
 
-    fn recognize_inner(jpeg_bytes: &[u8], source_language: &str) -> Result<LocalOcrResult, String> {
-        let engine = create_engine(source_language)?;
+    fn recognize_inner(jpeg_bytes: &[u8], engine: OcrEngine) -> Result<LocalOcrResult, String> {
         let stream =
             InMemoryRandomAccessStream::new().map_err(|_| "本机 OCR 模型不可用。".to_owned())?;
         let writer = DataWriter::CreateDataWriter(&stream)
@@ -985,9 +1003,39 @@ mod local_ocr {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "android")]
 mod local_ocr {
     use super::LocalOcrResult;
+
+    pub fn ensure_available(source_language: &str) -> Result<(), String> {
+        crate::android_host::check_ocr_language(source_language)
+    }
+
+    pub fn recognize(jpeg_bytes: &[u8], source_language: &str) -> Result<LocalOcrResult, String> {
+        let response = crate::android_host::recognize_screen(jpeg_bytes, source_language)?;
+        let value: serde_json::Value =
+            serde_json::from_str(&response).map_err(|_| "本机 OCR 返回格式无效。".to_owned())?;
+        if let Some(code) = value["error"].as_str() {
+            let message = match code {
+                "local_ocr_image_invalid" => "本机 OCR 无法读取这张图片。",
+                "local_ocr_language_unavailable" => "本机未安装所选语言的 OCR 模型。",
+                "local_ocr_empty" => "本机 OCR 未识别到带坐标的文字。",
+                "local_ocr_cancelled" => "已取消本机 OCR。",
+                _ => "本机 OCR 执行失败。",
+            };
+            return Err(message.to_owned());
+        }
+        serde_json::from_value(value).map_err(|_| "本机 OCR 返回的文字区域无效。".to_owned())
+    }
+}
+
+#[cfg(not(any(windows, target_os = "android")))]
+mod local_ocr {
+    use super::LocalOcrResult;
+
+    pub fn ensure_available(_source_language: &str) -> Result<(), String> {
+        Err("当前平台未提供本机 OCR。".into())
+    }
 
     pub fn recognize(_jpeg_bytes: &[u8], _source_language: &str) -> Result<LocalOcrResult, String> {
         Err("当前平台未提供本机 OCR。".into())

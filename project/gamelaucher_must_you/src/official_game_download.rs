@@ -1671,15 +1671,15 @@ pub fn extract_zip_for_import(
         .and_then(|stem| stem.to_str())
         .map(safe_filename)
         .unwrap_or_else(|| "archive-game".into());
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis())
-        .unwrap_or_default();
-    let target = extraction_root.join(format!("{base_name}-{nonce}"));
-    if target.exists() {
-        fs::remove_dir_all(&target).map_err(|error| error.to_string())?;
-    }
-    fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+    fs::create_dir_all(extraction_root).map_err(|error| error.to_string())?;
+    let root = extraction_root.canonicalize().map_err(|error| error.to_string())?;
+    // An import and a package job can start in the same millisecond. Reserve
+    // a new directory atomically rather than replacing another job's files.
+    let target = tempfile::Builder::new()
+        .prefix(&format!("{base_name}-"))
+        .tempdir_in(&root)
+        .map_err(|error| error.to_string())?
+        .keep();
     let result = (|| -> Result<(), String> {
         let mut seen = std::collections::HashSet::new();
         for index in 0..archive.len() {
@@ -1699,7 +1699,7 @@ pub fn extract_zip_for_import(
                 .parent()
                 .ok_or_else(|| format!("ZIP 包含非法路径：{entry_name}"))?;
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-            let mut output_file = File::create(&output).map_err(|error| error.to_string())?;
+            let mut output_file = File::create_new(&output).map_err(|error| error.to_string())?;
             let expected = entry.size();
             let copied =
                 std::io::copy(&mut entry, &mut output_file).map_err(|error| error.to_string())?;
@@ -1711,7 +1711,11 @@ pub fn extract_zip_for_import(
         Ok(())
     })();
     if let Err(error) = result {
-        let _ = fs::remove_dir_all(&target);
+        let actual = target.canonicalize().map_err(|e| format!("{error}。无法确认解压目录 {e}"))?;
+        if target.parent() != Some(root.as_path()) || actual != target {
+            return Err(format!("{error}。解压目录已变更，未自动清理"));
+        }
+        fs::remove_dir_all(&target).map_err(|e| format!("{error}。清理解压目录失败 {e}"))?;
         return Err(error);
     }
     Ok(target)

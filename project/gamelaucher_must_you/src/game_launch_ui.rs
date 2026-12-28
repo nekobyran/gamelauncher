@@ -40,6 +40,14 @@ pub struct GameLaunchUi {
 
 impl GameLaunchUi {
     pub fn new(game: &GameEntry, pc_settings: &PcEngineSettings) -> Self {
+        Self::new_with_viewport(game, pc_settings, (1280, 820))
+    }
+
+    pub fn new_with_viewport(
+        game: &GameEntry,
+        pc_settings: &PcEngineSettings,
+        viewport: (u32, u32),
+    ) -> Self {
         let config = GameLaunchConfig::from_game_with_pc_settings(game, pc_settings);
         let settings = AppSettings::load();
         let virtual_controls_label = settings.virtual_controls_label();
@@ -223,7 +231,13 @@ impl GameLaunchUi {
             ..RuntimeOverlayInfo::default()
         };
         let krkr = config.embedded_engine.clone().map(|embedded| {
-            KrkrRuntimeUi::new(&config, embedded, settings.clone(), overlay_info.clone())
+            KrkrRuntimeUi::new(
+                &config,
+                embedded,
+                settings.clone(),
+                overlay_info.clone(),
+                viewport,
+            )
         });
         let session = krkr.is_none().then(|| GameLaunchSession::start(config));
         Self {

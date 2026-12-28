@@ -1364,7 +1364,7 @@ pub fn validate_profile_actions(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PointerAction {
+pub(crate) enum PointerAction {
     None,
     RelativeTapClick,
     RelativeHover,
@@ -1374,7 +1374,7 @@ enum PointerAction {
     Scroll,
 }
 
-fn resolve_pointer_action(action: &str) -> PointerAction {
+pub(crate) fn resolve_pointer_action(action: &str) -> PointerAction {
     match normalize_action_token(action).as_str() {
         "mouserelative" | "trackpad" => PointerAction::RelativeTapClick,
         "mousehover" | "mouserelativenoclick" | "mousemoveonly" => PointerAction::RelativeHover,

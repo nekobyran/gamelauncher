@@ -5,13 +5,14 @@
 use std::{
     mem::ManuallyDrop,
     path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering},
     sync::{Mutex, OnceLock},
 };
 
 use crate::engine_status::AndroidPackageProbe;
 use jni::{
     JNIEnv, JavaVM,
-    objects::{GlobalRef, JObject, JString, JValue},
+    objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue},
     sys::{jint, jobject},
 };
 
@@ -21,6 +22,9 @@ struct ActivityState {
 }
 
 static ACTIVITY: OnceLock<Mutex<Option<ActivityState>>> = OnceLock::new();
+static WALLPAPER_ACCENT: AtomicU32 = AtomicU32::new(0);
+static UI_MODE: AtomicU32 = AtomicU32::new(0);
+static SYSTEM_API: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AndroidLaunchResult {
@@ -52,7 +56,67 @@ pub fn install(app: &rustui::platform::AndroidApp) -> Result<(), String> {
         vm: vm_ptr,
         activity,
     });
+    drop(slot);
+    refresh_appearance();
     Ok(())
+}
+
+// Cache the system resources at Activity boundaries. Theme generation and
+// layout can run several times in a frame and must not attach a JVM thread.
+pub fn refresh_appearance() {
+    let result = with_activity(|env, activity| {
+        let resources = env
+            .call_method(
+                activity,
+                "getResources",
+                "()Landroid/content/res/Resources;",
+                &[],
+            )?
+            .l()?;
+        let config = env
+            .call_method(
+                resources,
+                "getConfiguration",
+                "()Landroid/content/res/Configuration;",
+                &[],
+            )?
+            .l()?;
+        let mode = env.get_field(config, "uiMode", "I")?.i()?;
+        let sdk = env
+            .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+            .i()?;
+        let accent = if sdk >= 31 {
+            let id = env
+                .get_static_field("android/R$color", "system_accent1_600", "I")?
+                .i()?;
+            env.call_method(activity, "getColor", "(I)I", &[JValue::Int(id)])?
+                .i()?
+        } else {
+            0
+        };
+        Ok((mode as u32, accent as u32, sdk as u32))
+    });
+    match result {
+        Ok((mode, accent, sdk)) => {
+            UI_MODE.store(mode, Ordering::Relaxed);
+            SYSTEM_API.store(sdk, Ordering::Relaxed);
+            WALLPAPER_ACCENT.store(accent, Ordering::Relaxed);
+        }
+        Err(error) => eprintln!("Android appearance unavailable: {error}"),
+    }
+}
+
+pub fn legacy_status_bar() -> bool {
+    matches!(SYSTEM_API.load(Ordering::Relaxed), 1..=34)
+}
+
+pub fn wallpaper_accent() -> Option<[u8; 3]> {
+    let [a, r, g, b] = WALLPAPER_ACCENT.load(Ordering::Relaxed).to_be_bytes();
+    (a != 0).then_some([r, g, b])
+}
+
+pub fn prefers_dark() -> bool {
+    UI_MODE.load(Ordering::Relaxed) & 0x30 == 0x20
 }
 
 fn with_activity<T>(
@@ -65,10 +129,12 @@ fn with_activity<T>(
         .as_ref()
         .ok_or_else(|| "Android Activity host is not installed".to_owned())?;
     let vm = unsafe { JavaVM::from_raw(state.vm as *mut _) }.map_err(|error| error.to_string())?;
+    let activity = state.activity.clone();
+    drop(slot);
     let mut env = vm
         .attach_current_thread()
         .map_err(|error| error.to_string())?;
-    let result = env.with_local_frame(24, |env| operation(env, &state.activity));
+    let result = env.with_local_frame(24, |env| operation(env, &activity));
     if result.is_err() && env.exception_check().unwrap_or(false) {
         let _ = env.exception_clear();
     }
@@ -104,6 +170,145 @@ pub fn external_files_dir() -> Result<Option<PathBuf>, String> {
         let value = env.get_string(&text)?;
         Ok(Some(PathBuf::from(String::from(value))))
     })
+}
+
+pub fn native_library_dir() -> Result<PathBuf, String> {
+    let value = with_activity(|env, activity| {
+        let result = env
+            .call_method(
+                activity,
+                "rustUiNativeLibraryDir",
+                "()Ljava/lang/String;",
+                &[],
+            )?
+            .l()?;
+        let text = JString::from(result);
+        let value = env.get_string(&text)?;
+        Ok(String::from(value))
+    })?;
+    if value.is_empty() {
+        return Err("Android 原生库目录不可用。".into());
+    }
+    Ok(PathBuf::from(value))
+}
+
+const KRKR_ACTIVITY: &str = "org.gamelauncher.mustyou.KrkrSessionActivity";
+
+pub fn start_krkr_game(game: &crate::state::GameEntry, landscape: bool) -> Result<(), String> {
+    let entry = serde_json::to_string(game).map_err(|error| error.to_string())?;
+    with_activity(|env, activity| {
+        let class = activity_class(env, activity, KRKR_ACTIVITY)?;
+        let entry = env.new_string(entry)?;
+        env.call_static_method(
+            class,
+            "launch",
+            "(Landroid/app/Activity;Ljava/lang/String;Z)V",
+            &[
+                JValue::Object(activity),
+                JValue::Object(&entry),
+                JValue::Bool(landscape.into()),
+            ],
+        )?;
+        Ok(())
+    })
+}
+
+pub fn krkr_session() -> Result<Option<crate::state::GameEntry>, String> {
+    let entry = with_activity(|env, activity| {
+        let class = activity_class(env, activity, KRKR_ACTIVITY)?;
+        let value = env
+            .call_static_method(
+                class,
+                "session",
+                "(Landroid/app/Activity;)Ljava/lang/String;",
+                &[JValue::Object(activity)],
+            )?
+            .l()?;
+        if value.is_null() {
+            return Ok(None);
+        }
+        let text = JString::from(value);
+        let game = env.get_string(&text)?;
+        Ok(Some(String::from(game)))
+    })?;
+    entry
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|error| error.to_string())
+}
+
+pub fn control_haptic() -> Result<(), String> {
+    with_activity(|env, activity| {
+        env.call_method(activity, "controlHaptic", "()V", &[])?;
+        Ok(())
+    })
+}
+
+/// Loads the bundled KRKR engine_api library into the app classloader and
+/// binds its Android Application Context before Rust calls the C ABI.
+pub fn prepare_krkr_engine() -> Result<(), String> {
+    with_activity(|env, activity| {
+        env.call_method(activity, "rustUiPrepareKrkrEngine", "()V", &[])?;
+        Ok(())
+    })
+}
+
+/// Supplies the KRKR Vulkan backend with an Android `ImageReader` WindowSurface.
+/// GLES uses the engine's direct RGBA readback instead.
+pub fn prepare_krkr_surface(width: u32, height: u32) -> Result<(), String> {
+    let message = with_activity(|env, activity| {
+        let result = env
+            .call_method(
+                activity,
+                "rustUiPrepareKrkrSurface",
+                "(II)Ljava/lang/String;",
+                &[
+                    JValue::Int(jint::try_from(width).unwrap_or(jint::MAX)),
+                    JValue::Int(jint::try_from(height).unwrap_or(jint::MAX)),
+                ],
+            )?
+            .l()?;
+        let text = JString::from(result);
+        let value = env.get_string(&text)?;
+        Ok(String::from(value))
+    })?;
+    if message.is_empty() {
+        Ok(())
+    } else {
+        Err(message)
+    }
+}
+
+pub fn release_krkr_surface() -> Result<(), String> {
+    with_activity(|env, activity| {
+        env.call_method(activity, "rustUiReleaseKrkrSurface", "()V", &[])?;
+        Ok(())
+    })
+}
+
+/// Copies the newest RGBA frame from the engine's `ImageReader` into
+/// `destination`. `Ok(false)` means no new frame has been queued yet.
+pub fn read_krkr_frame(destination: &mut [u8]) -> Result<bool, String> {
+    let code = with_activity(|env, activity| {
+        let buffer =
+            unsafe { env.new_direct_byte_buffer(destination.as_mut_ptr(), destination.len())? };
+        let buffer_object: JObject = buffer.into();
+        env.call_method(
+            activity,
+            "rustUiReadKrkrFrame",
+            "(Ljava/nio/ByteBuffer;)I",
+            &[JValue::Object(&buffer_object)],
+        )?
+        .i()
+    })?;
+    match code {
+        0 => Ok(false),
+        1 => Ok(true),
+        other => Err(format!(
+            "Android KRKR ImageReader frame read failed (code={other})"
+        )),
+    }
 }
 
 pub fn has_all_files_access() -> Result<bool, String> {
@@ -366,4 +571,132 @@ pub fn get_clipboard_text() -> Result<String, String> {
         let value = env.get_string(&text)?;
         Ok(String::from(value))
     })
+}
+
+/// Native worker threads must load app classes through the activity loader.
+fn activity_class<'a>(
+    env: &mut JNIEnv<'a>,
+    activity: &JObject<'_>,
+    name: &str,
+) -> jni::errors::Result<JClass<'a>> {
+    let loader = env
+        .call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .l()?;
+    let name = env.new_string(name)?;
+    let class = env
+        .call_method(
+            loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[JValue::Object(&name)],
+        )?
+        .l()?;
+    Ok(JClass::from(class))
+}
+
+const TRANSLATION_BRIDGE: &str = "org.gamelauncher.mustyou.TranslationBridge";
+
+pub fn workbench_credential(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
+    profile_credential("ai-workbench", data, encrypt, "workbenchCredential")
+}
+
+pub fn translation_credential(
+    profile: &str,
+    data: &[u8],
+    encrypt: bool,
+) -> Result<Vec<u8>, String> {
+    profile_credential(profile, data, encrypt, "credential")
+}
+
+fn profile_credential(
+    profile: &str,
+    data: &[u8],
+    encrypt: bool,
+    operation: &str,
+) -> Result<Vec<u8>, String> {
+    with_activity(|env, activity| {
+        let class = activity_class(env, activity, TRANSLATION_BRIDGE)?;
+        let id = env.new_string(profile)?;
+        let input = env.byte_array_from_slice(data)?;
+        let bytes = env
+            .call_static_method(
+                class,
+                operation,
+                "(Ljava/lang/String;[BZ)[B",
+                &[
+                    JValue::Object(&id),
+                    JValue::Object(&input),
+                    JValue::Bool(encrypt.into()),
+                ],
+            )?
+            .l()?;
+        env.convert_byte_array(JByteArray::from(bytes))
+    })
+    .map_err(|_| "Android 系统密钥库未能处理此配置的 API 凭据。".to_owned())
+}
+
+pub fn check_ocr_language(language: &str) -> Result<(), String> {
+    with_activity(|env, activity| {
+        let class = activity_class(env, activity, "org.github.gamelauncher.app.ScreenTranslationLocalOcr")?;
+        let language = env.new_string(language)?;
+        env.call_static_method(
+            class, "capability",
+            "(Ljava/lang/String;)Lorg/github/gamelauncher/app/ScreenTranslationLocalOcr$Capability;",
+            &[JValue::Object(&language)],
+        )?;
+        Ok(())
+    }).map_err(|_| "无法使用所选语言的本机 OCR 模型。".to_owned())
+}
+
+pub fn recognize_screen(jpeg: &[u8], language: &str) -> Result<String, String> {
+    with_activity(|env, activity| {
+        let class = activity_class(env, activity, TRANSLATION_BRIDGE)?;
+        let input = env.byte_array_from_slice(jpeg)?;
+        let language = env.new_string(language)?;
+        let reply = env
+            .call_static_method(
+                class,
+                "recognize",
+                "([BLjava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(&input), JValue::Object(&language)],
+            )?
+            .l()?;
+        let text = JString::from(reply);
+        let value = env.get_string(&text)?;
+        Ok(String::from(value))
+    })
+    .map_err(|_| "Android 本机 OCR 未能处理截图。".to_owned())
+}
+
+pub fn package_operation(
+    action: &str,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let raw =
+        with_activity(|env, activity| {
+            let class = activity_class(env, activity, "org.gamelauncher.mustyou.DirectApkBridge")?;
+            let action = env.new_string(action)?;
+            let json = env.new_string(params.to_string())?;
+            let reply=env.call_static_method(class,"perform",
+            "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+            &[JValue::Object(activity),JValue::Object(&action),JValue::Object(&json)])?.l()?;
+            let text = JString::from(reply);
+            let result = String::from(env.get_string(&text)?);
+            Ok(result)
+        })?;
+    let mut data: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    if let Some(error) = data["error"].as_str() {
+        return Err(error.to_owned());
+    }
+    data.get_mut("value")
+        .map(serde_json::Value::take)
+        .ok_or_else(|| "Android 打包服务没有返回结果".into())
+}
+
+pub fn package_downloads() -> Result<PathBuf, String> {
+    let value = package_operation("downloads", &serde_json::json!({}))?;
+    value
+        .as_str()
+        .map(PathBuf::from)
+        .ok_or_else(|| "Android 下载目录不可用".into())
 }

@@ -1,7 +1,18 @@
-//! Flutter `PackageGameEditorDialog` as a full-window shared-component form.
+//! Flutter PackageGameEditorDialog mounted over the current launcher page.
 //!
 //! Submission runs the real `package_editor` validation, writes the production
 //! request manifest, and hands a job to the background packaging executor.
+
+#[path = "package_editor_fields.rs"]
+mod fields;
+#[path = "package_editor_form.rs"]
+mod form;
+#[path = "package_editor_runtime_ui.rs"]
+mod runtime;
+#[path = "package_runtime_page.rs"]
+mod runtime_page;
+#[path = "package_editor_selection.rs"]
+mod selection;
 
 use std::{
     collections::HashMap,
@@ -18,27 +29,33 @@ use rustui::{
     },
     flutterdesign::{
         controls::{
-            AppAnchoredDropdown, AppDropdownItem, AppFileFilter, AppFilePickerButton,
-            AppFilePickerMotion, DropdownOutput, DropdownUiContent, DropdownUiOptions,
+            AppAnchoredDropdown, AppDialogAction, AppDialogViewport, AppDropdownItem,
+            AppFileFilter, AppFilePickerButton, AppFilePickerMotion, AppMaterialDialog,
+            AppMaterialDialogModal, AppMaterialDialogMotion, AppMaterialModalEvent,
+            DialogChildMetrics, DropdownOutput, DropdownUiContent, DropdownUiOptions,
             FilePickerEvent, FilePickerReply, FilePickerWork, IoAppFileBrowserPlatform,
+            show_app_material_dialog_with_motion,
         },
-        settings::{AppPageHeader, AppSettingsSectionCard},
+        theme::AppDesktopDensity,
     },
-    material::{AppExpressiveButton, Theme},
+    material::{AppButtonSize, AppExpressiveButton, Theme},
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
 };
 use time::OffsetDateTime;
 
 use crate::{
+    game_launcher_layout::{DESKTOP_LAYOUT, MaterialButton},
+    game_source_picker_ui::{GameSourcePickerOutcome, GameSourcePickerUi, package_start_files},
     package_editor::{
-        AndroidAbi, AndroidPackageCustomization, DirectPackageCustomization,
-        DirectPackageTargetPlan, GameEngineType, PackageGameEditorResult, PackageHost,
-        RuntimePlatform, default_application_id, default_request_output_root,
-        prepare_package_request_for_host, target_plans_for_host,
+        AndroidAbi, AndroidPackageCustomization, DirectPackageCustomization, GameEngineType,
+        GameRuntimeVariant, PackageGameEditorResult, PackageHost, RuntimePlatform,
+        RuntimeSettingsData, default_request_output_root, prepare_package_request_for_host,
+        suggested_application_id, target_plans_for_host,
     },
     package_executor::PackageJobSpec,
     package_history_ui::{PackageTask, PackageTaskStatus},
     state::AppState,
+    virtual_controls::{VirtualControlProfile, VirtualControlStore},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +74,25 @@ struct EditorDropdown {
 }
 
 pub struct PackageEditorUi {
+    pub(super) system_insets: rustui::platform::AndroidSystemInsets,
+    modal: AppMaterialDialogModal,
+    motion: AppMaterialDialogMotion,
+    source_picker: Option<GameSourcePickerUi>,
+    keymap_editor: Option<crate::virtual_controls_ui::VirtualControlsUi>,
+    archive: Option<PathBuf>,
+    unpack: Option<Receiver<Result<(String, PathBuf), String>>>,
+    dialog_bounds: Rect,
+    outside_pressed: bool,
+    candidates: Vec<String>,
+    scan: Option<Receiver<Result<Vec<String>, String>>>,
+    title_edited: bool,
+    id_edited: bool,
+    advanced: bool,
+    details: Option<runtime_page::RuntimePage>,
+    runtime: RuntimeSettingsData,
+    variant: Option<GameRuntimeVariant>,
+    profiles: Vec<VirtualControlProfile>,
+    profile: Option<usize>,
     title: String,
     application_id: String,
     engine: GameEngineType,
@@ -83,7 +119,36 @@ pub struct PackageEditorUi {
 }
 
 impl PackageEditorUi {
+    #[cfg(test)]
     pub fn new(state: &AppState) -> Self {
+        Self::with_motion(state, true, AppMaterialDialogMotion::Spatial)
+    }
+
+    pub fn with_motion(
+        state: &AppState,
+        reduce_motion: bool,
+        motion: AppMaterialDialogMotion,
+    ) -> Self {
+        let mut modal = show_app_material_dialog_with_motion(
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
+            reduce_motion,
+            None,
+            motion,
+        );
+        modal.apply_app_barrier(false);
+        let store = VirtualControlStore::new();
+        let (profiles, message) = if store.path().is_file() {
+            match store.load() {
+                Ok(profiles) => (profiles, None),
+                Err(e) => (Vec::new(), Some(format!("无法读取键位方案 {e}"))),
+            }
+        } else {
+            (vec![VirtualControlProfile::default_profile()], None)
+        };
+        let profile = profiles
+            .iter()
+            .position(|p| p.is_applied)
+            .or_else(|| (!profiles.is_empty()).then_some(0));
         let game = state
             .selected_game_path
             .as_deref()
@@ -91,7 +156,26 @@ impl PackageEditorUi {
             .or_else(|| state.games.first());
         let (icon_picker_sender, icon_picker_receiver) = mpsc::channel();
         let mut ui = Self {
-            title: String::new(),
+            system_insets: Default::default(),
+            modal,
+            motion,
+            source_picker: None,
+            keymap_editor: None,
+            archive: None,
+            unpack: None,
+            dialog_bounds: Rect::new(0., 0., 0., 0.),
+            outside_pressed: false,
+            candidates: Vec::new(),
+            scan: None,
+            title_edited: false,
+            id_edited: false,
+            advanced: true,
+            details: None,
+            runtime: RuntimeSettingsData::default(),
+            variant: None,
+            profiles,
+            profile,
+            title: "游戏".into(),
             application_id: String::new(),
             engine: GameEngineType::Windows,
             source_path: String::new(),
@@ -101,18 +185,21 @@ impl PackageEditorUi {
             abi: AndroidAbi::Arm64V8a,
             version_name: "1.0.0".into(),
             version_code: "1".into(),
-            min_sdk: "24".into(),
+            min_sdk: "29".into(),
             target_sdk: "36".into(),
             icon_path: String::new(),
             output_root: default_request_output_root(&documents_root())
                 .to_string_lossy()
                 .into_owned(),
-            message: None,
+            message,
             dropdowns: HashMap::new(),
             icon_picker: None,
             icon_picker_sender,
             icon_picker_receiver,
-            icon_picker_motion: AppFilePickerMotion::new_for_presentation(true, true),
+            icon_picker_motion: AppFilePickerMotion::new_for_presentation(
+                crate::game_launcher_layout::DESKTOP_LAYOUT,
+                reduce_motion,
+            ),
             pending_icon_picker_requests: 0,
             viewport: Rect::new(0.0, 0.0, 1280.0, 820.0),
             last_job: None,
@@ -147,12 +234,29 @@ impl PackageEditorUi {
                     String::new()
                 }
             });
-            ui.application_id = default_application_id(&ui.title, ui.engine);
+            ui.icon_path = game.cover_path.clone().unwrap_or_default();
             if ui.engine.uses_wine_compatibility_runtime() {
                 ui.min_sdk = "29".into();
             }
         }
+        ui.sync_target();
+        ui.reload_candidates();
         ui
+    }
+
+    fn application_id_error(&self) -> Option<String> {
+        if (self.id_edited || !self.source_path.trim().is_empty())
+            && self.target_platform == RuntimePlatform::Android
+            && self.engine.uses_wine_compatibility_runtime()
+            && self.abi == AndroidAbi::Arm64V8a
+            && self.runtime.wine_compatibility_layer == "wine9.2-glibc"
+        {
+            crate::package_editor::validate_glibc_id(self.application_id.trim())
+                .err()
+                .map(|e| e.message)
+        } else {
+            None
+        }
     }
 
     pub fn take_job(&mut self) -> Option<PackageJobSpec> {
@@ -160,7 +264,19 @@ impl PackageEditorUi {
     }
 
     pub fn has_overlay(&self) -> bool {
-        self.icon_picker.is_some()
+        self.modal.is_animating()
+            || self.details.as_ref().is_some_and(|page| page.animating)
+            || self
+                .source_picker
+                .as_ref()
+                .is_some_and(GameSourcePickerUi::is_animating)
+            || self.scan.is_some()
+            || self.unpack.is_some()
+            || self
+                .keymap_editor
+                .as_ref()
+                .is_some_and(|ui| ui.is_animating())
+            || self.icon_picker.is_some()
             || self
                 .dropdowns
                 .values()
@@ -202,6 +318,42 @@ impl PackageEditorUi {
         state: &AppState,
         reduce_motion: bool,
     ) -> PackageEditorOutcome {
+        if let Some(ui) = &mut self.keymap_editor {
+            use crate::virtual_controls_ui::VirtualControlsOutcome;
+            return match ui.update(command, reduce_motion, self.motion) {
+                VirtualControlsOutcome::Unchanged => PackageEditorOutcome::Unchanged,
+                VirtualControlsOutcome::Changed => PackageEditorOutcome::Changed,
+                VirtualControlsOutcome::Back => {
+                    self.keymap_editor = None;
+                    match VirtualControlStore::new().load() {
+                        Ok(profiles) => {
+                            self.profile = profiles
+                                .iter()
+                                .position(|p| p.is_applied)
+                                .or_else(|| (!profiles.is_empty()).then_some(0));
+                            self.profiles = profiles;
+                        }
+                        Err(e) => self.message = Some(format!("读取键位方案失败 {e}")),
+                    }
+                    PackageEditorOutcome::Changed
+                }
+            };
+        }
+        if let Some(picker) = &mut self.source_picker {
+            return match picker.handle_command(command) {
+                GameSourcePickerOutcome::Selected { path, .. } => {
+                    self.source_picker = None;
+                    self.choose_source(path);
+                    PackageEditorOutcome::Changed
+                }
+                GameSourcePickerOutcome::Cancelled => {
+                    self.source_picker = None;
+                    PackageEditorOutcome::Changed
+                }
+                GameSourcePickerOutcome::Changed => PackageEditorOutcome::Changed,
+                GameSourcePickerOutcome::Unchanged => PackageEditorOutcome::Unchanged,
+            };
+        }
         if self.icon_picker.is_some() {
             let events = if matches!(command, Command::Back) {
                 self.icon_picker
@@ -222,57 +374,94 @@ impl PackageEditorUi {
         }
         if let Some((id, value)) = self.dispatch_dropdown(command, reduce_motion) {
             if !value.is_empty() {
-                match id.as_str() {
-                    "package-editor-engine" => {
-                        if let Some(engine) = GameEngineType::from_id(&value) {
-                            self.engine = engine;
-                            self.application_id = default_application_id(&self.title, engine);
-                            if engine.uses_wine_compatibility_runtime() {
-                                self.min_sdk = self
-                                    .min_sdk
-                                    .parse::<i32>()
-                                    .ok()
-                                    .map_or_else(|| "29".into(), |value| value.max(29).to_string());
-                            }
-                        }
-                    }
-                    "package-editor-target" => {
-                        if let Some(platform) = platform_from_id(&value) {
-                            self.target_platform = platform;
-                        }
-                    }
-                    "package-editor-abi" => {
-                        if let Some(abi) = AndroidAbi::parse_user_value(&value) {
-                            self.abi = abi;
-                        }
-                    }
-                    _ => {}
-                }
+                self.choose(&id, value);
+            }
+            return PackageEditorOutcome::Changed;
+        }
+        if let Some(outcome) = self.handle_runtime_page(command, reduce_motion) {
+            return outcome;
+        }
+        if self.archive.is_some() {
+            if matches!(command, Command::Click { key } if key == "package-editor-extract") {
+                self.extract_archive();
+            } else if matches!(command, Command::Back)
+                || matches!(command, Command::Click { key } if key == "package-editor-skip-extract")
+            {
+                self.archive = None;
             }
             return PackageEditorOutcome::Changed;
         }
         if matches!(command, Command::Back)
             || matches!(command, Command::Click { key } if key == "package-editor-header.back" || key == "package-editor-cancel")
         {
-            return PackageEditorOutcome::Cancelled;
+            return if self
+                .modal
+                .dismiss()
+                .contains(&AppMaterialModalEvent::Closed)
+            {
+                PackageEditorOutcome::Cancelled
+            } else {
+                PackageEditorOutcome::Changed
+            };
         }
-        if matches!(command, Command::Click { key } if key == "package-editor-icon-browse") {
-            self.open_icon_picker(reduce_motion);
+        if self.runtime_command(command) {
+            self.message = None;
+            return PackageEditorOutcome::Changed;
+        }
+        if let Command::Click { key } = command {
+            match &**key {
+                "package-editor-icon-browse" | "package-editor-pick-icon" => {
+                    self.open_icon_picker(reduce_motion)
+                }
+                "package-editor-reset-icon" => self.icon_path.clear(),
+                "package-editor-advanced-parameters" => self.advanced = !self.advanced,
+                "package-editor-runtime-summary" => {
+                    self.details = Some(runtime_page::RuntimePage::new(
+                        &self.runtime,
+                        self.engine.uses_wine_compatibility_runtime(),
+                    ));
+                }
+                "package-editor-pick-source" if self.unpack.is_none() => {
+                    self.source_picker = Some(GameSourcePickerUi::open_for_package(
+                        self.engine,
+                        reduce_motion,
+                        self.motion,
+                    ));
+                }
+                "package-editor-edit-keymap" => {
+                    self.keymap_editor = Some(crate::virtual_controls_ui::VirtualControlsUi::new())
+                }
+                _ if key.starts_with("package-editor-abi-") => {
+                    self.choose(
+                        "package-editor-abi",
+                        key["package-editor-abi-".len()..].into(),
+                    );
+                }
+                "package-editor-submit" => {
+                    self.submit(state);
+                    return PackageEditorOutcome::Submitted;
+                }
+                _ => return PackageEditorOutcome::Unchanged,
+            }
             return PackageEditorOutcome::Changed;
         }
         match command {
             Command::ChangeText { key, value } => {
                 let changed = match key.as_str() {
-                    "package-editor-title" => {
+                    "package-editor-game-title" | "package-editor-title" => {
+                        self.title_edited = true;
                         self.title = value.clone();
+                        self.sync_identity();
                         true
                     }
                     "package-editor-application-id" => {
+                        self.id_edited = true;
                         self.application_id = value.clone();
                         true
                     }
                     "package-editor-source" => {
                         self.source_path = value.clone();
+                        self.sync_identity();
                         true
                     }
                     "package-editor-package-path" => {
@@ -316,15 +505,11 @@ impl PackageEditorUi {
                     PackageEditorOutcome::Unchanged
                 }
             }
-            Command::Click { key } if key == "package-editor-submit" => {
-                self.submit(state);
-                PackageEditorOutcome::Submitted
-            }
             _ => PackageEditorOutcome::Unchanged,
         }
     }
 
-    fn submit(&mut self, state: &AppState) {
+    fn submit(&mut self, _state: &AppState) {
         let parse_optional_i64 = |raw: &str, label: &str| -> Result<Option<i64>, String> {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
@@ -370,24 +555,34 @@ impl PackageEditorUi {
             application_id: non_empty(&self.application_id),
             game_title: non_empty(&self.title),
             icon_path: non_empty(&self.icon_path),
-            virtual_control_profile: None,
-            android_package: AndroidPackageCustomization {
-                version_name: non_empty(&self.version_name),
-                version_code,
-                min_sdk,
-                target_sdk,
+            virtual_control_profile: if self.runtime.virtual_controls_enabled {
+                self.profile
+                    .and_then(|i| self.profiles.get(i))
+                    .map(VirtualControlProfile::to_json_value)
+            } else {
+                None
+            },
+            android_package: if self.target_platform == RuntimePlatform::Android {
+                AndroidPackageCustomization {
+                    version_name: non_empty(&self.version_name),
+                    version_code,
+                    min_sdk,
+                    target_sdk,
+                }
+            } else {
+                AndroidPackageCustomization::default()
             },
         };
         let result = PackageGameEditorResult {
             source_path: self.source_path.trim().into(),
             package_path: self.package_path.trim().into(),
             engine: self.engine,
-            runtime_variant: None,
+            runtime_variant: self.variant,
             start_file: non_empty(&self.start_file),
             target_platform: self.target_platform,
             selected_android_abis: vec![self.abi],
             customization,
-            runtime_settings: match serde_json::to_value(&state.settings) {
+            runtime_settings: match serde_json::to_value(&self.runtime) {
                 Ok(value) => value,
                 Err(error) => {
                     self.message = Some(format!("无法序列化运行设置：{error}"));
@@ -398,7 +593,7 @@ impl PackageEditorUi {
         let host = PackageHost::current();
         let prepared = match prepare_package_request_for_host(
             &result,
-            &state.settings,
+            &result.runtime_settings,
             OffsetDateTime::now_utc(),
             host,
         ) {
@@ -434,7 +629,7 @@ impl PackageEditorUi {
                     status: PackageTaskStatus::Queued,
                     progress: Some(0.05),
                     detail: format!(
-                        "{} · {} · 已写入请求，等待启动打包脚本：{}",
+                        "{} · {} · 已保存打包请求 {}",
                         self.target_platform.display_label(),
                         self.engine.label(),
                         written.request_path.display()
@@ -452,7 +647,7 @@ impl PackageEditorUi {
     }
 
     pub fn poll(&mut self) -> bool {
-        let mut changed = false;
+        let mut changed = self.poll_files();
         loop {
             let reply = match self.icon_picker_receiver.try_recv() {
                 Ok(reply) => reply,
@@ -510,7 +705,10 @@ impl PackageEditorUi {
                 key: "package-editor-icon-picker/trigger".into(),
             },
         );
-        self.icon_picker_motion = AppFilePickerMotion::new_for_presentation(true, reduce_motion);
+        self.icon_picker_motion = AppFilePickerMotion::new_for_presentation(
+            crate::game_launcher_layout::DESKTOP_LAYOUT,
+            reduce_motion,
+        );
         self.icon_picker_motion.sync_picker(&picker, reduce_motion);
         self.icon_picker = Some(picker);
         self.process_icon_picker_events(events);
@@ -522,7 +720,12 @@ impl PackageEditorUi {
             match event {
                 FilePickerEvent::Request(work) => {
                     self.pending_icon_picker_requests += 1;
-                    if spawn_icon_picker_work(work, self.icon_picker_sender.clone()).is_err() {
+                    if let Err(error) =
+                        spawn_icon_picker_work(work, self.icon_picker_sender.clone())
+                    {
+                        self.message = Some(format!("无法读取图标目录 {error}"));
+                        self.icon_picker = None;
+                        changed = true;
                         self.pending_icon_picker_requests =
                             self.pending_icon_picker_requests.saturating_sub(1);
                     }
@@ -543,288 +746,56 @@ impl PackageEditorUi {
         changed
     }
 
-    pub fn view(
-        &mut self,
-        state: &AppState,
-        width: f32,
-        height: f32,
-        theme: &Theme,
-        font: &mut CpuRenderer,
-        reduce_motion: bool,
-    ) -> View {
-        let width = width.max(1.0);
-        let height = height.max(1.0);
-        self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
-        let header =
-            AppPageHeader::new("打包游戏编辑").view("package-editor-header", crate::game_launcher_layout::DESKTOP_LAYOUT, 0.0, true);
-        let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
-        let inner = (width - horizontal * 2.0).max(300.0).min(980.0);
-        let _ = state;
-        let mut form = vec![
-            text(
-                "package-editor-intro",
-                "确认来源、引擎、启动入口与目标平台；校验通过后写出请求并执行真实打包脚本。",
-                13.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ),
-            input("package-editor-title", "游戏名称", &self.title, inner),
-            input(
-                "package-editor-application-id",
-                "应用包名 (applicationId)",
-                &self.application_id,
-                inner,
-            ),
-        ];
-        let source_copy = self.source_path.clone();
-        let package_copy = self.package_path.clone();
-        let start_copy = self.start_file.clone();
-        let version_name = self.version_name.clone();
-        let version_code = self.version_code.clone();
-        let min_sdk = self.min_sdk.clone();
-        let target_sdk = self.target_sdk.clone();
-        let icon_path = self.icon_path.clone();
-        let output_root = self.output_root.clone();
-        form.extend([
-            input(
-                "package-editor-source",
-                "游戏来源文件或目录",
-                &source_copy,
-                inner,
-            ),
-            input(
-                "package-editor-package-path",
-                "已解压/暂存载荷目录（不能是 ZIP）",
-                &package_copy,
-                inner,
-            ),
-            input(
-                "package-editor-start-file",
-                "启动入口（载荷目录内相对路径）",
-                &start_copy,
-                inner,
-            ),
-        ]);
-        let engine_items = GameEngineType::ALL
-            .into_iter()
-            .map(|engine| {
-                (
-                    engine.id().to_owned(),
-                    format!(
-                        "{} · {}",
-                        engine.label(),
-                        if engine.uses_wine_compatibility_runtime() {
-                            "Wine/兼容运行时"
-                        } else {
-                            "原生/Web 运行时"
-                        }
-                    ),
-                )
-            })
-            .collect();
-        let engine_dropdown = self.dropdown_view(
-            "package-editor-engine",
-            engine_items,
-            Some(self.engine.id()),
-            "引擎",
-            "选择引擎",
-            true,
-            inner - 24.0,
-            theme,
-            font,
-            reduce_motion,
-        );
-        let plans = target_plans_for_host(PackageHost::current());
-        let target_items = plans
-            .iter()
-            .filter(|plan| plan.allowed)
-            .map(|plan| {
-                (
-                    platform_id(&plan.platform).into(),
-                    format!(
-                        "{} · {}",
-                        plan.platform.display_label(),
-                        plan.artifact_label
-                    ),
-                )
-            })
-            .collect();
-        let target_current = platform_id(&self.target_platform).to_owned();
-        let target_dropdown = self.dropdown_view(
-            "package-editor-target",
-            target_items,
-            Some(&target_current),
-            "目标平台",
-            "选择目标平台",
-            true,
-            inner - 24.0,
-            theme,
-            font,
-            reduce_motion,
-        );
-        let abi_items = AndroidAbi::ALL
-            .into_iter()
-            .map(|abi| {
-                (
-                    abi.native_abi().to_owned(),
-                    format!("{} · {}", abi.native_abi(), abi.label()),
-                )
-            })
-            .collect();
-        let abi_current = self.abi.native_abi().to_owned();
-        let abi_dropdown = self.dropdown_view(
-            "package-editor-abi",
-            abi_items,
-            Some(&abi_current),
-            "Android ABI（单 ABI）",
-            "选择单一 ABI",
-            self.target_platform == RuntimePlatform::Android,
-            inner - 24.0,
-            theme,
-            font,
-            reduce_motion,
-        );
-        form.extend([engine_dropdown, target_dropdown, abi_dropdown]);
-        let mut icon_browse = outline_action(
-            "package-editor-icon-browse",
-            "浏览图标",
-            MaterialIcon::FolderOutlined,
-            true,
-        );
-        icon_browse.layout.width = Some(116.0);
-        let icon_row = View::group(
-            "package-editor-icon-row",
-            [
-                input(
-                    "package-editor-icon-path",
-                    "自定义图标（可选）",
-                    &icon_path,
-                    inner - 124.0,
-                ),
-                icon_browse,
-            ],
-        )
-        .with_layout(Layout {
-            direction: Direction::Row,
-            width: Some(inner),
-            gap: 8.0,
-            ..Layout::default()
-        });
-        form.extend([
-            input(
-                "package-editor-version-name",
-                "versionName",
-                &version_name,
-                inner,
-            ),
-            input(
-                "package-editor-version-code",
-                "versionCode",
-                &version_code,
-                inner,
-            ),
-            input("package-editor-min-sdk", "minSdk", &min_sdk, inner),
-            input("package-editor-target-sdk", "targetSdk", &target_sdk, inner),
-            icon_row,
-            input(
-                "package-editor-output-root",
-                "打包请求输出目录",
-                &output_root,
-                inner,
-            ),
-        ]);
-        let mut plan_rows: Vec<View> = plans
-            .iter()
-            .map(|plan| target_plan_row(plan, inner - 24.0))
-            .collect();
-        plan_rows.insert(
-            0,
-            text(
-                "package-editor-plan-note",
-                "当前主机能力边界：Windows 只允许 Android APK 与 Windows EXE；其他平台 fail-fast。",
-                12.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ),
-        );
-        let target_card = AppSettingsSectionCard::new("构建能力边界（只读）", plan_rows)
-            .view("package-editor-target-plans");
-        let first_card =
-            AppSettingsSectionCard::new("来源、引擎与定制", form).view("package-editor-form");
-        let mut children = vec![first_card, target_card];
-        if let Some(message) = &self.message {
-            children.push(message_banner("package-editor-message", message));
+    pub fn closed(&self) -> bool {
+        !self.modal.route.is_mounted()
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn refresh_picker(&mut self) {
+        if let Some(picker) = &mut self.source_picker {
+            picker.refresh();
         }
-        children.push(
-            View::group(
-                "package-editor-actions",
-                [
-                    outline_action(
-                        "package-editor-cancel",
-                        "取消",
-                        MaterialIcon::CloseRounded,
-                        true,
-                    ),
-                    filled_action(
-                        "package-editor-submit",
-                        "生成",
-                        MaterialIcon::FileDownloadOutlined,
-                        true,
-                    ),
-                ],
-            )
-            .with_layout(Layout {
-                direction: Direction::Row,
-                gap: 8.0,
-                ..Layout::default()
-            }),
-        );
-        let content = View::group("package-editor-content", children).with_layout(Layout {
-            width: Some(inner),
-            gap: 12.0,
-            padding: 8.0,
-            ..Layout::default()
-        });
-        let side = ((width - inner) * 0.5).max(0.0);
-        let spacer = |id: &str| {
-            View::group(id, []).with_layout(Layout {
-                width: Some(side),
-                ..Layout::default()
-            })
-        };
-        let body = View::group(
-            "package-editor-body",
-            [
-                spacer("package-editor-side-start"),
-                content,
-                spacer("package-editor-side-end"),
-            ],
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            direction: Direction::Row,
-            ..Layout::default()
-        });
-        let scroll = View::new("package-editor-scroll", Widget::Scroll)
-            .with_layout(Layout {
-                grow: 1.0,
-                ..Layout::default()
-            })
-            .with_children([body]);
-        View::new(
-            "package-editor",
-            Widget::Surface {
-                color: ColorRole::Surface,
-                radius: 0.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            gap: 0.0,
-            ..Layout::default()
-        })
-        .with_children([header, scroll])
+    }
+
+    pub fn outside_input(&mut self, input: &rustui::core::Input) -> bool {
+        use rustui::core::{Input, Phase};
+        if self.details.is_some()
+            || self.keymap_editor.is_some()
+            || self.source_picker.is_some()
+            || self.icon_picker.is_some()
+            || self.archive.is_some()
+            || self.dropdowns.values().any(|d| d.menu.overlay_visible())
+        {
+            self.outside_pressed = false;
+            return false;
+        }
+        match input {
+            Input::PointerButton { x, y, phase } => {
+                let r = self.dialog_bounds;
+                let outside = f64::from(*x) < r.x0
+                    || f64::from(*x) >= r.x1
+                    || f64::from(*y) < r.y0
+                    || f64::from(*y) >= r.y1;
+                match phase {
+                    Phase::Down => self.outside_pressed = outside,
+                    Phase::Up => {
+                        if std::mem::take(&mut self.outside_pressed) && outside {
+                            self.modal.dismiss();
+                            return true;
+                        }
+                    }
+                }
+            }
+            Input::PointerCancel => self.outside_pressed = false,
+            _ => {}
+        }
+        false
+    }
+
+    pub fn pointer_event(&mut self, event: &rustui::platform::AppEvent) -> bool {
+        self.keymap_editor
+            .as_mut()
+            .is_some_and(|ui| ui.handle_pointer_event(event))
     }
 
     fn dropdown_view(
@@ -842,7 +813,15 @@ impl PackageEditorUi {
     ) -> View {
         let menu_items: Vec<AppDropdownItem<String>> = items
             .iter()
-            .map(|(value, label)| AppDropdownItem::new(value.clone(), label.clone()))
+            .map(|(value, label)| {
+                let mut item = AppDropdownItem::new(value.clone(), label.clone());
+                if base == "package-editor-target-platform" {
+                    item.enabled = target_plans_for_host(PackageHost::current())
+                        .iter()
+                        .any(|p| p.platform.id() == value && p.allowed);
+                }
+                item
+            })
             .collect();
         let item_ids: Vec<String> = items.into_iter().map(|(value, _)| value).collect();
         let viewport = self.viewport;
@@ -853,7 +832,7 @@ impl PackageEditorUi {
                 base: base.to_owned(),
                 menu: AppAnchoredDropdown::new(menu_items.clone()),
                 item_ids: item_ids.clone(),
-                trigger: Rect::new(0.0, 0.0, f64::from(width), 52.0),
+                trigger: Rect::new(0.0, 0.0, f64::from(width), 40.0),
             });
         state.base = base.to_owned();
         state.item_ids = item_ids;
@@ -862,7 +841,12 @@ impl PackageEditorUi {
         state.menu.label = Some(label.to_owned());
         state.menu.placeholder = placeholder.to_owned();
         state.menu.enabled = enabled;
-        let local = Rect::new(0.0, 0.0, f64::from(width), 52.0);
+        state.menu.font_size = if DESKTOP_LAYOUT {
+            AppDesktopDensity::BODY.0
+        } else {
+            14.0
+        };
+        let local = Rect::new(0.0, 0.0, f64::from(width), 40.0);
         let mut options = DropdownUiOptions::new(&state.base, local, viewport);
         options.reduced_motion = reduce_motion;
         options.item_ids = &state.item_ids;
@@ -870,17 +854,47 @@ impl PackageEditorUi {
         let mut measure = |label: &str, mut style: TextStyle| {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
-            DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
+            DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
         };
-        let mut trigger =
-            state
-                .menu
-                .trigger_view_styled(options, &DropdownUiContent::default(), &mut measure);
+        let leading = match base {
+            "package-editor-target-platform" => Some(MaterialIcon::DevicesOutlined),
+            _ => None,
+        };
+        let decorations = DropdownUiContent {
+            trigger_leading: leading.map(|symbol| {
+                form::icon(
+                    &format!("{base}-leading"),
+                    symbol,
+                    18.0,
+                    ColorRole::OnSurfaceVariant,
+                )
+            }),
+            ..DropdownUiContent::default()
+        };
+        let mut trigger = state
+            .menu
+            .trigger_view_styled(options, &decorations, &mut measure);
         trigger.layout.width = Some(width);
         trigger
     }
 
     pub fn sync_overlay_snapshot(&mut self, snapshot: &Snapshot) -> bool {
+        if let Some(editor) = &mut self.keymap_editor {
+            return editor.sync_geometry(snapshot);
+        }
+        if let Some(node) = snapshot
+            .nodes
+            .iter()
+            .find(|n| n.key == "package-editor/dialog")
+        {
+            let b = node.bounds;
+            self.dialog_bounds = Rect::new(
+                b.x.into(),
+                b.y.into(),
+                (b.x + b.width).into(),
+                (b.y + b.height).into(),
+            );
+        }
         let mut changed = false;
         for state in self.dropdowns.values_mut() {
             let trigger_key = format!("{}/trigger", state.base);
@@ -919,6 +933,19 @@ impl PackageEditorUi {
         reduce_motion: bool,
     ) -> View {
         let viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        if let Some(ui) = &mut self.keymap_editor {
+            return ui.mount_overlays(host, width, height, theme, font, reduce_motion);
+        }
+        if let Some(picker) = &mut self.source_picker {
+            picker.system_insets = self.system_insets;
+            return picker.view(host, width, height, theme, font);
+        }
+        if self.details.as_ref().is_some_and(|page| page.confirming) {
+            return self.mount_restore(host, width, height);
+        }
+        if self.archive.is_some() {
+            return self.mount_confirmation(host, width, height);
+        }
         if self.icon_picker.is_some() {
             if let Some(picker) = self.icon_picker.as_ref() {
                 self.icon_picker_motion.sync_picker(picker, reduce_motion);
@@ -928,7 +955,7 @@ impl PackageEditorUi {
                     "package-editor-icon-picker",
                     host,
                     Size::new(width, height),
-                    true,
+                    crate::game_launcher_layout::DESKTOP_LAYOUT,
                     Some(&self.icon_picker_motion),
                 );
             }
@@ -945,7 +972,7 @@ impl PackageEditorUi {
             let mut measure = |label: &str, mut style: TextStyle| {
                 style.size = theme.text_dp(style.size);
                 let metrics = font.measure_styled_text(label, style);
-                DrawSize::new(f64::from(metrics.width) * 1.35, f64::from(metrics.height))
+                DrawSize::new(f64::from(metrics.width), f64::from(metrics.height))
             };
             if let Some(overlay) =
                 state
@@ -973,7 +1000,18 @@ impl PackageEditorUi {
         } else {
             elapsed
         };
-        let mut active = false;
+        self.modal.reduce_motion = reduce_motion;
+        let mut active = self.modal.is_animating();
+        if let Some(page) = &mut self.details {
+            active |= page.advance(elapsed, reduce_motion);
+        }
+        self.modal.advance(elapsed.as_secs_f64());
+        if let Some(picker) = &mut self.source_picker {
+            active |= picker.advance(elapsed, reduce_motion);
+        }
+        if let Some(editor) = &mut self.keymap_editor {
+            active |= editor.advance(elapsed, reduce_motion);
+        }
         for state in self.dropdowns.values_mut() {
             let was_visible = state.menu.overlay_visible();
             state.menu.advance(elapsed.as_secs_f64(), reduce_motion);
@@ -1003,6 +1041,9 @@ fn spawn_icon_picker_work(
 }
 
 fn documents_root() -> PathBuf {
+    #[cfg(target_os = "android")]
+    return crate::state::app_data_dir();
+    #[cfg(not(target_os = "android"))]
     std::env::var_os("USERPROFILE")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
@@ -1058,60 +1099,6 @@ fn non_empty(value: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-fn target_plan_row(plan: &DirectPackageTargetPlan, width: f32) -> View {
-    let role = if plan.allowed {
-        ColorRole::Primary
-    } else {
-        ColorRole::Error
-    };
-    View::group(
-        format!("package-editor-plan-{}", platform_id(&plan.platform)),
-        [
-            text(
-                &format!("package-editor-plan-{}-title", platform_id(&plan.platform)),
-                &format!(
-                    "{} · {}",
-                    plan.platform.display_label(),
-                    plan.artifact_label
-                ),
-                14.0,
-                role,
-                false,
-            ),
-            text(
-                &format!("package-editor-plan-{}-line", platform_id(&plan.platform)),
-                &plan.ui_line(),
-                12.0,
-                ColorRole::OnSurfaceVariant,
-                false,
-            ),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        gap: 2.0,
-        padding: 4.0,
-        ..Layout::default()
-    })
-}
-
-fn input(key: &str, label: &str, value: &str, width: f32) -> View {
-    View::new(
-        key,
-        Widget::Input {
-            label: label.into(),
-            value: value.into(),
-            hint: String::new(),
-            multiline: false,
-        },
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        height: Some(56.0),
-        ..Layout::default()
-    })
-}
-
 fn message_banner(key: &str, message: &str) -> View {
     View::new(
         key,
@@ -1133,18 +1120,18 @@ fn message_banner(key: &str, message: &str) -> View {
     )])
 }
 
-fn filled_action(key: &str, label: &str, icon: MaterialIcon, enabled: bool) -> View {
-    AppExpressiveButton::new(label, ButtonStyle::Filled)
-        .icon(icon)
-        .disabled(!enabled)
-        .view(key)
-}
-
 fn outline_action(key: &str, label: &str, icon: MaterialIcon, enabled: bool) -> View {
+    if DESKTOP_LAYOUT {
+        return MaterialButton::new(key, label, ButtonStyle::Outlined)
+            .icon(icon)
+            .disabled(!enabled)
+            .view();
+    }
     AppExpressiveButton::new(label, ButtonStyle::Outlined)
+        .size(AppButtonSize::Small)
         .icon(icon)
         .disabled(!enabled)
-        .view(key)
+        .material_icon_view(key)
 }
 
 fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> View {
@@ -1160,10 +1147,15 @@ fn text(key: &str, value: &str, size: f32, color: ColorRole, heading: bool) -> V
 }
 
 fn dropdown_text_format() -> TextFormat {
+    let (size, line) = if DESKTOP_LAYOUT {
+        AppDesktopDensity::BODY
+    } else {
+        (14.0, 20.0)
+    };
     TextFormat {
-        font_size: Some(14.0),
+        font_size: Some(size),
         weight: 400.0,
-        line_height: Some(20.0 / 14.0),
+        line_height: Some(line / size),
         overflow: TextOverflow::Ellipsis,
         platform_even_leading: true,
         ..TextFormat::default()
@@ -1234,18 +1226,27 @@ mod tests {
             ..ThemeConfig::default()
         });
         let mut font = CpuRenderer::new().with_windows_ui_fonts();
-        let view = ui.view(&state, 1280.0, 900.0, &theme, &mut font, true);
+        let view = ui.mount(
+            View::group("host", []),
+            &state,
+            1280.0,
+            900.0,
+            &theme,
+            &mut font,
+            true,
+        );
         for key in [
             "package-editor-header",
             "package-editor-form",
             "package-editor-engine/trigger",
-            "package-editor-target/trigger",
-            "package-editor-abi/trigger",
-            "package-editor-title",
+            "package-editor-target-platform/trigger",
+            "package-editor-abi-arm64-v8a",
+            "package-editor-game-title",
             "package-editor-application-id",
-            "package-editor-start-file",
-            "package-editor-icon-browse",
-            "package-editor-output-root",
+            "package-editor-start-file/trigger",
+            "package-editor-pick-icon",
+            "package-editor-pick-source",
+            "package-editor-advanced-parameters",
             "package-editor-submit",
             "package-editor-cancel",
             "package-editor-plan-android",
@@ -1264,7 +1265,7 @@ mod tests {
         assert_eq!(outcome, PackageEditorOutcome::Submitted);
         let job = ui.take_job().unwrap();
         assert_eq!(job.initial_task.status, PackageTaskStatus::Queued);
-        assert!(job.initial_task.detail.contains("等待启动打包脚本"));
+        assert!(job.initial_task.detail.contains("已保存打包请求"));
         assert_eq!(job.result.target_platform, RuntimePlatform::Android);
         assert_eq!(job.manifest["builderAction"], "PackageGameLaucherApk");
         let files: Vec<_> = std::fs::read_dir(root.join("requests"))

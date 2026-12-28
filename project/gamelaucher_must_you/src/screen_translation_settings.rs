@@ -303,7 +303,7 @@ pub fn test_connection(
     api_key: Option<&str>,
 ) -> Result<String, String> {
     if profile.ocr_mode == "on-device" {
-        return Err("本机离线 OCR 运行时尚未接入 Rust 构建，无法完成该配置的测试。".into());
+        crate::screen_translation::ensure_local_ocr(&profile.source_language)?;
     }
     let request = build_connection_request(profile, api_key)?;
     let agent = ureq::AgentBuilder::new()

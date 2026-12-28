@@ -1,0 +1,526 @@
+//! Route composition and application overlays.
+use super::*;
+
+impl LauncherApp {
+    pub(super) fn render(&mut self) -> View {
+        let theme_config = self.theme_config();
+        let theme = Theme::new(theme_config);
+        let reduce_motion = self.state.settings.reduce_motion;
+        // WindowApp receives the physical window dimensions. RustUI lays out
+        // controls in logical pixels; only the engine surface uses raw pixels.
+        let width = (f64::from(self.viewport.width) / self.scale).max(1.0);
+        let height = (f64::from(self.viewport.height) / self.scale).max(1.0);
+        if let Some(launch) = self.game_launch.as_mut() {
+            return launch.view(
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+                reduce_motion,
+            );
+        }
+        let mut insets = self.system_insets;
+        if let Some(bottom) = self.ime_visible_bottom {
+            insets.bottom = insets.bottom.max(height - bottom);
+        }
+        let usable = insets.content_rect(width, height, None);
+        let size = Size::new(
+            usable.width().max(1.0) as f32,
+            usable.height().max(1.0) as f32,
+        );
+        let dialog_viewport = rustui::flutterdesign::controls::AppDialogViewport {
+            safe_top: insets.top as f32,
+            safe_bottom: insets.bottom as f32,
+            safe_left: insets.left as f32,
+            safe_right: insets.right as f32,
+            size: Size::new(width as f32, height as f32),
+            ..Default::default()
+        };
+        if let Some(page) = self.pushed_page(size, &theme, reduce_motion) {
+            let host = safe_content(page, usable, width, height);
+            return match self.ai_workbench.as_ref() {
+                Some(ai) => ai.mount_dialog(host, dialog_viewport, &theme, &mut self.font),
+                None => host,
+            };
+        }
+        let navigation = &mut self.navigation;
+        let selected = section_index(self.state.section);
+        let icons = [
+            (MaterialIcon::HomeOutlined, MaterialIcon::HomeRounded),
+            (
+                MaterialIcon::Inventory2Outlined,
+                MaterialIcon::Inventory2Rounded,
+            ),
+            (
+                MaterialIcon::CloudDownloadOutlined,
+                MaterialIcon::CloudDownloadRounded,
+            ),
+            (MaterialIcon::TuneOutlined, MaterialIcon::TuneRounded),
+        ];
+        let mut label_height = 0.0_f64;
+        let destinations: [AppNavigationDestination; 4] = std::array::from_fn(|index| {
+            let format = AppAdaptiveNavigationView::desktop_label_format(false, index == selected);
+            let size = measure_styled(
+                &mut self.font,
+                &theme,
+                DESTINATIONS[index].0,
+                13.0,
+                None,
+                Some(format),
+            );
+            label_height = label_height.max(f64::from(size.height));
+            AppNavigationDestination {
+                key: DESTINATIONS[index].1.into(),
+                label: DESTINATIONS[index].0.into(),
+                icon: icon(&format!("nav.icon.{index}.normal"), icons[index].0),
+                selected_icon: icon(&format!("nav.icon.{index}.selected"), icons[index].1),
+                label_width: f64::from(size.width),
+            }
+        });
+        navigation.view.title = "Game Launcher".into();
+        navigation.view.show_title = true;
+        navigation.view.app_icon = Some(
+            icon("nav.app-icon", MaterialIcon::SportsEsportsOutlined).with_semantics_excluded(),
+        );
+        let quick_format = AppAdaptiveNavigationView::desktop_label_format(false, false);
+        let quick_label_width = |font: &mut CpuRenderer, label: &str| {
+            let size = measure_styled(font, &theme, label, 13.0, None, Some(quick_format));
+            f64::from(size.width)
+        };
+        let add_width = quick_label_width(&mut self.font, "添加游戏");
+        let official_width = quick_label_width(&mut self.font, "开源游戏库");
+        navigation.view.quick_actions = vec![
+            rustui::flutterdesign::layouts::AppNavigationQuickAction {
+                key: "nav.quick.add-game".into(),
+                label: "添加游戏".into(),
+                label_width: add_width,
+                icon: icon("nav.quick.add-game.icon", MaterialIcon::Add),
+            },
+            rustui::flutterdesign::layouts::AppNavigationQuickAction {
+                key: "nav.quick.official-games".into(),
+                label: "开源游戏库".into(),
+                label_width: official_width,
+                icon: icon(
+                    "nav.quick.official-games.icon",
+                    MaterialIcon::CollectionsBookmarkOutlined,
+                ),
+            },
+        ];
+        let viewport = AppNavigationViewport {
+            width,
+            height,
+            window_width: width,
+            desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
+            landscape: width > height,
+            reduce_motion: theme_config.reduce_motion,
+            dark: theme_config.dark,
+            text_scale: f64::from(theme_config.text_scale),
+            measured_label_height: label_height,
+            safe_top: insets.top,
+            safe_bottom: insets.bottom,
+            safe_left: insets.left,
+            safe_right: insets.right,
+            ..AppNavigationViewport::default()
+        };
+        let placeholder = View::group("nav.content.placeholder", []);
+        navigation
+            .view
+            .update(
+                viewport,
+                selected,
+                &destinations,
+                AppNavigationContent::Child(&placeholder),
+            )
+            .expect("valid navigation destinations");
+        let frame = navigation.view.frame();
+        let body_width = (width - frame.sidebar_width).max(1.0);
+        let body_height = (height - frame.bottom_height).max(1.0);
+        let mut content_insets = insets;
+        if frame.bottom_height > 0.0 {
+            content_insets.bottom = 0.0;
+        }
+        if frame.sidebar_width > 0.0 {
+            content_insets.left = 0.0;
+        }
+        let body = content_insets.content_rect(body_width, body_height, None);
+        let content_width = body.width().max(1.0) as f32;
+        let content_height = body.height().max(1.0) as f32;
+        self.home.system_insets = insets;
+        self.home.set_packaging(self.package_job_receiver.is_some());
+        self.home.set_scale_factor(self.scale);
+        self.home
+            .set_content_origin((frame.sidebar_width + body.x0) as f32, body.y0 as f32);
+        let content = if self.state.section == Section::Home {
+            self.home.view(
+                &self.state,
+                content_width,
+                content_height,
+                &theme,
+                &mut self.font,
+            )
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::ResourceSearch
+        {
+            self.resource_ui.view_page(
+                content_width,
+                content_height,
+                &theme,
+                &mut self.font,
+                &self.state.resource_settings,
+                theme_config.reduce_motion,
+            )
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::Full
+        {
+            self.settings_ui.view_page(
+                content_width,
+                content_height,
+                &theme,
+                &mut self.font,
+                &self.state.settings,
+                theme_config.reduce_motion,
+            )
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::PcEngine
+        {
+            self.settings_ui.view_pc_page(
+                content_width,
+                content_height,
+                &theme,
+                &mut self.font,
+                &self.state.settings,
+                theme_config.reduce_motion,
+            )
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::VirtualControls
+        {
+            if let Some(ui) = self.virtual_controls.as_mut() {
+                ui.view(
+                    content_width,
+                    content_height,
+                    &theme,
+                    &mut self.font,
+                    theme_config.reduce_motion,
+                )
+            } else {
+                View::group("virtual-controls.missing", [])
+            }
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::Root
+        {
+            if self.runtime_refresh_pending {
+                self.runtime_ui.refresh_installs();
+                self.runtime_refresh_pending = false;
+            }
+            self.runtime_ui.view_page(
+                content_width,
+                content_height,
+                &theme,
+                &mut self.font,
+                theme_config.reduce_motion,
+            )
+        } else if self.state.section == Section::Resources {
+            self.resources_ui.view_page(
+                &self.resources,
+                content_width,
+                content_height,
+                &theme,
+                &mut self.font,
+                theme_config.reduce_motion,
+                self.scale,
+            )
+        } else {
+            ui::content(
+                &self.state,
+                content_width,
+                content_height,
+                &self.package_tasks,
+            )
+        };
+        let content = safe_content(content, body, body_width, body_height);
+        let base = navigation
+            .view
+            .view(&destinations, AppNavigationContent::Child(&content))
+            .expect("navigation was updated with the current destinations");
+        if let Some(editor) = self.package_editor.as_mut() {
+            editor.system_insets = insets;
+            let view = editor.mount(
+                base,
+                &self.state,
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+                reduce_motion,
+            );
+            return editor.mount_overlay(
+                view,
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+                reduce_motion,
+            );
+        }
+        if self.state.section == Section::Settings
+            && matches!(
+                self.settings_route,
+                SettingsRoute::Full | SettingsRoute::PcEngine
+            )
+        {
+            let mounted = self.settings_ui.mount_overlay(
+                base,
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+                theme_config.reduce_motion,
+            );
+            return self.settings_ui.mount_dialog(
+                mounted,
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+            );
+        }
+        if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::VirtualControls
+        {
+            if let Some(ui) = self.virtual_controls.as_mut() {
+                return ui.mount_overlays(
+                    base,
+                    width as f32,
+                    height as f32,
+                    &theme,
+                    &mut self.font,
+                    theme_config.reduce_motion,
+                );
+            }
+            return base;
+        }
+        if self.state.section == Section::Home
+            && let Some(picker) = self.game_source_picker.as_mut()
+        {
+            picker.system_insets = insets;
+            picker.view(base, width as f32, height as f32, &theme, &mut self.font)
+        } else if self.state.section == Section::Home && self.home.has_overlay() {
+            self.home.mount_overlays(
+                base,
+                width as f32,
+                height as f32,
+                &theme,
+                &mut self.font,
+                &self.state,
+            )
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::Root
+            && let Some(status) = self.engine_status.as_ref()
+        {
+            status.mount(base, dialog_viewport, &theme, &mut self.font)
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::Root
+            && self.runtime_ui.has_dialog()
+        {
+            self.runtime_ui
+                .mount_dialog(base, width as f32, height as f32, &theme, &mut self.font)
+        } else if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::ResourceSearch
+            && self.resource_ui.has_dialog()
+        {
+            self.resource_ui
+                .mount_dialog(base, width as f32, height as f32, &theme, &mut self.font)
+        } else {
+            base
+        }
+    }
+    fn pushed_page(&mut self, size: Size, theme: &Theme, reduce_motion: bool) -> Option<View> {
+        if let Some(browser) = self.browser.as_mut() {
+            return Some(browser.view(size.width, size.height));
+        }
+        if self.pc_files.is_some() {
+            let (width, height) = (size.width, size.height);
+            if let Some(ui) = self.pc_files.as_mut() {
+                let view = ui.view(width, height, theme, &mut self.font, reduce_motion);
+                return Some(ui.mount_overlays(view, width, height, theme, &mut self.font));
+            }
+        }
+        if self.state.section == Section::Settings
+            && matches!(
+                self.settings_route,
+                SettingsRoute::Full | SettingsRoute::PcEngine
+            )
+        {
+            let (width, height) = (size.width, size.height);
+            let view = if self.settings_route == SettingsRoute::PcEngine {
+                self.settings_ui.view_pc_page(
+                    width,
+                    height,
+                    theme,
+                    &mut self.font,
+                    &self.state.settings,
+                    reduce_motion,
+                )
+            } else {
+                self.settings_ui.view_page(
+                    width,
+                    height,
+                    theme,
+                    &mut self.font,
+                    &self.state.settings,
+                    reduce_motion,
+                )
+            };
+            let view = self.settings_ui.mount_overlay(
+                view,
+                width,
+                height,
+                theme,
+                &mut self.font,
+                reduce_motion,
+            );
+            return Some(
+                self.settings_ui
+                    .mount_dialog(view, width, height, theme, &mut self.font),
+            );
+        }
+        if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::ResourceSearch
+        {
+            let (width, height) = (size.width, size.height);
+            let view = self.resource_ui.view_page(
+                width,
+                height,
+                theme,
+                &mut self.font,
+                &self.state.resource_settings,
+                reduce_motion,
+            );
+            return Some(
+                self.resource_ui
+                    .mount_dialog(view, width, height, theme, &mut self.font),
+            );
+        }
+        if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::VirtualControls
+        {
+            let (width, height) = (size.width, size.height);
+            if let Some(ui) = self.virtual_controls.as_mut() {
+                let view = ui.view(width, height, theme, &mut self.font, reduce_motion);
+                return Some(ui.mount_overlays(
+                    view,
+                    width,
+                    height,
+                    theme,
+                    &mut self.font,
+                    reduce_motion,
+                ));
+            }
+            return Some(View::group("virtual-controls.missing", []));
+        }
+        if self.compatibility_lab.is_some()
+            || (self.downloads.is_some() && self.scrape_select.is_none())
+        {
+            let (width, height) = (size.width, size.height);
+            let base = if let Some(lab) = self.compatibility_lab.as_mut() {
+                let view = lab.view(
+                    &self.state,
+                    width,
+                    height,
+                    theme,
+                    &mut self.font,
+                    reduce_motion,
+                );
+                lab.mount_overlay(view, width, height, theme, &mut self.font, reduce_motion)
+            } else {
+                self.downloads.as_mut().expect("downloads route").view(
+                    width,
+                    height,
+                    theme,
+                    &mut self.font,
+                )
+            };
+            if let Some(picker) = self.game_source_picker.as_mut() {
+                picker.system_insets = Default::default();
+                return Some(picker.view(base, width, height, theme, &mut self.font));
+            }
+            if self.home.has_dialog() {
+                return Some(self.home.mount_overlays(
+                    base,
+                    width,
+                    height,
+                    theme,
+                    &mut self.font,
+                    &self.state,
+                ));
+            }
+            return Some(base);
+        }
+        if let Some(ai) = self.ai_workbench.as_mut() {
+            return Some(ai.view(
+                size.width,
+                size.height,
+                theme,
+                &mut self.font,
+                reduce_motion,
+            ));
+        }
+        if let Some(scrape) = self.scrape_select.as_mut() {
+            return Some(scrape.view(size.width, size.height, theme, &mut self.font, self.scale));
+        }
+        if let Some(history) = self.package_history.as_ref() {
+            return Some(history.view(size.width, size.height, theme, &mut self.font));
+        }
+        if let Some(official_games) = self.official_games.as_mut() {
+            let view = official_games.view(
+                size.width,
+                size.height,
+                theme,
+                &mut self.font,
+                reduce_motion,
+            );
+            return Some(official_games.mount_overlay(
+                view,
+                size.width,
+                size.height,
+                theme,
+                &mut self.font,
+                reduce_motion,
+            ));
+        }
+        if self.resource_detail.is_some() {
+            let view = self
+                .resource_detail
+                .as_mut()
+                .expect("detail presence checked")
+                .view_page(size.width, size.height, theme, &mut self.font, self.scale);
+            return Some(view);
+        }
+        None
+    }
+}
+
+fn safe_content(mut child: View, area: rustui::render::Rect, width: f64, height: f64) -> View {
+    if area.x0 == 0.0 && area.y0 == 0.0 && area.x1 == width && area.y1 == height {
+        return child;
+    }
+    child.layout.absolute = Some(rustui::core::AbsolutePosition {
+        left: area.x0 as f32,
+        top: area.y0 as f32,
+    });
+    child.layout.width = Some(area.width() as f32);
+    child.layout.height = Some(area.height() as f32);
+    View::new(
+        "launcher-safe-content",
+        Widget::Surface {
+            color: ColorRole::Surface,
+            radius: 0.0,
+        },
+    )
+    .with_layout(rustui::core::Layout {
+        width: Some(width as f32),
+        height: Some(height as f32),
+        ..Default::default()
+    })
+    .with_children([child])
+}

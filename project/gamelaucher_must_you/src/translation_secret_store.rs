@@ -1,11 +1,7 @@
-//! Per-profile API credentials protected with Windows DPAPI.
-//! Non-Windows builds fail explicitly instead of writing plaintext secrets.
+//! Per-profile API credentials protected with DPAPI or AndroidKeyStore.
+//! Platforms without a secure store fail explicitly instead of writing plaintext secrets.
 
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use crate::state::app_data_dir;
 
@@ -31,7 +27,7 @@ impl TranslationSecretStore {
             return Ok(None);
         };
         let encrypted = decode_hex(encoded)?;
-        let plain = unprotect(&encrypted)?;
+        let plain = unprotect(profile_id, &encrypted)?;
         String::from_utf8(plain)
             .map(Some)
             .map_err(|_| "已保存的 API 凭据不是有效的 UTF-8。".into())
@@ -41,7 +37,7 @@ impl TranslationSecretStore {
         if credential.trim().is_empty() {
             return Ok(());
         }
-        let encrypted = protect(credential.as_bytes())?;
+        let encrypted = protect(profile_id, credential.as_bytes())?;
         let mut values = self.load()?;
         values.insert(profile_id.to_owned(), encode_hex(&encrypted));
         self.save(&values)
@@ -98,22 +94,32 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(target_os = "windows")]
-fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
+fn protect(_profile: &str, plain: &[u8]) -> Result<Vec<u8>, String> {
     dpapi(plain, true)
 }
 
 #[cfg(target_os = "windows")]
-fn unprotect(encrypted: &[u8]) -> Result<Vec<u8>, String> {
+fn unprotect(_profile: &str, encrypted: &[u8]) -> Result<Vec<u8>, String> {
     dpapi(encrypted, false)
 }
 
-#[cfg(not(target_os = "windows"))]
-fn protect(_plain: &[u8]) -> Result<Vec<u8>, String> {
+#[cfg(target_os = "android")]
+fn protect(profile: &str, plain: &[u8]) -> Result<Vec<u8>, String> {
+    crate::android_host::translation_credential(profile, plain, true)
+}
+
+#[cfg(target_os = "android")]
+fn unprotect(profile: &str, encrypted: &[u8]) -> Result<Vec<u8>, String> {
+    crate::android_host::translation_credential(profile, encrypted, false)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
+fn protect(_profile: &str, _plain: &[u8]) -> Result<Vec<u8>, String> {
     Err("当前平台尚未接入系统安全存储，无法保存 API 凭据。".into())
 }
 
-#[cfg(not(target_os = "windows"))]
-fn unprotect(_encrypted: &[u8]) -> Result<Vec<u8>, String> {
+#[cfg(not(any(target_os = "windows", target_os = "android")))]
+fn unprotect(_profile: &str, _encrypted: &[u8]) -> Result<Vec<u8>, String> {
     Err("当前平台尚未接入系统安全存储，无法读取 API 凭据。".into())
 }
 
@@ -225,7 +231,6 @@ mod tests {
         );
         store.delete_api_key("profile-one").unwrap();
         assert_eq!(store.read_api_key("profile-one").unwrap(), None);
-        let _ = Path::new(&root);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

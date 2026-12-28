@@ -108,12 +108,19 @@ impl std::error::Error for ResourceSettingsError {}
 /// resource facts: CompanyName "org.github.gamelauncher", ProductName
 /// "Game Launcher". Existing Flutter credentials therefore stay readable.
 pub fn default_storage_root() -> PathBuf {
-    if let Some(appdata) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
-        return Path::new(&appdata)
-            .join("org.github.gamelauncher")
-            .join("Game Launcher");
+    #[cfg(target_os = "android")]
+    {
+        crate::state::app_data_dir().join("resources")
     }
-    PathBuf::from(".gamelauncher")
+    #[cfg(not(target_os = "android"))]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
+            return Path::new(&appdata)
+                .join("org.github.gamelauncher")
+                .join("Game Launcher");
+        }
+        PathBuf::from(".gamelauncher")
+    }
 }
 
 fn request(

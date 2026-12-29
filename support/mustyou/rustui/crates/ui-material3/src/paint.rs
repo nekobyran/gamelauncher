@@ -2105,6 +2105,18 @@ fn draw_filled_input(
             hint_color,
         );
     }
+    // Flutter EditableText forces the primary font's strut even when a
+    // fallback face supplies the glyphs. Keep selection and caret in the
+    // original line box, and align each IME fragment to the same baseline.
+    let editable_origin = |font: &mut CpuRenderer, left: f64, text: &str| {
+        let offset = if cfg!(target_os = "android") && !text.is_ascii() {
+            font.measure_even_baseline(" ", style).round()
+                - font.measure_even_baseline(text, style).round()
+        } else {
+            0.0
+        };
+        Point::new(left, y + f64::from(offset))
+    };
     if multiline {
         let composition;
         let text = if let Some(preedit) = preedit {
@@ -2176,19 +2188,15 @@ fn draw_filled_input(
         let before = x - shift;
         let start = before + prefix_width(font, composition_start);
         let end = start + composing_width;
-        let draw = |scene: &mut Scene, at: Point, text: &str, color| {
+        let mut draw = |scene: &mut Scene, left: f64, text: &str, color| {
+            let at = editable_origin(font, left, text);
             scene.styled_text_in_direction_with_platform_even_leading(
                 at, text, style, None, direction, color,
             );
         };
-        draw(
-            scene,
-            Point::new(before, y),
-            &value[..composition_start],
-            color,
-        );
-        draw(scene, Point::new(start, y), preedit, accent);
-        draw(scene, Point::new(end, y), &value[composition_end..], color);
+        draw(scene, before, &value[..composition_start], color);
+        draw(scene, start, preedit, accent);
+        draw(scene, end, &value[composition_end..], color);
         scene.fill_rect(
             Rect::new(start, y + line_height - 1.0, end, y + line_height),
             0.0,
@@ -2210,7 +2218,7 @@ fn draw_filled_input(
             );
         }
         scene.styled_text_in_direction_with_platform_even_leading(
-            Point::new(x - shift, y),
+            editable_origin(font, x - shift, content),
             content,
             style,
             None,

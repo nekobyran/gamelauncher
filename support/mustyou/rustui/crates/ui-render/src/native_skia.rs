@@ -355,6 +355,8 @@ enum Scope {
     Transform,
     Opacity,
     DistributedOpacity(f32),
+    #[cfg(windows)]
+    RoundedLayer(Rect, f64),
 }
 
 fn distributed_opacity(scopes: &[Scope]) -> Option<f32> {
@@ -367,6 +369,8 @@ fn distributed_opacity(scopes: &[Scope]) -> Option<f32> {
                 active = true;
             }
             Scope::Clip | Scope::Transform => {}
+            #[cfg(windows)]
+            Scope::RoundedLayer(..) => break,
             Scope::Opacity => break,
         }
     }
@@ -398,7 +402,8 @@ fn replay(
     // cached shadow meshes to the originating path's generation listener.
     let mut shadow_paths = Vec::new();
     let mut coverage_mask = Vec::new();
-    for (index, command) in scene.commands.iter().enumerate() {
+    let mut commands = scene.commands.iter().enumerate();
+    while let Some((index, command)) = commands.next() {
         match command {
             Command::Fill(path, color) => {
                 let mut paint = solid_paint(*color);
@@ -601,7 +606,30 @@ fn replay(
                 scopes.push(Scope::Clip);
             }
             Command::PushClipPath(path, antialias) => {
+                #[cfg(windows)]
+                if *antialias
+                    && let Some(Scope::RoundedLayer(outer, radius)) = scopes.last()
+                    && let Some(consumed) = texture::clipped_image(
+                        canvas, *outer, *radius, path, &scene.commands[index + 1..],
+                    )?
+                {
+                    commands.nth(consumed - 1);
+                    continue;
+                }
                 canvas.save();
+                #[cfg(windows)]
+                if *antialias
+                    && let Some(Command::PushOpacity(opacity, Some(bounds))) = scene.commands.get(index + 1)
+                    && let Some(ShapePrimitive::RoundedRect { rect, radius, .. }) = path.primitive()
+                    && texture::clip_layer(canvas, rect, radius)?
+                {
+                    scopes.push(Scope::Clip);
+                    let alpha = distributed_opacity(&scopes).unwrap_or(1.0) * opacity.clamp(0.0, 1.0);
+                    canvas.save_layer_alpha_f(sk_rect(*bounds), alpha);
+                    scopes.push(Scope::RoundedLayer(rect, radius));
+                    commands.next();
+                    continue;
+                }
                 if let Some(ShapePrimitive::RoundedRect {
                     rect,
                     radius,
@@ -674,6 +702,10 @@ fn replay(
                 }
             }
             Command::PopOpacity => match scopes.pop() {
+                #[cfg(windows)]
+                Some(Scope::RoundedLayer(..)) => {
+                    canvas.restore();
+                }
                 Some(Scope::Opacity | Scope::DistributedOpacity(_)) => {
                     canvas.restore();
                 }
@@ -1648,6 +1680,11 @@ fn gradient_paint(
     Ok(paint)
 }
 
+#[cfg(windows)]
+mod texture;
+#[cfg(windows)]
+pub use texture::draw_linear_image;
+
 fn draw_image(canvas: &skia::Canvas, image: &Image, dest: Rect) -> Result<(), NativeSkiaError> {
     let width = image.width();
     let height = image.height();
@@ -1671,15 +1708,7 @@ fn draw_image(canvas: &skia::Canvas, image: &Image, dest: Rect) -> Result<(), Na
         );
         return Ok(());
     }
-    let info = skia::ImageInfo::new(
-        (width as i32, height as i32),
-        skia::ColorType::RGBA8888,
-        skia::AlphaType::Unpremul,
-        skia::ColorSpace::new_srgb(),
-    );
-    let data = skia::Data::new_copy(image.pixmap.data_as_u8_slice());
-    let source = skia::images::raster_from_data(&info, data, width as usize * 4)
-        .ok_or(NativeSkiaError::Image)?;
+    let source = raster_image(image)?;
     let sampling = skia::SamplingOptions::new(skia::FilterMode::Linear, skia::MipmapMode::None);
     canvas.draw_image_rect_with_sampling_options(
         &source,
@@ -1689,6 +1718,18 @@ fn draw_image(canvas: &skia::Canvas, image: &Image, dest: Rect) -> Result<(), Na
         &skia::Paint::default(),
     );
     Ok(())
+}
+
+fn raster_image(image: &Image) -> Result<skia::Image, NativeSkiaError> {
+    let info = skia::ImageInfo::new(
+        (image.width() as i32, image.height() as i32),
+        skia::ColorType::RGBA8888,
+        skia::AlphaType::Unpremul,
+        skia::ColorSpace::new_srgb(),
+    );
+    let data = skia::Data::new_copy(image.pixmap.data_as_u8_slice());
+    skia::images::raster_from_data(&info, data, info.min_row_bytes())
+        .ok_or(NativeSkiaError::Image)
 }
 
 fn sk_point(p: Point) -> skia::Point {

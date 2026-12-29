@@ -47,13 +47,32 @@ pub(super) fn decode(bytes: &[u8], width: u16) -> Result<CoverPreview, String> {
             decoded_info.min_row_bytes(),
         )
         .ok_or_else(|| "无法创建封面位图。".to_owned())?;
-        let linear = skia::SamplingOptions::new(skia::FilterMode::Linear, skia::MipmapMode::None);
         let target_info = info(target);
         pixels.resize(target_info.compute_min_byte_size(), 0);
-        let pixmap = skia::Pixmap::new(&target_info, &mut pixels, target_info.min_row_bytes())
-            .ok_or_else(|| "无法分配封面预览。".to_owned())?;
-        if !image.scale_pixels(&pixmap, linear, skia::image::CachingHint::Disallow) {
-            return Err("无法将封面缩放到卡片宽度。".to_owned());
+        #[cfg(windows)]
+        {
+            // ImageDecoderImpeller uses a linear framebuffer blit before
+            // BoxFit.cover samples the cache-sized texture a second time.
+            let canvas = skia::Canvas::from_raster_direct(&target_info, &mut pixels, None, None)
+                .ok_or_else(|| "无法分配封面预览。".to_owned())?;
+            let bounds = rustui::render::Rect::new(
+                0.0,
+                0.0,
+                f64::from(cache_width),
+                f64::from(cache_height),
+            );
+            rustui::render::draw_linear_image(&canvas, &image, bounds)
+                .map_err(|error| format!("封面缩放失败。{error}"))?;
+        }
+        #[cfg(not(windows))]
+        {
+            let linear =
+                skia::SamplingOptions::new(skia::FilterMode::Linear, skia::MipmapMode::None);
+            let pixmap = skia::Pixmap::new(&target_info, &mut pixels, target_info.min_row_bytes())
+                .ok_or_else(|| "无法分配封面预览。".to_owned())?;
+            if !image.scale_pixels(&pixmap, linear, skia::image::CachingHint::Disallow) {
+                return Err("无法将封面缩放到卡片宽度。".to_owned());
+            }
         }
     }
     // cacheWidth rounds the requested pixel width up. BoxFit.cover must use

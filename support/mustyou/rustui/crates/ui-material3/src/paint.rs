@@ -677,7 +677,11 @@ fn rounded_clip(bounds: Bounds, radii: CornerRadii) -> RenderPath {
     {
         return RenderPath::rounded_rect(rect(bounds), f64::from(radii.top_left));
     }
-    rounded_outline(bounds, radii)
+    if cfg!(windows) {
+        surface_corners(bounds, radii, true)
+    } else {
+        rounded_outline(bounds, radii)
+    }
 }
 
 fn asymmetric_physical_outline(node: &NodeSnapshot) -> Option<RenderPath> {

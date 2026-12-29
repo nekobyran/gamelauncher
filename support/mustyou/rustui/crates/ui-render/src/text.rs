@@ -524,7 +524,7 @@ impl TextEngine {
             // SkParagraph shapes the overflow marker with the preceding run.
             // Keep a Han label and its ellipsis on the same Windows fallback
             // face, so that Segoe UI cannot change the baseline or advance.
-            #[cfg(windows)]
+            #[cfg(all(windows, any(feature = "native-skia", feature = "vello-reference")))]
             if windows_ui_fonts
                 && let Some(prefix) = text.strip_suffix('…')
                 && let Some(last) = prefix.chars().next_back()

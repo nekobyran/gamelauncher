@@ -45,6 +45,8 @@ pub use ink_sparkle::{InkSparkleUniforms, ink_sparkle_shader};
 pub use kurbo::{Affine, BezPath, Point, Rect, RoundedRect, Shape, Size};
 #[cfg(all(feature = "native-skia", not(target_arch = "wasm32")))]
 pub use native_skia::{NativeSkiaError, NativeSkiaRenderer};
+#[cfg(all(windows, feature = "native-skia"))]
+pub use native_skia::draw_linear_image;
 pub use path::{Path, PathElement};
 pub use pill_slider::{PillSlider, SliderColors};
 pub use scene::{Color, Image, Scene};

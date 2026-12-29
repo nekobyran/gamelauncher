@@ -177,3 +177,33 @@ pub(super) fn fill(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) -> b
     }
     true
 }
+
+// Resolve the rounded Material into a mask at the visible device extent.
+// The layer's contents share one stencil, including fractional grid edges.
+pub(super) fn layer_mask(rect: skia::Rect, radius: i32, bounds: skia::IRect) -> Vec<u8> {
+    let arc = Arc::new(radius);
+    let width = bounds.width() as usize;
+    let mut mask = vec![0_u8; width * bounds.height() as usize];
+    for (i, row) in mask.chunks_exact_mut(width).enumerate() {
+        let y = (bounds.top + i as i32) as f32;
+        let spans = SAMPLES.map(|(sx, sy)| {
+            let py = y + sy as f32 / 8.0;
+            if py < rect.top || py >= rect.bottom {
+                return (0, 0);
+            }
+            let inset = arc.inset((py - rect.top).min(rect.bottom - py));
+            let x = bounds.left as f32 + sx as f32 / 8.0;
+            let lo = ((rect.left + inset - x).ceil() as usize).min(width);
+            let hi = ((rect.right - inset - x).ceil() as usize).min(width);
+            (lo, hi)
+        });
+        let first = spans.iter().map(|s| s.0).max().unwrap();
+        let last = spans.iter().map(|s| s.1).min().unwrap().max(first);
+        row[first..last].fill(255);
+        for x in (0..first).chain(last..width) {
+            let count = spans.iter().filter(|&&(a, b)| a <= x && x < b).count();
+            row[x] = ((count * 255 + 2) / 4) as u8;
+        }
+    }
+    mask
+}

@@ -172,7 +172,7 @@ pub(super) fn catalog_card(
         ..Default::default()
     })
     .with_children([cover, labels]);
-    View::new(
+    let card = View::new(
         key,
         Widget::HitTarget {
             label: format!("打开 {} 的详情", record.title),
@@ -187,5 +187,18 @@ pub(super) fn catalog_card(
         HitTargetStyle::new(ColorRole::OnSurface, RADIUS_LARGE, 0.08, 0.10, 0.10)
             .with_keyboard_focus_only(),
     )
-    .with_children([surface])
+    .with_children([surface]);
+    // ResourcesPage wraps the whole decorated card in a clipped Material.
+    // Resolve the edge once, after both the outline and the image are drawn.
+    if cfg!(windows) {
+        card.with_clip_radii(CornerRadii {
+            top_left: RADIUS_LARGE,
+            top_right: RADIUS_LARGE,
+            bottom_left: RADIUS_LARGE,
+            bottom_right: RADIUS_LARGE,
+        })
+        .with_shape_clip_behavior(rustui::core::ShapeClipBehavior::AntiAliasWithSaveLayer)
+    } else {
+        card
+    }
 }

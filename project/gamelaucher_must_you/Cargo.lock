@@ -1582,7 +1582,7 @@ dependencies = [
 
 [[package]]
 name = "gamelaucher_must_you"
-version = "1.3.16"
+version = "1.3.17"
 dependencies = [
  "anyhow",
  "cc",

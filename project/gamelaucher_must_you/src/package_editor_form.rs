@@ -268,12 +268,11 @@ impl<'a> Form<'a> {
         }
         let mut children = vec![icon, labels];
         if let Some(open) = expand {
+            let is_link = key == "package-editor-runtime-summary";
             let arrow = self::icon(
                 &format!("{key}-arrow"),
-                if key == "package-editor-runtime-summary" {
+                if is_link {
                     MaterialIcon::ArrowForwardRounded
-                } else if open {
-                    MaterialIcon::ExpandLess
                 } else {
                     MaterialIcon::ExpandMore
                 },
@@ -284,6 +283,12 @@ impl<'a> Form<'a> {
                     ColorRole::OnSurfaceVariant
                 },
             );
+            // ExpansionTile rotates the original glyph around its center.
+            let arrow = if open && !is_link {
+                arrow.with_rotation(std::f64::consts::PI, 12.0, 12.0)
+            } else {
+                arrow
+            };
             children.push(arrow.with_visual_offset(end - 24.0 - TILE_GAP, 0.0));
         }
         if let Some(value) = checked {

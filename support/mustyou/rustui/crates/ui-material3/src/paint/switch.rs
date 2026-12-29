@@ -556,7 +556,7 @@ fn paint_settings_switch_transition(
         settings_switch_color_lerp(inactive_outline, Color::rgba(0, 0, 0, 0), color_progress);
     // Flutter 3.47.8 BoxDecoration insets the background by half of an
     // opaque inside border. A transparent border leaves the full fill visible.
-    let fill_bounds = if !reference_motion && outline.to_rgba8()[3] == 255 {
+    let fill_bounds = if !cfg!(windows) && !reference_motion && outline.to_rgba8()[3] == 255 {
         track.inset(-1.0)
     } else {
         track
@@ -567,7 +567,7 @@ fn paint_settings_switch_transition(
         track_color
     };
     scene.fill_rounded_rect(fill_bounds, 16.0, track_color);
-    if reference_motion {
+    if reference_motion || cfg!(windows) {
         scene.stroke_rounded_rect(track.inset(-1.0), 16.0, outline, 2.0);
     } else if outline.alpha() > 0.0 {
         scene.fill_rounded_rect_border(track, 16.0, 2.0, outline);
@@ -618,11 +618,26 @@ fn paint_settings_switch_transition(
         } else {
             thumb_color
         };
-        scene.fill_circle(thumb, 12.0, thumb_color);
-        let (icon, tint) = if state.target {
-            (ui_core::MaterialIcon::CheckRounded, primary)
+        // Flutter's Switch uses a StadiumBorder even for a square thumb.
+        if cfg!(windows) {
+            scene.fill_rounded_rect(Rect::from_center_size(thumb, (24., 24.)), 12., thumb_color);
         } else {
-            (ui_core::MaterialIcon::CloseRounded, highest)
+            scene.fill_circle(thumb, 12.0, thumb_color);
+        }
+        let (icon, tint) = if state.target {
+            (
+                ui_core::MaterialIcon::CheckRounded,
+                if node.disabled {
+                    on_surface.with_alpha(97.0 / 255.0)
+                } else {
+                    theme.color(ColorRole::OnPrimaryContainer)
+                },
+            )
+        } else {
+            (
+                ui_core::MaterialIcon::CloseRounded,
+                if node.disabled { highest.with_alpha(97.0 / 255.0) } else { highest },
+            )
         };
         crate::icons::draw(
             scene,

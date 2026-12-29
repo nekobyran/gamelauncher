@@ -283,7 +283,7 @@ impl AppMaterialDialogRoute {
             (viewport.width() - safe_horizontal.0 - safe_horizontal.1).max(0.0)
         };
         let shoulder = if desktop {
-            23.0_f64.min(available / 4.0)
+            28.0_f64.min(available / 4.0)
         } else {
             0.0
         };

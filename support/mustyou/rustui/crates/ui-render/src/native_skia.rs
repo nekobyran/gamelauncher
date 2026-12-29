@@ -403,6 +403,17 @@ fn replay(
             Command::Fill(path, color) => {
                 let mut paint = solid_paint(*color);
                 apply_distributed_opacity(&mut paint, &scopes);
+                #[cfg(windows)]
+                if let Some(Command::PushClipPath(clip, true)) = scene.commands.get(index + 1)
+                    && clip.as_bez_path() == path.as_bez_path()
+                    && clip_coverage::fill(canvas, path, &paint)
+                {
+                    continue;
+                }
+                #[cfg(windows)]
+                if shape_coverage::draw(canvas, path, &paint)? {
+                    continue;
+                }
                 #[cfg(any(target_os = "android", windows))]
                 if paint.alpha_f() < 1.0 {
                     paint.set_blender(precise_src_over().map_err(NativeSkiaError::Shader)?);
@@ -432,6 +443,10 @@ fn replay(
                     skia::paint::Join::Miter
                 });
                 apply_distributed_opacity(&mut paint, &scopes);
+                #[cfg(windows)]
+                if shape_coverage::draw(canvas, path, &paint)? {
+                    continue;
+                }
                 draw_shape(canvas, path, &paint);
             }
             Command::LinearGradient(_, _, _, _, crate::scene::GradientBlend::Backdrop) => {
@@ -839,7 +854,7 @@ fn make_skia_font(
 fn needs_glyph_mask(font: &skia::Font, color: skia::Color) -> bool {
     let [r, g, b] = [color.r(), color.g(), color.b()].map(u32::from);
     let luminance = (r * 54 + g * 183 + b * 19) >> 8;
-    if (cfg!(target_os = "android") && luminance < 32) || (r | g | b) == 0 {
+    if cfg!(target_os = "android") && luminance < 32 {
         return false;
     }
     let face = font.typeface();
@@ -857,7 +872,8 @@ fn precise_src_over() -> Result<skia::Blender, String> {
         static BLENDER: Result<skia::Blender, String> = skia::RuntimeEffect::make_for_blender(
             if cfg!(windows) {
                 "half4 main(half4 src, half4 dst) {
-                    float4 pixel = floor(src * 255.0 + 0.5);
+                    float4 fixedColor = floor(src * 4096.0) / 4096.0;
+                    float4 pixel = floor(fixedColor * 255.0 + 0.5);
                     return half4((pixel + dst * (255.0 - pixel.a)) / 255.0);
                 }"
             } else {
@@ -875,27 +891,65 @@ fn precise_src_over() -> Result<skia::Blender, String> {
 // https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/entity/shaders/glyph_atlas.frag
 #[cfg(windows)]
 fn windows_glyph_blender(color: skia::Color4f) -> Result<skia::Blender, RenderError> {
+    use std::cell::RefCell;
     thread_local! {
         static EFFECT: Result<skia::RuntimeEffect, String> = skia::RuntimeEffect::make_for_blender(
-            "uniform float4 ink;
-             uniform float contrast;
+            "uniform shader ramp;
              half4 main(half4 mask, half4 dst) {
-                 float alpha = ink.a * (1.0 - pow(1.0 - mask.a, contrast));
-                 // The Windows UNORM target quantizes the premultiplied
-                 // fragment before blending, including its alpha channel.
-                 float4 src = floor(float4(ink.rgb * alpha, alpha) * 255.0 + 0.5);
-                 return half4((src + dst * (255.0 - src.a)) / 255.0);
+                 half4 src = ramp.eval(float2(mask.a * 255.0 + 0.5, 0.5));
+                 return src + dst * (1.0 - src.a);
              }",
             None,
         );
+        static CACHE: RefCell<Vec<(skia::Color4f, skia::Blender)>> = const { RefCell::new(Vec::new()) };
     }
+    if let Some(found) = CACHE.with_borrow(|entries| {
+        entries
+            .iter()
+            .find(|entry| entry.0 == color)
+            .map(|entry| entry.1.clone())
+    }) {
+        return Ok(found);
+    }
+    // Use the A8 mask as the index. The approximate pow in the raster
+    // pipeline can cross an intermediate fixed-point boundary near a tie.
     let luma = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-    let uniforms = [color.r, color.g, color.b, color.a, 1.0 + 1.2 * luma];
-    EFFECT.with(|effect| {
-        effect.as_ref().map_err(|error| RenderError::Glyph(error.clone()))?
-            .make_blender(skia::Data::new_copy(bytemuck::cast_slice(&uniforms)), None)
-            .ok_or_else(|| RenderError::Glyph("Could not create the Windows glyph blender".into()))
-    })
+    let contrast = 1.0 + 1.2 * luma;
+    let mut ramp = [[0u8; 4]; 256];
+    for (i, pixel) in ramp.iter_mut().enumerate() {
+        let alpha = color.a * (1.0 - (1.0 - i as f32 / 255.0).powf(contrast));
+        *pixel = [color.r, color.g, color.b, 1.0].map(|channel| {
+            let fixed = (channel * alpha * 4096.0).floor();
+            (fixed * (255.0 / 4096.0)).round() as u8
+        });
+    }
+    let info = skia::ImageInfo::new(
+        (256, 1),
+        skia::ColorType::RGBA8888,
+        skia::AlphaType::Premul,
+        None,
+    );
+    let shader = skia::images::raster_from_data(
+        &info,
+        skia::Data::new_copy(bytemuck::cast_slice(&ramp)),
+        info.min_row_bytes(),
+    )
+    .and_then(|image| image.to_shader(None, skia::SamplingOptions::default(), None))
+    .ok_or_else(|| RenderError::Glyph("Cannot create the glyph coverage ramp".into()))?;
+    let blender = EFFECT.with(|effect| {
+        effect
+            .as_ref()
+            .map_err(|error| RenderError::Glyph(error.clone()))?
+            .make_blender(skia::Data::new_empty(), &[shader.into()][..])
+            .ok_or_else(|| RenderError::Glyph("Cannot create the Windows glyph blender".into()))
+    })?;
+    CACHE.with_borrow_mut(|entries| {
+        if entries.len() == 32 {
+            entries.remove(0);
+        }
+        entries.push((color, blender.clone()));
+    });
+    Ok(blender)
 }
 
 fn draw_skia_positioned_glyphs(
@@ -914,9 +968,6 @@ fn draw_skia_positioned_glyphs(
         .collect::<Vec<_>>();
     #[cfg(any(windows, target_os = "android"))]
     if !ids.is_empty() && needs_glyph_mask(sk_font, paint.color()) {
-        let mut bounds = skia::Rect::default();
-        bounds.set_bounds(&positions);
-        bounds.outset((sk_font.size() * 2.0, sk_font.size() * 2.0));
         let mut tint = skia::Paint::default();
         #[cfg(windows)]
         tint.set_blender(windows_glyph_blender(paint.color4f())?);
@@ -927,23 +978,99 @@ fn draw_skia_positioned_glyphs(
             paint.color(),
             skia::BlendMode::SrcIn,
         ));
-        let layer = skia::canvas::SaveLayerRec::default()
-            .bounds(&bounds)
-            .paint(&tint);
-        // An arbitrary blender can affect transparent pixels, so saveLayer's
-        // bounds alone are not a clip. Limit the coverage pass to this run.
+        let draw = |ids: &[u16], positions: &[skia::Point]| -> Result<(), RenderError> {
+            let mut bounds = skia::Rect::default();
+            bounds.set_bounds(positions);
+            bounds.outset((sk_font.size() * 2.0, sk_font.size() * 2.0));
+            // Impeller rasterizes the atlas upright before reflecting it.
+            // DirectWrite hinting is not invariant under negative scales.
+            #[cfg(windows)]
+            {
+                let matrix = canvas.local_to_device_as_3x3();
+                let sx = matrix.scale_x();
+                let sy = matrix.scale_y();
+                if (sx < 0.0 || sy < 0.0)
+                    && matrix.skew_x().abs() < f32::EPSILON
+                    && matrix.skew_y().abs() < f32::EPSILON
+                    && !matrix.has_perspective()
+                    && sx.abs() == sy.abs()
+                {
+                    let scale = sx.abs();
+                    let x = (bounds.left * scale).floor();
+                    let y = (bounds.top * scale).floor();
+                    let width = (bounds.right * scale).ceil() - x;
+                    let height = (bounds.bottom * scale).ceil() - y;
+                    let info = skia::ImageInfo::new_a8((width as i32, height as i32));
+                    let mut pixels = vec![0; info.compute_min_byte_size()];
+                    {
+                        let atlas =
+                            skia::Canvas::from_raster_direct(&info, &mut pixels, None, None)
+                                .ok_or_else(|| {
+                                    RenderError::Glyph("Cannot rasterize reflected glyphs".into())
+                                })?;
+                        atlas.translate((-x, -y));
+                        atlas.scale((scale, scale));
+                        let mut ink = skia::Paint::default();
+                        ink.set_anti_alias(true);
+                        atlas.draw_glyphs_at(ids, positions, (0., 0.), sk_font, &ink);
+                    }
+                    let image = skia::images::raster_from_data(
+                        &info,
+                        skia::Data::new_copy(&pixels),
+                        info.min_row_bytes(),
+                    )
+                    .ok_or_else(|| RenderError::Glyph("Cannot create glyph atlas".into()))?;
+                    let dst =
+                        skia::Rect::from_xywh(x / scale, y / scale, width / scale, height / scale);
+                    canvas.draw_image_rect(&image, None, dst, &tint);
+                    return Ok(());
+                }
+            }
+            let layer = skia::canvas::SaveLayerRec::default()
+                .bounds(&bounds)
+                .paint(&tint);
+            // An arbitrary blender can affect transparent pixels, so saveLayer's
+            // bounds alone are not a clip. Limit the coverage pass to this run.
+            #[cfg(windows)]
+            {
+                canvas.save();
+                canvas.clip_rect(bounds, None, false);
+            }
+            canvas.save_layer(&layer);
+            let mut mask = skia::Paint::default();
+            mask.set_anti_alias(true);
+            canvas.draw_glyphs_at(ids, positions, (0.0, 0.0), sk_font, &mask);
+            canvas.restore();
+            #[cfg(windows)]
+            canvas.restore();
+            Ok(())
+        };
         #[cfg(windows)]
         {
-            canvas.save();
-            canvas.clip_rect(bounds, None, false);
+            // Impeller blends glyph atlas quads in order. Combining overlapping
+            // masks before applying nonlinear coverage alters their shared edge.
+            let mut boxes = vec![skia::Rect::default(); ids.len()];
+            sk_font.get_bounds(&ids, &mut boxes, None);
+            let mut batch = skia::Rect::default();
+            let mut start = 0;
+            for (i, (mut ink, pos)) in boxes.into_iter().zip(&positions).enumerate() {
+                if ink.is_empty() {
+                    continue;
+                }
+                ink.offset((pos.x, pos.y));
+                ink.outset((0.5, 0.5));
+                if batch.intersects(ink) {
+                    draw(&ids[start..i], &positions[start..i])?;
+                    start = i;
+                    batch = ink;
+                } else {
+                    batch.join(ink);
+                }
+            }
+            draw(&ids[start..], &positions[start..])?;
         }
-        canvas.save_layer(&layer);
-        let mut mask = skia::Paint::default();
-        mask.set_anti_alias(true);
-        canvas.draw_glyphs_at(&ids, positions.as_slice(), (0.0, 0.0), sk_font, &mask);
-        canvas.restore();
-        #[cfg(windows)]
-        canvas.restore();
+        #[cfg(target_os = "android")]
+        draw(&ids, &positions)?;
         return Ok(());
     }
     #[cfg(target_os = "android")]
@@ -1089,6 +1216,10 @@ fn equivalent_border_stroke(
 }
 
 mod state_layer;
+#[cfg(windows)]
+mod clip_coverage;
+#[cfg(windows)]
+mod shape_coverage;
 #[cfg(windows)]
 mod spot;
 

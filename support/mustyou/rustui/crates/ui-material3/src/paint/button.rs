@@ -179,9 +179,8 @@ fn draw_button_with_ink(
             );
         }
         let fill = if node.disabled && node.button_inset.is_some() {
-            // Flutter retains the unrounded opacity through premultiplication.
-            let opacity = if cfg!(windows) { 0.12 } else { 31.0 / 255.0 };
-            theme.from_scheme(|c| c.on_surface).with_alpha(opacity)
+            // FilledButton uses Color.withOpacity, rounding alpha to 8 bits.
+            theme.from_scheme(|c| c.on_surface).with_alpha(31.0 / 255.0)
         } else if node.disabled {
             blend(c.surface, c.on_surface, 0.12)
         } else {

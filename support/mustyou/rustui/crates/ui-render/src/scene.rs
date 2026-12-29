@@ -403,7 +403,9 @@ impl Scene {
         }
     }
     pub fn fill_rect(&mut self, rect: Rect, radius: f64, color: Color) {
-        if radius == 0.0 && !cfg!(all(feature = "native-skia", not(target_arch = "wasm32"))) {
+        if cfg!(all(windows, feature = "native-skia")) && radius > 0.0 {
+            self.fill_rounded_rect(rect, radius, color);
+        } else if radius == 0.0 && !cfg!(all(feature = "native-skia", not(target_arch = "wasm32"))) {
             self.fill_path(rect.abs().to_path(0.1), color);
         } else {
             self.fill_path(rect.to_rounded_rect(radius.max(0.0)).to_path(0.1), color);
@@ -461,6 +463,10 @@ impl Scene {
         Some(color)
     }
     pub fn stroke_rect(&mut self, rect: Rect, radius: f64, color: Color, width: f64) {
+        if cfg!(all(windows, feature = "native-skia")) && radius > 0.0 {
+            self.stroke_rounded_rect(rect, radius, color, width);
+            return;
+        }
         self.stroke_path(
             rect.to_rounded_rect(radius.max(0.0)).to_path(0.1),
             color,

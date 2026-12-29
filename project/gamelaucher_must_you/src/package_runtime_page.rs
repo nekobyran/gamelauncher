@@ -6,7 +6,6 @@ use super::*;
 use crate::settings_model::dropdown_options;
 use rustui::{
     flutterdesign::{
-        layouts::AppCategoryBar,
         settings::{
             AppSettingsCategory, AppSettingsEvent, AppSettingsKeyedCategory, AppSettingsPage,
             AppSettingsPageViewOptions, AppSettingsSection,
@@ -170,24 +169,15 @@ impl PackageEditorUi {
             unreachable!("runtime settings page is open")
         };
         active.page.set_categories(controls);
-        let mut max_height = 0.0_f32;
-        let widths: Vec<f64> = active
-            .page
-            .categories
-            .iter()
-            .map(|category| {
-                let size = measure_styled(
-                    font,
-                    theme,
-                    &category.label,
-                    AppCategoryBar::label_size(desktop),
-                    None,
-                    Some(AppCategoryBar::label_format(desktop)),
-                );
-                max_height = max_height.max(size.height);
-                f64::from(size.width) + 2.0
-            })
-            .collect();
+        let (mut widths, max_height) =
+            crate::game_launcher_layout::measure_category_labels(
+                active.page.category_bar_mut(),
+                font,
+                theme,
+            );
+        for width in &mut widths {
+            *width += 2.0;
+        }
         let subtitle = measure_styled(
             font,
             theme,

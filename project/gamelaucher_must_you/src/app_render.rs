@@ -59,12 +59,19 @@ impl LauncherApp {
         ];
         let mut label_height = 0.0_f64;
         let destinations: [AppNavigationDestination; 4] = std::array::from_fn(|index| {
-            let format = AppAdaptiveNavigationView::desktop_label_format(false, index == selected);
+            let (size, format) = if crate::game_launcher_layout::DESKTOP_LAYOUT {
+                (
+                    13.0,
+                    AppAdaptiveNavigationView::desktop_label_format(false, index == selected),
+                )
+            } else {
+                (12.0, AppAdaptiveNavigationView::mobile_label_format(None))
+            };
             let size = measure_styled(
                 &mut self.font,
                 &theme,
                 DESTINATIONS[index].0,
-                13.0,
+                size,
                 None,
                 Some(format),
             );

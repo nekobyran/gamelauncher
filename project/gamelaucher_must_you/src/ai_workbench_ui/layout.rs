@@ -75,17 +75,25 @@ impl QuickActions {
             let natural =
                 measure_styled(font, theme, label, text_size, None, Some(label_style)).width;
             let w = natural + if DESKTOP_LAYOUT { 52.0 } else { 54.0 };
-            let color = if enabled {
+            let color = if !DESKTOP_LAYOUT {
+                ColorRole::OnSurface
+            } else if enabled {
                 ColorRole::OnSurfaceVariant
             } else {
                 ColorRole::Disabled
             };
+            // The disabled hit target already applies Material's foreground
+            // alpha to its children. Use the themed foreground only once.
             let avatar = View::new(
                 format!("{key}.icon"),
                 Widget::Icon {
                     icon,
                     size: 18.0,
-                    color,
+                    color: if !DESKTOP_LAYOUT && enabled {
+                        ColorRole::Primary
+                    } else {
+                        color
+                    },
                 },
             )
             .with_layout(Layout {
@@ -125,7 +133,11 @@ impl QuickActions {
                     if DESKTOP_LAYOUT { 9.0 } else { 10.0 },
                 ),
                 avatar,
-                crate::game_launcher_layout::spacer(format!("{key}.gap"), 8.0),
+                // The 18dp icon sits in a 20dp avatar slot before label padding.
+                crate::game_launcher_layout::spacer(
+                    format!("{key}.gap"),
+                    if DESKTOP_LAYOUT { 8.0 } else { 9.0 },
+                ),
                 caption,
             ]);
             let action = View::new(
@@ -178,11 +190,13 @@ fn caption(
     size: f32,
     h: f32,
     weight: f32,
+    tracking: f32,
     color: ColorRole,
 ) -> View {
     text(key, label, size, color, false)
         .with_text_format(TextFormat {
             line_height: Some(h / size),
+            letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { tracking },
             weight,
             platform_even_leading: true,
             overflow: TextOverflow::Ellipsis,
@@ -201,7 +215,7 @@ pub(super) fn section_title(key: &str, label: &str, width: f32) -> View {
     } else {
         (14.0, 20.0)
     };
-    caption(key, label, width, size, h, 500.0, ColorRole::OnSurface)
+    caption(key, label, width, size, h, 500.0, 0.1, ColorRole::OnSurface)
 }
 
 pub(super) fn tool_list(width: f32) -> View {
@@ -228,7 +242,7 @@ pub(super) fn tool_list(width: f32) -> View {
         let (start, h, sz, lh) = if DESKTOP_LAYOUT {
             (30.0, 44.0, 13.0, 19.0)
         } else {
-            (40.0, 64.0, 14.0, 20.0)
+            (40.0, 64.0, 13.0, 20.0)
         };
         let w = (width - start).max(1.0);
         let leading = View::new(
@@ -255,6 +269,7 @@ pub(super) fn tool_list(width: f32) -> View {
                     sz,
                     lh,
                     400.0,
+                    0.5,
                     ColorRole::OnSurface,
                 ),
                 caption(
@@ -264,6 +279,7 @@ pub(super) fn tool_list(width: f32) -> View {
                     12.0,
                     17.0,
                     400.0,
+                    0.25,
                     ColorRole::OnSurfaceVariant,
                 ),
             ],
@@ -364,7 +380,7 @@ pub(super) fn composer(
     let (size, line, extra, margin) = if DESKTOP_LAYOUT {
         (14.0, 20.0, 12.0, 28.0)
     } else {
-        (16.0, 26.0, 32.0, 32.0)
+        (16.0, 24.0, 32.0, 32.0)
     };
     let format = TextFormat {
         font_size: Some(size),
@@ -383,7 +399,13 @@ pub(super) fn composer(
         Some(format),
     );
     let scaled_line = theme.text_dp(line).round().max(1.0);
-    let h = (m.height / scaled_line).round().clamp(1.0, 5.0) * scaled_line + extra;
+    // The fallback font can increase the measured height of a mixed-script
+    // line. Keep that extra leading once instead of adding it to every run.
+    let h = if DESKTOP_LAYOUT {
+        (m.height / scaled_line).round().clamp(1.0, 5.0) * scaled_line
+    } else {
+        m.height.clamp(scaled_line, 5.0 * scaled_line)
+    } + extra;
     let field = View::new(
         "ai-prompt",
         Widget::Input {

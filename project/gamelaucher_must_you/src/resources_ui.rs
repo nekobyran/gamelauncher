@@ -230,20 +230,8 @@ impl ResourcesUi {
         let top_padding = adaptive_vertical_padding(width);
         let inner_height = (body_height - top_padding - 32.0).max(1.0);
 
-        let format = AppCategoryBar::label_format(DESKTOP_LAYOUT);
-        let label_size = AppCategoryBar::label_size(DESKTOP_LAYOUT);
-        let mut max_label_height = 0.0_f32;
-        let label_widths: Vec<f64> = self
-            .bar
-            .categories
-            .iter()
-            .map(|category| {
-                let measured =
-                    measure_styled(font, theme, &category.label, label_size, None, Some(format));
-                max_label_height = max_label_height.max(measured.height);
-                f64::from(measured.width)
-            })
-            .collect();
+        let (label_widths, max_label_height) =
+            crate::game_launcher_layout::measure_category_labels(&mut self.bar, font, theme);
         let bar_height =
             AppCategoryBar::bar_height(DESKTOP_LAYOUT, f64::from(max_label_height)) as f32;
         let bar = self.bar.view_scrolling(

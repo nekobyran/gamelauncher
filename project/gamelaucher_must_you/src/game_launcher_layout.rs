@@ -328,6 +328,17 @@ pub fn flex_spacer(key: impl Into<String>) -> View {
         .with_semantics_excluded()
 }
 
+pub(crate) fn measure_category_labels(
+    bar: &mut rustui::flutterdesign::layouts::AppCategoryBar,
+    font: &mut CpuRenderer,
+    theme: &Theme,
+) -> (Vec<f64>, f32) {
+    use rustui::flutterdesign::layouts::AppCategoryBar;
+    let size = AppCategoryBar::label_size(DESKTOP_LAYOUT);
+    let format = AppCategoryBar::label_format(DESKTOP_LAYOUT);
+    bar.measure_labels(|label| measure_styled(font, theme, label, size, None, Some(format)))
+}
+
 pub(crate) fn centered_wrapped_body(
     key: &str,
     text: &str,
@@ -359,6 +370,7 @@ pub(crate) fn centered_wrapped_body(
     for (index, range) in paragraph.line_ranges().enumerate() {
         let line = text[range].trim_end();
         let measured = measure_styled(font, theme, line, size, None, Some(format));
+        let slot = (measured.width.ceil() + 1.0).clamp(1.0, width);
         let view = View::new(
             format!("{key}.line-{index}"),
             Widget::Text {
@@ -373,10 +385,14 @@ pub(crate) fn centered_wrapped_body(
             ..format
         })
         .with_layout(Layout {
-            width: Some((measured.width.ceil() + 1.0).clamp(1.0, width)),
+            width: Some(slot),
             height: Some(f32::from(measured.height).max(line_height)),
             ..Layout::default()
         });
+        // Keep rounding space for ellipsis detection, but center the ink
+        // using the original line advance rather than the padded slot.
+        #[cfg(target_os = "android")]
+        let view = view.with_visual_offset((slot - measured.width) / 2.0, 0.0);
         rows.push(centered_row(format!("{key}.row-{index}"), view, width));
     }
     View::group(key.to_owned(), rows).with_layout(Layout {

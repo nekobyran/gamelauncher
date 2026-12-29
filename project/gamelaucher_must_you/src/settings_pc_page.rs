@@ -167,20 +167,12 @@ impl SettingsUi {
             self.pc_page.advance(Duration::ZERO, true);
             self.page_animating = false;
         }
-        let format = AppCategoryBar::label_format(desktop);
-        let label_size = AppCategoryBar::label_size(desktop);
-        let mut label_height = 0.0_f32;
-        let widths: Vec<f64> = self
-            .pc_page
-            .categories
-            .iter()
-            .map(|category| {
-                let measured =
-                    measure_styled(font, theme, &category.label, label_size, None, Some(format));
-                label_height = label_height.max(measured.height);
-                f64::from(measured.width)
-            })
-            .collect();
+        let (widths, label_height) =
+            crate::game_launcher_layout::measure_category_labels(
+                self.pc_page.category_bar_mut(),
+                font,
+                theme,
+            );
         let title_format = TextFormat {
             weight: 700.0,
             line_height: Some(36.0 / 28.0),

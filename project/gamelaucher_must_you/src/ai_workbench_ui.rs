@@ -551,7 +551,8 @@ impl AiWorkbenchUi {
             false,
         )
         .with_text_format(rustui::core::TextFormat {
-            line_height: Some(if DESKTOP_LAYOUT { 18.0 / 13.0 } else { 1.5 }),
+            line_height: Some(if DESKTOP_LAYOUT { 18.0 / 13.0 } else { 20.0 / 14.0 }),
+            letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.25 },
             platform_even_leading: true,
             ..Default::default()
         })

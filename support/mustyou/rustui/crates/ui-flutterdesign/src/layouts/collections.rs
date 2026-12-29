@@ -114,6 +114,7 @@ pub struct AppCategoryBar {
     pub categories: Vec<AppCategory>,
     pub selected_index: usize,
     metrics: Vec<CategoryTabMetrics>,
+    label_heights: Vec<f64>,
     ripple: Option<(usize, ui_render::Point, Duration)>,
     viewport_width: f64,
     left: f64,
@@ -161,6 +162,7 @@ impl AppCategoryBar {
             categories,
             selected_index,
             metrics: Vec::new(),
+            label_heights: Vec::new(),
             ripple: None,
             viewport_width: 0.0,
             left: 0.0,
@@ -191,6 +193,24 @@ impl AppCategoryBar {
             scroll_moving: false,
         }
     }
+    /// Measure each label with the same style used for painting. Mixed
+    /// scripts can have different line heights even within the same tab bar.
+    pub fn measure_labels(
+        &mut self,
+        mut measure: impl FnMut(&str) -> ui_core::Size,
+    ) -> (Vec<f64>, f32) {
+        self.label_heights.clear();
+        let mut widths = Vec::with_capacity(self.categories.len());
+        let mut max_height = 0.0_f32;
+        for category in &self.categories {
+            let size = measure(&category.label);
+            max_height = max_height.max(size.height);
+            self.label_heights.push(f64::from(size.height));
+            widths.push(f64::from(size.width));
+        }
+        (widths, max_height)
+    }
+
     pub fn bar_height(desktop: bool, max_label_height: f64) -> f64 {
         let (minimum, inset): (f64, f64) = if desktop { (40.0, 16.0) } else { (52.0, 24.0) };
         minimum.max(max_label_height + inset)
@@ -419,6 +439,11 @@ impl AppCategoryBar {
                     (ColorRole::Primary, selected)
                 });
             }
+            let label_height = self
+                .label_heights
+                .get(index)
+                .copied()
+                .unwrap_or(max_label_height);
             let mut label = place(
                 text(
                     format!("{}:label:{}", self.key, category.key),
@@ -432,9 +457,9 @@ impl AppCategoryBar {
                 // Preserve the origin and indicator. Allow glyph rounding
                 // to use the trailing inset before clipping the single-line label.
                 center - label_width / 2.0,
-                (height - 3.0 - max_label_height) / 2.0,
+                (height - 3.0 - label_height) / 2.0,
                 label_width + inset,
-                max_label_height,
+                label_height,
             )
             .with_text_format(format)
             .with_semantics_excluded();

@@ -187,6 +187,11 @@ fn family_stack(extra_families: &[String], windows_ui_fonts: bool) -> Vec<FontFa
             .iter()
             .map(|family| FontFamilyName::named(family).into_owned()),
     );
+    // Must You uses Simplified Chinese. Android can list several TTC indices
+    // under one PostScript name. Select the SC family before script fallback
+    // so Han variants and full-width punctuation use the same face as Flutter.
+    #[cfg(target_os = "android")]
+    families.push(FontFamilyName::named("Noto Sans CJK SC"));
     families.push(FontFamilyName::Generic(GenericFamily::SansSerif));
     families
 }

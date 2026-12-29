@@ -352,7 +352,9 @@ fn header_view(
             line_height: Some(title_line / title_size),
             overflow,
             rtl: Some(environment.rtl),
-            platform_even_leading: desktop,
+            // Material 3 headlineMedium and titleLarge use even leading
+            // for the mobile dense text theme as well as desktop.
+            platform_even_leading: true,
             ..TextFormat::default()
         });
     let mut labels = vec![title];

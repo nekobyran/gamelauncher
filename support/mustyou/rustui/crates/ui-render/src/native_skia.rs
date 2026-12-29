@@ -811,6 +811,24 @@ fn make_skia_font(
     Ok(sk_font)
 }
 
+// Android Impeller rasterizes monochrome glyphs in black, then tints them.
+// Skia selects an A8 coverage table from three bits of luminance. Skip the
+// layer for colors in the black bucket and preserve intrinsic color glyphs.
+// https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/typographer/font_glyph_pair.h
+// https://github.com/google/skia/blob/main/src/core/SkColorData.h
+#[cfg(target_os = "android")]
+fn needs_glyph_mask(font: &skia::Font, color: skia::Color) -> bool {
+    let [r, g, b] = [color.r(), color.g(), color.b()].map(u32::from);
+    let luminance = (r * 54 + g * 183 + b * 19) >> 8;
+    if luminance < 32 {
+        return false;
+    }
+    let face = font.typeface();
+    ![b"CBDT", b"COLR", b"sbix", b"SVG "]
+        .into_iter()
+        .any(|tag| face.get_table_size(u32::from_be_bytes(*tag)).is_some())
+}
+
 fn draw_skia_positioned_glyphs(
     canvas: &skia::Canvas,
     sk_font: &skia::Font,
@@ -825,6 +843,26 @@ fn draw_skia_positioned_glyphs(
         .iter()
         .map(|glyph| skia::Point::new(glyph.x, glyph.y))
         .collect::<Vec<_>>();
+    #[cfg(target_os = "android")]
+    if !ids.is_empty() && needs_glyph_mask(sk_font, paint.color()) {
+        let mut bounds = skia::Rect::default();
+        bounds.set_bounds(&positions);
+        bounds.outset((sk_font.size() * 2.0, sk_font.size() * 2.0));
+        let mut tint = skia::Paint::default();
+        tint.set_color_filter(skia::color_filters::blend(
+            paint.color(),
+            skia::BlendMode::SrcIn,
+        ));
+        let layer = skia::canvas::SaveLayerRec::default()
+            .bounds(&bounds)
+            .paint(&tint);
+        canvas.save_layer(&layer);
+        let mut mask = skia::Paint::default();
+        mask.set_anti_alias(true);
+        canvas.draw_glyphs_at(&ids, positions.as_slice(), (0.0, 0.0), sk_font, &mask);
+        canvas.restore();
+        return Ok(());
+    }
     canvas.draw_glyphs_at(&ids, positions.as_slice(), (0.0, 0.0), sk_font, paint);
     Ok(())
 }
@@ -855,7 +893,39 @@ fn draw_platform_lines(
                 metrics.descent + metrics.leading * 0.5,
             ))
         },
-        |font, glyphs| draw_skia_positioned_glyphs(canvas, &font, &glyphs, paint),
+        |font, glyphs| {
+            #[cfg(target_os = "android")]
+            let glyphs = {
+                let mut glyphs = glyphs;
+                // Parley expresses full-width advances as exactly one em.
+                // Android Skia uses the FreeType face's scaled advance, which
+                // can differ by a fraction of a 26.6 unit. Accumulate only
+                // those advances, leaving the first glyph and kerning intact.
+                let em = font.size();
+                let mut drift = 0.0;
+                let mut full_width = None;
+                for i in 0..glyphs.len() {
+                    let x = glyphs[i].x;
+                    glyphs[i].x += drift;
+                    if let Some(next) = glyphs.get(i + 1)
+                        && next.x - x == em + style.letter_spacing
+                    {
+                        let id = u16::try_from(glyphs[i].id)
+                            .map_err(|error| RenderError::Glyph(error.to_string()))?;
+                        let width = full_width.get_or_insert_with(|| {
+                            let mut widths = [0.0];
+                            font.get_widths(&[id], &mut widths);
+                            widths[0]
+                        });
+                        if (*width - em).abs() < 1.0 / 64.0 {
+                            drift += *width - em;
+                        }
+                    }
+                }
+                glyphs
+            };
+            draw_skia_positioned_glyphs(canvas, &font, &glyphs, paint)
+        },
     )
 }
 

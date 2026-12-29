@@ -395,6 +395,9 @@ pub(super) fn toggle(
         if let [title, subtitle] = labels.children.as_mut_slice() {
             title.text_format = Some(settings_title_format());
             subtitle.text_format = Some(body_small_format());
+            if let Widget::Text { color, .. } = &mut subtitle.widget {
+                *color = ColorRole::OnSurface;
+            }
         }
     }
     row

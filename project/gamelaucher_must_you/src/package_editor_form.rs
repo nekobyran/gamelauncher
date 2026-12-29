@@ -102,13 +102,17 @@ impl<'a> Form<'a> {
             ..Layout::default()
         });
         let rule = if color == ColorRole::OutlineVariant {
-            // AppTheme's regular Divider uses 70% outlineVariant. Snap the
-            // centered top edge in physical pixels, keeping its 1dp weight.
-            let scale = self.theme.device_pixel_ratio;
-            let top = f64::from(height - 1.0) * 0.5;
-            let offset = (top * scale).round() / scale - top;
-            rule.with_surface_alpha(0.7)
-                .with_visual_offset(0.0, offset as f32)
+            // Skia on desktop covers both rows at a half-pixel boundary.
+            // Android snaps the top edge to the physical pixel grid.
+            let rule = rule.with_surface_alpha(0.7);
+            if DESKTOP_LAYOUT {
+                rule
+            } else {
+                let scale = self.theme.device_pixel_ratio;
+                let top = f64::from(height - 1.0) * 0.5;
+                let offset = (top * scale).round() / scale - top;
+                rule.with_visual_offset(0.0, offset as f32)
+            }
         } else {
             rule
         };

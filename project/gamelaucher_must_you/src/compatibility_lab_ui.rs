@@ -1038,16 +1038,25 @@ impl CompatibilityLabUi {
             reduce_motion,
         );
         let manual_start_file = self.manual_start_file.clone();
-        let mut manual_input = input(
-            "compatibility-lab-manual-start-file",
-            "手动启动入口（相对路径或文件）",
-            &manual_start_file,
-            inner,
-        );
-        manual_input.disabled = self.selected_game_path.is_none();
-        if crate::game_launcher_layout::DESKTOP_LAYOUT {
-            manual_input.layout.height = Some(32.0);
-        }
+        let field_key = "compatibility-lab-manual-start-file";
+        let field_label = "手动启动入口（相对路径或文件）";
+        let manual_input = if crate::game_launcher_layout::DESKTOP_LAYOUT {
+            let mut field = crate::game_launcher_layout::text_field(
+                field_key,
+                field_label,
+                &manual_start_file,
+                "",
+                None,
+                inner,
+                self.selected_game_path.is_some(),
+            )
+            .with_surface_color(theme.color(ColorRole::SurfaceContainerHighest).to_rgba8());
+            field.layout.height = Some(32.0);
+            field
+        } else {
+            input(field_key, field_label, &manual_start_file, inner)
+                .disabled(self.selected_game_path.is_none())
+        };
         let manual_apply = filled_action(
             "compatibility-lab-manual-start-file-apply",
             "应用手动入口",
@@ -1594,7 +1603,7 @@ impl CompatibilityLabUi {
             style.size = theme.text_dp(style.size);
             let metrics = font.measure_styled_text(label, style);
             DrawSize::new(
-                f64::from(metrics.width.ceil() + 1.0),
+                f64::from(metrics.width),
                 f64::from(metrics.height),
             )
         };
@@ -1604,8 +1613,12 @@ impl CompatibilityLabUi {
                     format!("{base}/trigger-leading"),
                     Widget::Icon {
                         icon,
-                        size: 24.0,
-                        color: ColorRole::OnSurfaceVariant,
+                        size: 18.0,
+                        color: if enabled {
+                            ColorRole::OnSurfaceVariant
+                        } else {
+                            ColorRole::Disabled
+                        },
                     },
                 )
             }),

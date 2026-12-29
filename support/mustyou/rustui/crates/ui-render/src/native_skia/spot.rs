@@ -96,18 +96,37 @@ impl SpotCache {
 // Impeller downsample threshold, leaving larger shadows to Skia.
 // https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/display_list/dl_dispatcher.cc
 // https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/entity/contents/filters/gaussian_blur_filter_contents.cc
-fn blur_mask(mask: &mut [u8], width: usize, height: usize, radius: i32, sigma: f32) {
-    let weights: Vec<_> = (-radius..=radius)
+fn blur_mask(mask: &mut Vec<u8>, width: usize, height: usize, radius: i32, sigma: f32) {
+    let mut weights: Vec<_> = (-radius..=radius)
         .map(|x| (-0.5 * (x * x) as f32 / (sigma * sigma)).exp())
         .collect();
+    // Impeller pairs adjacent samples except for one central tap.
+    // Expand the D3D11 eight-bit linear interpolation once per kernel.
+    let single = (radius as usize).div_ceil(2) * 2;
+    let (left, rest) = weights.split_at_mut(single);
+    for pair in left.chunks_exact_mut(2).chain(rest[1..].chunks_exact_mut(2)) {
+        let sum = pair[0] + pair[1];
+        let fraction = (pair[1] * 256.0 / sum).round() / 256.0;
+        pair[0] = sum * (1.0 - fraction);
+        pair[1] = sum * fraction;
+    }
     let mut scratch = vec![0; mask.len()];
-    blur_transposed(mask, &mut scratch, width, height, &weights);
-    blur_transposed(&scratch, mask, height, width, &weights);
+    // Impeller filters the vertical axis first. Keep the rasterizer's
+    // original path orientation to preserve scanline coverage.
+    for (y, row) in mask.chunks_exact(width).enumerate() {
+        for (x, value) in row.iter().enumerate() {
+            scratch[x * height + y] = *value;
+        }
+    }
+    blur_pass(&scratch, mask, height, &weights, true);
+    blur_pass(mask, &mut scratch, width, &weights, false);
+    *mask = scratch;
 }
 
 // Both passes read contiguous samples. Long straight edges produce identical
 // scanlines, so filter each repeated row once rather than convolving the body.
-fn blur_transposed(src: &[u8], dst: &mut [u8], w: usize, h: usize, weights: &[f32]) {
+fn blur_pass(src: &[u8], dst: &mut [u8], w: usize, weights: &[f32], transpose: bool) {
+    let h = src.len() / w;
     let radius = weights.len() / 2;
     let gain = weights.iter().sum::<f32>().recip();
     let mut samples = vec![0; w + 2 * radius];
@@ -120,11 +139,15 @@ fn blur_transposed(src: &[u8], dst: &mut [u8], w: usize, h: usize, weights: &[f3
                     .iter()
                     .zip(weights)
                     .fold(0.0, |sum, (&a, &weight)| sum + f32::from(a) * weight);
-                *value = (sum * gain).round() as u8;
+                *value = (sum * gain).round_ties_even() as u8;
             }
         }
-        for (x, &value) in filtered.iter().enumerate() {
-            dst[x * h + y] = value;
+        if transpose {
+            for (x, &value) in filtered.iter().enumerate() {
+                dst[x * h + y] = value;
+            }
+        } else {
+            dst[y * w..(y + 1) * w].copy_from_slice(&filtered);
         }
     }
 }

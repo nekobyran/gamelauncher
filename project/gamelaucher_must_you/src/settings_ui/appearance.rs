@@ -288,6 +288,9 @@ fn preset_chip(
     .with_text_format(format)
     .with_layout(place(inset, metrics.width.ceil() + 1.0, metrics.height));
     let mut pieces = vec![surface, avatar, title];
+    if DESKTOP_LAYOUT && !selected {
+        pieces.push(crate::game_launcher_layout::chip_ink_outline(&pieces[0]));
+    }
     if selected {
         // Flutter RawChip paints its selection scrim over the whole avatar.
         pieces.push(

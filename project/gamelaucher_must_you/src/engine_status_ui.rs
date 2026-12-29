@@ -463,7 +463,7 @@ fn section_header(
     font: &mut CpuRenderer,
 ) -> View {
     let style = if DESKTOP_LAYOUT {
-        style(13.0, 18.0, 500.0, 0.0)
+        style(13.0, 18.0, 600.0, 0.0)
     } else {
         style(16.0, 24.0, 500.0, 0.15)
     };

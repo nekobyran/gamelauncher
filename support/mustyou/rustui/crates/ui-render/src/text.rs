@@ -521,6 +521,21 @@ impl TextEngine {
             builder.push_default(StyleProperty::FontFamily(FontFamily::from(
                 families.as_slice(),
             )));
+            // SkParagraph shapes the overflow marker with the preceding run.
+            // Keep a Han label and its ellipsis on the same Windows fallback
+            // face, so that Segoe UI cannot change the baseline or advance.
+            #[cfg(windows)]
+            if windows_ui_fonts
+                && let Some(prefix) = text.strip_suffix('…')
+                && let Some(last) = prefix.chars().next_back()
+                && icu_properties::CodePointMapData::<icu_properties::props::Script>::new()
+                    .get(last) == icu_properties::props::Script::Han
+            {
+                builder.push(
+                    StyleProperty::FontFamily(FontFamily::from(&families[1..])),
+                    prefix.len()..text.len(),
+                );
+            }
             builder.push_default(StyleProperty::FontSize(style.size));
             builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
             builder.push_default(StyleProperty::LetterSpacing(style.letter_spacing));

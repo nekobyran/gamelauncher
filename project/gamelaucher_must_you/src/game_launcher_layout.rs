@@ -105,6 +105,23 @@ pub(crate) fn text_field(
     }
 }
 
+/// Flutter RawChip uses the same shape on Material and the Ink decoration.
+/// Preserve both antialiased outlines, including on a translucent disabled chip.
+pub(crate) fn chip_ink_outline(surface: &View) -> View {
+    let mut outline = View::new(format!("{}.ink", surface.key), surface.widget.clone())
+        .with_surface_alpha(0.0)
+        .with_layout(Layout {
+            absolute: Some(Default::default()),
+            width: surface.layout.width,
+            height: surface.layout.height,
+            ..Layout::default()
+        })
+        .with_input_excluded()
+        .with_semantics_excluded();
+    outline.surface_border = surface.surface_border;
+    outline
+}
+
 pub fn adaptive_horizontal_padding(width: f32) -> f32 {
     if width < 600.0 {
         SPACING_MD

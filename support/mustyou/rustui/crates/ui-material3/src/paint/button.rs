@@ -69,7 +69,11 @@ fn draw_button_with_ink(
         (_, ButtonStyle::Tonal) => c.on_secondary_container,
         _ => c.primary,
     };
+    let wrap_inset = node.button_inset.filter(|_| {
+        node.text_format.is_some_and(|format| format.overflow == TextOverflow::Wrap)
+    });
     let visual_height = match theme.config.density {
+        Density::Compact if wrap_inset.is_some() => bounds.height(),
         // FlutterDesign desktop buttons: 40dp minimum minus the 8dp
         // VisualDensity.compact adjustment.
         Density::Compact => 32.0,
@@ -102,7 +106,9 @@ fn draw_button_with_ink(
         },
         |visual| visual.label_size,
     );
-    let minimum_padding = if node.button_visual.is_some() {
+    let minimum_padding = if let Some(inset) = wrap_inset {
+        f64::from(inset)
+    } else if node.button_visual.is_some() {
         0.0
     } else {
         8.0
@@ -124,7 +130,9 @@ fn draw_button_with_ink(
             ellipsize_line(label, Some(visible_width), |value| fit(font, value).width)
         }
     };
-    let metrics = fit(font, &label);
+    let paragraph_width = wrap_inset.map(|_| visible_width.max(1.0));
+    let metrics =
+        font.measure_styled_text_in_direction(&label, label_style, paragraph_width, direction);
     let content_width = f64::from(metrics.width) + indicator_width;
     // Taffy stores the final width as f32. Reconstruct intrinsic geometry
     // before computing the arc endpoints and centering the leading slot.
@@ -286,7 +294,11 @@ fn draw_button_with_ink(
             let width = f64::from(visual.outline_width);
             (width, width * 0.5)
         });
-        let stroke = stroke.with_alpha(if node.disabled { 0.12 } else { 1.0 });
+        let stroke = if node.disabled && node.button_inset.is_some() {
+            theme.from_scheme(|c| c.on_surface).with_alpha(31.0 / 255.0)
+        } else {
+            stroke.with_alpha(if node.disabled { 0.12 } else { 1.0 })
+        };
         let custom = node.button_visual.is_some();
         let bounds = visual.inset(if custom { -inset } else { inset });
         if let Some(radii) = corners {
@@ -382,7 +394,7 @@ fn draw_button_with_ink(
                     Some(visible_width),
                 )
             } else {
-                (origin, None)
+                (origin, paragraph_width)
             };
         scene.styled_text_in_direction_with_platform_even_leading(
             origin,
@@ -393,7 +405,7 @@ fn draw_button_with_ink(
             color,
         );
     } else {
-        scene.styled_text_in_direction(origin, &label, style, None, direction, color);
+        scene.styled_text_in_direction(origin, &label, style, paragraph_width, direction, color);
     }
     scene.pop_clip();
     if let (Some(segment), Some(group)) = (node.segment, segment_bounds) {

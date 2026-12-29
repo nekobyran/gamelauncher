@@ -227,7 +227,7 @@ pub(super) fn section(key: &str, title: &str, subtitle: &str, rows: Vec<View>) -
             false,
         )
         .with_text_format(TextFormat {
-            weight: 500.0,
+            weight: if DESKTOP_LAYOUT { 600.0 } else { 500.0 },
             ..format(size, line)
         }),
         vertical_spacer(format!("{key}.subtitle-gap"), 2.0),

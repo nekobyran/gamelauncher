@@ -75,13 +75,7 @@ impl QuickActions {
             let natural =
                 measure_styled(font, theme, label, text_size, None, Some(label_style)).width;
             let w = natural + if DESKTOP_LAYOUT { 52.0 } else { 54.0 };
-            let color = if !DESKTOP_LAYOUT {
-                ColorRole::OnSurface
-            } else if enabled {
-                ColorRole::OnSurfaceVariant
-            } else {
-                ColorRole::Disabled
-            };
+            let color = ColorRole::OnSurface;
             // The disabled hit target already applies Material's foreground
             // alpha to its children. Use the themed foreground only once.
             let avatar = View::new(
@@ -89,7 +83,7 @@ impl QuickActions {
                 Widget::Icon {
                     icon,
                     size: 18.0,
-                    color: if !DESKTOP_LAYOUT && enabled {
+                    color: if enabled {
                         ColorRole::Primary
                     } else {
                         color
@@ -105,7 +99,7 @@ impl QuickActions {
             let caption = text(&format!("{key}.label"), label, text_size, color, false)
                 .with_text_format(label_style)
                 .with_semantics_excluded();
-            let chip = View::new(
+            let mut chip = View::new(
                 format!("{key}.surface"),
                 Widget::Surface {
                     color: ColorRole::Surface,
@@ -113,13 +107,17 @@ impl QuickActions {
                 },
             )
             .with_surface_border(
-                if enabled {
-                    ColorRole::Outline
-                } else {
-                    ColorRole::OutlineVariant
+                match (DESKTOP_LAYOUT, enabled) {
+                    (true, false) => ColorRole::OnSurface,
+                    (false, true) => ColorRole::Outline,
+                    _ => ColorRole::OutlineVariant,
                 },
                 1.0,
-                1.0,
+                if DESKTOP_LAYOUT && !enabled {
+                    31.0 / 255.0
+                } else {
+                    1.0
+                },
             )
             .with_layout(Layout {
                 direction: Direction::Row,
@@ -140,6 +138,10 @@ impl QuickActions {
                 ),
                 caption,
             ]);
+            if DESKTOP_LAYOUT {
+                let outline = crate::game_launcher_layout::chip_ink_outline(&chip);
+                chip.children.push(outline);
+            }
             let action = View::new(
                 key,
                 Widget::HitTarget {
@@ -215,7 +217,8 @@ pub(super) fn section_title(key: &str, label: &str, width: f32) -> View {
     } else {
         (14.0, 20.0)
     };
-    caption(key, label, width, size, h, 500.0, 0.1, ColorRole::OnSurface)
+    let weight = if DESKTOP_LAYOUT { 600.0 } else { 500.0 };
+    caption(key, label, width, size, h, weight, 0.1, ColorRole::OnSurface)
 }
 
 pub(super) fn tool_list(width: f32) -> View {
@@ -323,6 +326,8 @@ pub(super) fn send_button(enabled: bool, height: f32) -> View {
     {
         *color = if enabled {
             ColorRole::OnPrimary
+        } else if DESKTOP_LAYOUT {
+            ColorRole::OnSurface
         } else {
             ColorRole::Disabled
         };

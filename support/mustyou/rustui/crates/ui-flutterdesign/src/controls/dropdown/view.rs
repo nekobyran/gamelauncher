@@ -173,7 +173,13 @@ impl<T: Clone + PartialEq> AppAnchoredDropdown<T> {
         let available = (right - left).max(0.0);
         let display_text = ellipsize_styled(display, available, style, measure);
         let text_size = measure(&display_text, style);
-        let text_width = text_size.width.min(available);
+        // Flutter's Flexible retains the constrained paragraph width when
+        // the text overflows. The shortened run can end before the arrow.
+        let text_width = if display_text != display {
+            available
+        } else {
+            text_size.width.min(available)
+        };
         let text_height = text_size.height.round();
         let x = if options.rtl {
             right - text_width

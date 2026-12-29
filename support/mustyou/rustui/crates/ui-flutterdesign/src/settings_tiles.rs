@@ -71,6 +71,20 @@ impl AppSettingsSwitchListTile {
         text_scale: f32,
         font: &mut ui_render::CpuRenderer,
     ) -> View {
+        self.view_measured_with_subtitle(key, options, width, text_scale, font, None)
+    }
+
+    /// Apply the subtitle's explicit Text style before calculating the two
+    /// baselines. A smaller caption can change both the gap and tile height.
+    pub fn view_measured_with_subtitle(
+        self,
+        key: &str,
+        options: AppSettingsSwitchOptions,
+        width: f32,
+        text_scale: f32,
+        font: &mut ui_render::CpuRenderer,
+        subtitle: Option<(ui_core::TextFormat, ColorRole)>,
+    ) -> View {
         let icon_space = if self.tile.icon.is_some() {
             24.0 + 16.0
         } else {
@@ -83,6 +97,14 @@ impl AppSettingsSwitchListTile {
         let [.., labels, _] = row.children.as_mut_slice() else {
             unreachable!()
         };
+        if let Some((format, foreground)) = subtitle
+            && let Some(line) = labels.children.get_mut(1)
+            && let Widget::Text { size, color, .. } = &mut line.widget
+        {
+            *size = format.font_size.unwrap_or(*size);
+            *color = foreground;
+            line.text_format = Some(format);
+        }
         let available = (width - 16.0 - 24.0 - 60.0 - 16.0 - icon_space).max(1.0);
         let mut measure = |line: &View| {
             let Widget::Text { text, size, .. } = &line.widget else {

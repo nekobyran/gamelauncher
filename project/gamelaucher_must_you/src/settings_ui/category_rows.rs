@@ -239,10 +239,17 @@ pub(super) fn slider_row(
     } else {
         (16.0, 24.0, 16.0)
     };
-    let caption = style(12.0, 16.0, 0.4);
-    let value_width = measure_styled(font, theme, &display, 12.0, None, Some(caption))
-        .width
-        .ceil();
+    // Material 3 ListTile uses labelSmall for the trailing value.
+    let caption = if DESKTOP_LAYOUT {
+        style(12.0, 16.0, 0.0)
+    } else {
+        TextFormat {
+            weight: 500.0,
+            ..style(11.0, 16.0, 0.5)
+        }
+    };
+    let value_width = measure_styled(font, theme, &display, 12.0, None, Some(caption)).width;
+    let value_width = if DESKTOP_LAYOUT { value_width.ceil() } else { value_width };
     let inner = (width - start - end - gap - value_width).max(1.0);
     let (heading, heading_height) = label(
         &format!("{key}.title"),
@@ -615,12 +622,11 @@ pub(super) fn category_toggle(
     if !single {
         tile = tile.subtitle(subtitle);
     }
+    if !DESKTOP_LAYOUT {
+        return tile.measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
+    }
     let mut row = tile.switch_list_tile(key, checked);
-    let (padding, start, end) = if DESKTOP_LAYOUT {
-        (4.0, 10.0, 68.0)
-    } else {
-        (8.0, 16.0, 100.0)
-    };
+    let (padding, start, end) = (4.0, 10.0, 68.0);
     let inner = (width - start - end).max(1.0);
     let [left, labels, right] = row.children.as_mut_slice() else {
         return row;
@@ -631,10 +637,8 @@ pub(super) fn category_toggle(
     for (i, line) in labels.children.iter_mut().enumerate() {
         let format = if i == 0 {
             settings_title_format()
-        } else if DESKTOP_LAYOUT {
-            style(13.0, 18.0, 0.0)
         } else {
-            style(14.0, 20.0, 0.25)
+            style(13.0, 18.0, 0.0)
         };
         if let Widget::Text { text, size, .. } = &line.widget {
             let metrics = measure_styled(font, theme, text, *size, Some(inner), Some(format));
@@ -647,12 +651,7 @@ pub(super) fn category_toggle(
     labels.layout.width = Some(inner);
     labels.layout.height = Some(height);
     row.layout.padding = padding;
-    row.layout.min_height = match (DESKTOP_LAYOUT, single) {
-        (true, true) => 32.0,
-        (true, false) => 46.0,
-        (false, true) => 56.0,
-        (false, false) => 72.0,
-    };
+    row.layout.min_height = if single { 32.0 } else { 46.0 };
     row.layout.height = Some((height + padding * 2.0).max(row.layout.min_height));
     row
 }

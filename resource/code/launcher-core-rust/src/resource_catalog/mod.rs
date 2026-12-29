@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! catalog.providers  -> providers_json()
-//! catalog.list       { provider, query, page, limit, site? } -> parse_list + list
+//! catalog.list       { provider, query, page, limit, site?, originalCovers? } -> parse_list + list
 //! catalog.detail     { provider, id, site? }                 -> DetailRequest::parse + detail
 //! ```
 //!
@@ -62,6 +62,8 @@ pub struct ListRequest {
     pub query: String,
     pub page: u32,
     pub limit: u32,
+    /// Opt in only when the client decodes covers at its own display width.
+    pub original_covers: bool,
     /// Only meaningful for DLsite; other providers ignore it.
     pub site: String,
     pub tag_id: Option<String>,
@@ -92,6 +94,7 @@ pub fn parse_list(arguments: &Map<String, Value>) -> Result<ListRequest, Catalog
     let provider = provider_from(arguments)?;
     Ok(ListRequest {
         provider,
+        original_covers: arguments.get("originalCovers").and_then(Value::as_bool).unwrap_or(false),
         query: arguments
             .get("query")
             .and_then(Value::as_str)
@@ -153,7 +156,9 @@ pub fn list(
     transport: &dyn HttpTransport,
 ) -> Result<CatalogPage, CatalogError> {
     match request.provider {
-        CatalogProvider::Vndb => vndb::list(&request.query, request.page, request.limit, transport),
+        CatalogProvider::Vndb => vndb::list_with_cover_size(
+            &request.query, request.page, request.limit, request.original_covers, transport,
+        ),
         CatalogProvider::Nextmoe => nextmoe::list(
             &request.query,
             request.page,

@@ -8,7 +8,7 @@ pub(super) fn catalog_card(
     height: f32,
     theme: &Theme,
     font: &mut CpuRenderer,
-    covers: &CoverLoader,
+    covers: Option<&CoverLoader>,
     scale_factor: f64,
     preview_width: f32,
 ) -> View {
@@ -49,13 +49,15 @@ pub(super) fn catalog_card(
     .height;
     let labels_height = 8.0 + title_height + 2.0 + subtitle_height + 12.0;
     let cover_height = (height - labels_height).max(1.0);
-    let preview = covers.catalog_preview(
-        &record.cover_url,
-        record.provider == "vndb",
-        preview_width,
-        cover_height,
-        scale_factor,
-    );
+    let preview = covers.and_then(|loader| {
+        loader.catalog_preview(
+            &record.cover_url,
+            record.provider == "vndb",
+            preview_width,
+            cover_height,
+            scale_factor,
+        )
+    });
     let cover_key = format!("{key}.cover");
     let cover = if let Some(preview) = preview {
         View::new(

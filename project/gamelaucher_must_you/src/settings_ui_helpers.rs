@@ -22,27 +22,23 @@ pub(super) fn text(key: &str, value: &str, size: f32, color: ColorRole, heading:
     )
 }
 
-pub(super) fn supporting(key: &str, value: &str) -> View {
-    View::new(
-        key,
-        Widget::Text {
-            text: value.into(),
-            size: 12.0,
-            color: ColorRole::OnSurfaceVariant,
-            heading: false,
-        },
-    )
-    .with_text_format(TextFormat {
+fn body_small_format() -> TextFormat {
+    TextFormat {
         font_size: Some(12.0),
         line_height: Some(16.0 / 12.0),
-        letter_spacing: if crate::game_launcher_layout::DESKTOP_LAYOUT {
-            0.0
-        } else {
-            0.4
-        },
+        letter_spacing: if crate::game_launcher_layout::DESKTOP_LAYOUT { 0.0 } else { 0.4 },
         platform_even_leading: true,
         ..TextFormat::default()
-    })
+    }
+}
+
+pub(super) fn supporting(key: &str, value: &str) -> View {
+    let foreground = if crate::game_launcher_layout::DESKTOP_LAYOUT {
+        ColorRole::OnSurfaceVariant
+    } else {
+        ColorRole::OnSurface
+    };
+    text(key, value, 12.0, foreground, false).with_text_format(body_small_format())
 }
 
 pub(super) fn input(key: &str, label: &str, value: &str, hint: &str, multiline: bool) -> View {
@@ -377,24 +373,28 @@ pub(super) fn toggle(
         tile = tile.icon(icon);
     }
     let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
+    if !desktop {
+        return rustui::flutterdesign::settings_tiles::AppSettingsSwitchListTile::new(tile, checked)
+            .view_measured_with_subtitle(
+                key,
+                Default::default(),
+                width,
+                theme.text_dp(1.0),
+                font,
+                Some((body_small_format(), ColorRole::OnSurface)),
+            );
+    }
     let mut row = tile.measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
-    // Keep the shared switch hit target and let the labels grow with text scaling.
     if let [start, .., labels, end] = row.children.as_mut_slice() {
-        row.layout.padding = if desktop { 4.0 } else { 8.0 };
-        row.layout.min_height = if desktop { 44.0 } else { 72.0 };
-        start.layout.width = Some(if desktop { 6.0 } else { 8.0 });
-        end.layout.width = Some(if desktop { 64.0 } else { 92.0 });
+        row.layout.padding = 4.0;
+        row.layout.min_height = 44.0;
+        start.layout.width = Some(6.0);
+        end.layout.width = Some(64.0);
         labels.layout.gap = 0.0;
         labels.translation = None;
         if let [title, subtitle] = labels.children.as_mut_slice() {
             title.text_format = Some(settings_title_format());
-            subtitle.text_format = Some(TextFormat {
-                font_size: Some(12.0),
-                line_height: Some(16.0 / 12.0),
-                letter_spacing: if desktop { 0.0 } else { 0.4 },
-                platform_even_leading: true,
-                ..TextFormat::default()
-            });
+            subtitle.text_format = Some(body_small_format());
         }
     }
     row

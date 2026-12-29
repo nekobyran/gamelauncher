@@ -1971,8 +1971,7 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
                 theme,
                 font,
                 reduce_motion,
-            )
-            .disabled(!enabled),
+            ),
             self.dropdown_row(
                 "interpolation.synthetic_budget",
                 "合成帧预算",
@@ -1983,8 +1982,7 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
                 theme,
                 font,
                 reduce_motion,
-            )
-            .disabled(!enabled),
+            ),
             self.dropdown_row(
                 "interpolation.max_source_gap",
                 "最大源帧间隔",
@@ -1995,8 +1993,7 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
                 theme,
                 font,
                 reduce_motion,
-            )
-            .disabled(!enabled),
+            ),
             self.dropdown_row(
                 "interpolation.drop_late",
                 "晚帧策略",
@@ -2747,7 +2744,8 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
                 base, title, helper, icon, trigger, width, theme, font, enabled,
             );
         }
-        settings_field(base, width, title, helper, Some(trigger), theme, font).disabled(!enabled)
+        // Flutter disables the dropdown itself, not the surrounding ListTile.
+        settings_field(base, width, title, helper, Some(trigger), theme, font)
     }
 }
 

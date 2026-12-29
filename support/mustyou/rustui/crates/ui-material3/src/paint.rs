@@ -1995,8 +1995,16 @@ fn draw_filled_input(
             0.0
         };
         let scale = 1.0 - 0.25 * f64::from(float_progress);
-        let resting_y = bounds.y0 + (bounds.height() - f64::from(font_size)) / 2.0;
-        let floating_y = bounds.y0 - f64::from(font_size) * 0.75 / 2.0;
+        // InputDecorator uses the paragraph box, which can be taller than
+        // one em when a label mixes Latin and fallback glyphs.
+        let label_height = if cfg!(target_os = "android") {
+            let (metrics, _) = font.measure_even_paragraph(label, label_style, None, direction);
+            f64::from(metrics.height)
+        } else {
+            f64::from(font_size)
+        };
+        let resting_y = bounds.center().y - label_height / 2.0;
+        let floating_y = bounds.y0 - label_height * 0.75 / 2.0;
         let y = resting_y + (floating_y - resting_y) * f64::from(float_progress);
         if float_progress > 0.0 {
             let start = content_start + (horizontal - content_start) * progress;

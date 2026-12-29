@@ -96,10 +96,14 @@ fn shared_font_context() -> &'static FontContext {
             include_bytes!("../assets/Roboto-Medium.ttf").as_slice(),
             include_bytes!("../assets/Roboto-Bold.ttf").as_slice(),
         ];
-        for data in faces {
-            #[cfg(all(packed_text, not(shared_web_text)))]
-            let data = crate::packed_text::unpack(data);
-            collection.register_fonts(Blob::new(Arc::new(data)), None);
+        // On Android the bundled static Roboto faces would shadow the
+        // platform's variable family and change advances in mixed labels.
+        if !cfg!(target_os = "android") || collection.family_by_name("Roboto").is_none() {
+            for data in faces {
+                #[cfg(all(packed_text, not(shared_web_text)))]
+                let data = crate::packed_text::unpack(data);
+                collection.register_fonts(Blob::new(Arc::new(data)), None);
+            }
         }
         FontContext {
             collection,

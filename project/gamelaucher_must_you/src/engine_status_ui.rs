@@ -852,7 +852,7 @@ fn dialog_action(
         if let Some(icon) = icon {
             button = button.icon(icon);
         }
-        button.view(key)
+        button.material_icon_view(key)
     };
     let measured = measure_styled(font, theme, label, 14.0, None, view.text_format);
     let width = if DESKTOP_LAYOUT {

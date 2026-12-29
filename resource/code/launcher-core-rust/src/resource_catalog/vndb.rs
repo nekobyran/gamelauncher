@@ -32,6 +32,16 @@ pub fn list(
     limit: u32,
     transport: &dyn HttpTransport,
 ) -> CatalogResult<CatalogPage> {
+    list_with_cover_size(query, page, limit, false, transport)
+}
+
+pub(super) fn list_with_cover_size(
+    query: &str,
+    page: u32,
+    limit: u32,
+    original_covers: bool,
+    transport: &dyn HttpTransport,
+) -> CatalogResult<CatalogPage> {
     let started = std::time::Instant::now();
     let mut body = serde_json::Map::new();
     let trimmed = query.trim();
@@ -65,7 +75,7 @@ pub fn list(
     page_result.has_more = parsed.get("more").and_then(Value::as_bool).unwrap_or(false);
     page_result.items = results
         .iter()
-        .filter_map(|value| record_from_value(value, true))
+        .filter_map(|value| record_from_value(value, !original_covers))
         .collect();
     Ok(page_result)
 }

@@ -38,6 +38,8 @@ const ACTION_HEIGHT: f32 = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
 pub struct ResourcesUi {
     bar: AppCategoryBar,
     grid: AppResponsiveGrid,
+    grid_scroll: f64,
+    cover_range_changed: bool,
     covers: CoverLoader,
     open_request: Option<(CatalogRecord, String)>,
 }
@@ -73,6 +75,8 @@ impl ResourcesUi {
                 ..AppResponsiveGridConfig::default()
             }),
             covers: CoverLoader::new(),
+            grid_scroll: 0.0,
+            cover_range_changed: false,
             open_request: None,
         }
     }
@@ -82,11 +86,41 @@ impl ResourcesUi {
     }
 
     pub fn poll_covers(&mut self) -> bool {
-        self.covers.poll()
+        let range_changed = std::mem::take(&mut self.cover_range_changed);
+        self.covers.poll() || range_changed
     }
 
     pub fn covers_busy(&self) -> bool {
         self.covers.is_busy()
+    }
+
+    // Keep a row of images on either side of the viewport, as Flutter's
+    // scrolling grid does. Retain all card nodes for focus and hit testing.
+    fn cover_range(
+        &self,
+        layout: &rustui::flutterdesign::layouts::AppResponsiveGridLayout,
+        offset: f64,
+        height: f64,
+    ) -> std::ops::RangeInclusive<usize> {
+        let top = offset - self.grid.config.padding.top;
+        let margin = self.grid.config.item_extent + self.grid.config.main_axis_spacing;
+        layout.min_child_for_scroll_offset(top - margin)
+            ..=layout.max_child_for_scroll_offset(top + height + margin)
+    }
+
+    pub fn sync_grid_scroll(&mut self, snapshot: &rustui::core::Snapshot) -> bool {
+        let Some(grid) = snapshot.nodes.iter().find(|node| node.key == CATALOG_GRID) else {
+            return false;
+        };
+        let offset = f64::from(grid.scroll_dp);
+        let previous = std::mem::replace(&mut self.grid_scroll, offset);
+        let height = f64::from(grid.bounds.height);
+        let changed = previous != offset
+            && self.grid.target_layout().is_some_and(|layout| {
+                self.cover_range(layout, previous, height) != self.cover_range(layout, offset, height)
+            });
+        self.cover_range_changed |= changed;
+        changed
     }
 
     pub fn handle_command(
@@ -482,17 +516,19 @@ impl ResourcesUi {
             .grid
             .target_layout()
             .map_or(layout.item_width, |grid| grid.item_width);
+        let visible = self.cover_range(&layout, self.grid_scroll, f64::from(height));
         let children = records
             .iter()
             .zip(&layout.item_rects)
-            .map(|(record, rect)| {
+            .enumerate()
+            .map(|(index, (record, rect))| {
                 cards::catalog_card(
                     record,
                     rect.width as f32,
                     rect.height as f32,
                     theme,
                     font,
-                    &self.covers,
+                    visible.contains(&index).then_some(&self.covers),
                     scale_factor,
                     preview_width as f32,
                 )

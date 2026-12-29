@@ -22,6 +22,7 @@ def geometry(path, width, height):
         return json.loads(text)
     tree = ET.fromstring(text[:text.index("</hierarchy>") + len("</hierarchy>")])
     fields, occurrences, nodes = {}, {}, []
+    parents = {child: parent for parent in tree.iter() for child in parent}
     package_editor = any((node.get("content-desc") or node.get("text")) == "打包游戏编辑"
                          for node in tree.iter("node"))
     identity = iter(["package-editor-game-title", "package-editor-application-id"])
@@ -62,6 +63,16 @@ def geometry(path, width, height):
         nodes.append({"name":node.get("content-desc") or node.get("text") or "",
                       "role":node.get("class"), "clickable":node.get("clickable") == "true",
                       "rect":[left, top, right-left, bottom-top]})
+        if node.get("class") == "android.widget.SeekBar":
+            # Flutter puts the value on the thumb and the title on its
+            # surrounding ListTile. RustUI puts the title on the thumb.
+            ancestor = node
+            while ancestor is not None:
+                title = ancestor.get("text") or ancestor.get("content-desc") or ""
+                if title and not re.fullmatch(r"[\d.]+%?", title):
+                    nodes[-1]["sliderTitle"] = title.splitlines()[0]
+                    break
+                ancestor = parents.get(ancestor)
         if not name:
             continue
         occurrences[name] = occurrences.get(name, 0) + 1
@@ -144,6 +155,14 @@ def control_keys(page, native):
     if page == "resource-settings" and len(sliders) == 1:
         result["resource-search-concurrency"] = sliders[0]
     if mobile:
+        if page in ("upscaling", "floating", "touch"):
+            titles = {}
+            for node in native["nodes"]:
+                if node.get("sliderTitle"):
+                    titles.setdefault(node["sliderTitle"], []).append(node["rect"])
+            for title, rects in titles.items():
+                if len(rects) == 1:
+                    result["slider/" + title] = rects[0]
         # Include every additional uniquely labeled, visible action on both
         # platforms' Android accessibility trees. Do not match text to a button.
         for label, candidates in buttons.items():

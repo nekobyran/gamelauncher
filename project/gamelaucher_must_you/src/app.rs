@@ -1713,6 +1713,11 @@ impl WindowApp for LauncherApp {
         {
             overlay.ctx.request_redraw(window);
         }
+        if self.state.section == Section::Resources
+            && self.resources_ui.sync_grid_scroll(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
         if let Some(official_games) = self.official_games.as_mut()
             && official_games.sync_overlay_snapshot(overlay.snapshot)
         {

@@ -462,6 +462,7 @@ impl CatalogService {
             "provider": provider,
             "query": query,
             "page": page,
+            "originalCovers": cfg!(feature = "flutter-skia"),
         });
         if let Some(tag_id) = tag_id {
             arguments["tagId"] = json!(tag_id);
@@ -498,6 +499,7 @@ impl CatalogService {
                                     "provider": provider.id,
                                     "query": query,
                                     "page": page,
+                                    "originalCovers": cfg!(feature = "flutter-skia"),
                                 });
                                 if let Some(tag_id) = tag_id {
                                     arguments["tagId"] = json!(tag_id);

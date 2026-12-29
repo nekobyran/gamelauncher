@@ -910,6 +910,17 @@ fn draw_platform_lines(
         leading,
         |run| {
             let font = make_skia_run_font(fonts, run, use_system)?;
+            #[cfg(target_os = "android")]
+            let font = {
+                // SkParagraph includes the exact 400 -> 600 boundary.
+                // https://github.com/google/skia/blob/main/modules/skparagraph/src/OneLineShaper.cpp
+                let mut font = font;
+                if style.weight >= 600.0 {
+                    let actual = *font.typeface().font_style().weight() as f32;
+                    font.set_embolden(style.weight - actual >= 200.0);
+                }
+                font
+            };
             let (_, metrics) = font.metrics();
             Ok((
                 font,

@@ -244,6 +244,9 @@ fn preset_chip(
             1.0,
         );
     }
+    // RawChip centers the 18dp icon in the avatar box. Its right edge
+    // precedes the caption by the 8dp label padding.
+    let avatar_center = inset - 8.0 - 10.0;
     let avatar = View::new(
         format!("{key}.avatar"),
         Widget::Surface {
@@ -252,7 +255,7 @@ fn preset_chip(
         },
     )
     .with_surface_color([rgb[0], rgb[1], rgb[2], 255])
-    .with_layout(place(inset - 22.5, 15.0, 15.0));
+    .with_layout(place(avatar_center - 7.5, 15.0, 15.0));
     let title = text(
         &format!("{key}.label"),
         label,
@@ -268,6 +271,18 @@ fn preset_chip(
     .with_layout(place(inset, metrics.width.ceil() + 1.0, metrics.height));
     let mut pieces = vec![surface, avatar, title];
     if selected {
+        // Flutter RawChip paints its selection scrim over the whole avatar.
+        pieces.push(
+            View::new(
+                format!("{key}.scrim"),
+                Widget::Surface {
+                    color: ColorRole::Scrim,
+                    radius: 10.0,
+                },
+            )
+            .with_surface_color([25, 25, 25, 96])
+            .with_layout(place(avatar_center - 10.0, 20.0, 20.0)),
+        );
         pieces.push(
             View::new(
                 format!("{key}.selected"),
@@ -277,7 +292,7 @@ fn preset_chip(
                     color: ColorRole::OnSecondaryContainer,
                 },
             )
-            .with_layout(place(inset - 24.0, 18.0, 18.0)),
+            .with_layout(place(avatar_center - 7.5, 15.0, 15.0)),
         );
     }
     // Preserve the single-selection role and value while fitting Flutter's

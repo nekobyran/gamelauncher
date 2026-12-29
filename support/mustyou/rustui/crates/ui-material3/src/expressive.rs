@@ -908,17 +908,47 @@ impl AppExpressiveButton {
         self.width = Some(width);
         self
     }
-    /// Material 3 FilledButton.icon and OutlinedButton.icon use 16 logical
-    /// pixels at the start and 24 at the end, not two equal 20-pixel insets.
+    pub fn measured_icon_view(
+        &self,
+        key: impl Into<String>,
+        font: &mut ui_render::CpuRenderer,
+        scale: f32,
+        max_width: f32,
+    ) -> View {
+        let mut view = self.material_icon_view(key);
+        let format = view.text_format.expect("expressive button typography");
+        let style = TextStyle {
+            size: format.font_size.expect("expressive button font size") * scale,
+            line_height: format.line_height,
+            letter_spacing: format.letter_spacing,
+            weight: format.weight,
+        };
+        let width = font.intrinsic_label_width(&self.label, style);
+        let inset = view.button_inset.expect("expressive button padding");
+        let indicator = if self.icon.is_some() || self.loading {
+            ui_core::model::BUTTON_LOADING_WIDTH
+        } else {
+            0.0
+        };
+        view.layout.width = Some((width + 2.0 * inset + indicator).max(64.0).min(max_width));
+        view
+    }
+
+    /// Material 3 TextButton.icon uses 12/16 dp padding. FilledButton.icon
+    /// and OutlinedButton.icon use 16/24 dp. Keep both the total and bias.
     pub fn material_icon_view(&self, key: impl Into<String>) -> View {
         let mut view = self.view(key);
-        if self.icon.is_some() && matches!(self.style, ButtonStyle::Filled | ButtonStyle::Outlined)
-        {
-            view.button_inset = Some(20.0);
+        if self.icon.is_some() {
+            let (inset, bias) = match self.style {
+                ButtonStyle::Text => (14.0, 2.0),
+                ButtonStyle::Filled | ButtonStyle::Outlined => (20.0, 4.0),
+                _ => return view,
+            };
+            view.button_inset = Some(inset);
             view.button_visual
                 .as_mut()
                 .expect("expressive button visual")
-                .leading_bias = 4.0;
+                .leading_bias = bias;
         }
         view
     }

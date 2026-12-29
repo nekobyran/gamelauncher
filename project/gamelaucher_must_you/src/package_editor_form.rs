@@ -101,6 +101,17 @@ impl<'a> Form<'a> {
             height: Some(1.0),
             ..Layout::default()
         });
+        let rule = if color == ColorRole::OutlineVariant {
+            // AppTheme's regular Divider uses 70% outlineVariant. Snap the
+            // centered top edge in physical pixels, keeping its 1dp weight.
+            let scale = self.theme.device_pixel_ratio;
+            let top = f64::from(height - 1.0) * 0.5;
+            let offset = (top * scale).round() / scale - top;
+            rule.with_surface_alpha(0.7)
+                .with_visual_offset(0.0, offset as f32)
+        } else {
+            rule
+        };
         self.push(row(key, [rule], 0.0), height);
     }
 
@@ -613,14 +624,28 @@ impl PackageEditorUi {
             true,
             None,
         );
-        let mut pick = outline_action(
-            "package-editor-pick-icon",
-            "自定义图标",
-            MaterialIcon::ImageSearchOutlined,
-            self.icon_picker.is_none(),
-        );
-        let icon_action_width: f32 = if DESKTOP_LAYOUT { 115.0 } else { 136.0 };
-        pick.layout.width = Some(icon_action_width.min(f.width));
+        let label = if self.icon_picker.is_some() { "正在选择" } else { "自定义图标" };
+        let pick = if DESKTOP_LAYOUT {
+            let mut view = outline_action(
+                "package-editor-pick-icon",
+                label,
+                MaterialIcon::ImageSearchOutlined,
+                self.icon_picker.is_none(),
+            );
+            view.layout.width = Some(115.0_f32.min(f.width));
+            view
+        } else {
+            AppExpressiveButton::new(label, ButtonStyle::Outlined)
+                .size(AppButtonSize::Small)
+                .icon(MaterialIcon::ImageSearchOutlined)
+                .loading(self.icon_picker.is_some())
+                .measured_icon_view(
+                    "package-editor-pick-icon",
+                    f.font,
+                    f.theme.config.text_scale,
+                    f.width,
+                )
+        };
         let mut buttons = vec![pick];
         if custom {
             let reset = AppExpressiveButton::new("恢复自动", ButtonStyle::Text)

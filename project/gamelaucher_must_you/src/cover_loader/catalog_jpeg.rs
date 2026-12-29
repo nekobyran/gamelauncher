@@ -9,10 +9,10 @@ pub(super) fn decode(bytes: &[u8], width: u16, height: u16) -> Result<RgbaImage,
         .ok_or_else(|| "无法读取封面的 JPEG 编码。".to_owned())?;
     let source = codec.dimensions();
     let cache_width = i32::from(width).min(source.width);
-    let cache_height = ((f64::from(source.height) * f64::from(cache_width)
-        / f64::from(source.width))
-    .round() as i32)
-        .max(1);
+    // dart:ui ImageDescriptor.instantiateCodec derives a missing height
+    // using targetWidth ~/ (width / height), not the nearest integer.
+    let aspect = f64::from(source.width) / f64::from(source.height);
+    let cache_height = ((f64::from(cache_width) / aspect) as i32).max(1);
     let desired =
         (cache_width as f32 / source.width as f32).max(cache_height as f32 / source.height as f32);
     let decoded = codec.get_scaled_dimensions(desired);

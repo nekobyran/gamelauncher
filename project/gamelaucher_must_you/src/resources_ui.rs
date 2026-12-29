@@ -533,20 +533,11 @@ fn resource_action(
         if let Some(icon) = icon {
             button = button.icon(icon);
         }
-        let mut view = button.view(key);
         if icon.is_some() {
-            // Flutter TextButton.icon uses 12/16 dp insets and OutlinedButton.icon 16/24 dp.
-            let (start, end) = if style == ButtonStyle::Text {
-                (12.0, 16.0)
-            } else {
-                (16.0, 24.0)
-            };
-            view.button_inset = Some(start);
-            let label_width =
-                measure_styled(font, theme, label, 14.0, None, view.text_format).width;
-            view.layout.width = Some(start + 18.0 + 8.0 + label_width + end);
+            button.measured_icon_view(key, font, theme.config.text_scale, f32::MAX)
+        } else {
+            button.view(key)
         }
-        view
     }
 }
 
@@ -554,6 +545,8 @@ fn search_row(controller: &ResourcesController, width: f32, field_height: f32) -
     let size = if DESKTOP_LAYOUT { 14.0 } else { 16.0 };
     let format = TextFormat {
         font_size: Some(size),
+        letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.5 },
+        platform_even_leading: true,
         line_height: Some(if DESKTOP_LAYOUT {
             20.0 / 14.0
         } else {

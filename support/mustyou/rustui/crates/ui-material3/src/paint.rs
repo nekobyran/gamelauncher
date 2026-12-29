@@ -2096,8 +2096,18 @@ fn draw_filled_input(
         } else {
             muted.with_alpha(hint_opacity)
         };
+        // InputDecorator centers the full hint paragraph, including any
+        // extra ascent or descent contributed by a fallback font.
+        let hint_y = if cfg!(target_os = "android")
+            && !multiline && label.is_empty() && prefix_icon.is_some()
+        {
+            let (metrics, _) = font.measure_even_paragraph(caption, style, None, direction);
+            bounds.center().y - f64::from(metrics.height) / 2.0
+        } else {
+            y
+        };
         scene.styled_text_in_direction_with_platform_even_leading(
-            Point::new(x, y),
+            Point::new(x, hint_y),
             caption,
             style,
             multiline.then_some(width as f32),

@@ -5,6 +5,7 @@ mod clip_damage;
 mod images;
 mod native_target;
 mod pixel;
+mod typography;
 pub use pixel::{
     straight_rgba_to_premultiplied_opaque_rgba, straight_rgba_to_premultiplied_opaque_rgba_uninit,
 };
@@ -874,60 +875,6 @@ impl CpuRenderer {
 
     pub fn measure_styled_text(&mut self, text: &str, style: TextStyle) -> TextMetrics {
         self.text.measure_styled(text, style, None)
-    }
-
-    /// Unrounded alphabetic baseline of the actual glyph runs. Paragraph
-    /// struts can otherwise hide differences between the input and its hint.
-    pub fn measure_even_baseline(&mut self, text: &str, style: TextStyle) -> f32 {
-        let layout = self.text.shape(text, style, None, TextDirection::Auto);
-        layout
-            .lines()
-            .next()
-            .map_or(0.0, |line| platform_baseline(&line, PlatformLeading::Even))
-    }
-
-    /// Measure the same rounded lines that draw_platform_runs paints. Fallback
-    /// faces share a baseline, but may contribute opposite edges of the line.
-    pub fn measure_even_paragraph(
-        &mut self,
-        text: &str,
-        style: TextStyle,
-        width: Option<f32>,
-        direction: TextDirection,
-    ) -> (TextMetrics, usize) {
-        let layout = self.text.shape(text, style, width, direction);
-        let mut metrics = TextMetrics {
-            width: layout.width(),
-            height: 0.0,
-            baseline: 0.0,
-        };
-        let mut count = 0;
-        for line in layout.lines() {
-            let height = line.metrics().line_height;
-            let (above, below) = line
-                .runs()
-                .map(|run| {
-                    let face = run.font_metrics();
-                    let advance = style.line_height.map_or(height, |h| h * run.font_size());
-                    let top = (advance + face.ascent - face.descent) * 0.5;
-                    (top, advance - top)
-                })
-                .reduce(|(a, b), (c, d)| (a.max(c), b.max(d)))
-                .unwrap_or_else(|| {
-                    let top = line.metrics().baseline - line.metrics().block_min_coord;
-                    (top, height - top)
-                });
-            if count == 0 {
-                metrics.baseline = above;
-            }
-            metrics.height += if cfg!(target_os = "android") {
-                (above + below).round()
-            } else {
-                height.round()
-            };
-            count += 1;
-        }
-        (metrics, count)
     }
 
     pub fn measure_styled_text_in_direction(

@@ -8,7 +8,9 @@ use rustui::{
         settings_tiles::{AppSettingsTile, settings_group},
         theme::AppDesktopDensity,
     },
-    material::{AppButtonSize, AppExpressiveButton},
+    material::{
+        AppButtonSize, AppExpressiveButton, AppTypeEmphasis, AppTypeRole, AppTypographyScale,
+    },
 };
 
 use crate::catalog::resource_catalog;
@@ -262,28 +264,11 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         .icon(MaterialIcon::Inventory2Outlined)
         .top_aligned_view("projects-section-header");
 
-    let (body_size, body_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::BODY
-    } else {
-        (14.0, 20.0)
-    };
-    let (small_size, small_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::SUPPORTING
-    } else {
-        (12.0, 16.0)
-    };
-    let (title_size, title_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::BODY
-    } else {
-        (16.0, 24.0)
-    };
     let mut target = vec![
         project_text(
             "projects-target-caption",
             "打包目标",
-            body_size,
-            body_line,
-            600.0,
+            AppTypeRole::TitleSmall,
             ColorRole::OnSurface,
             TextOverflow::Ellipsis,
         ),
@@ -293,9 +278,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
             &selected
                 .map(|game| game.display_title())
                 .unwrap_or_else(|| "先添加或选择游戏".into()),
-            title_size,
-            title_line,
-            600.0,
+            AppTypeRole::TitleMedium,
             ColorRole::OnSurface,
             TextOverflow::Wrap,
         ),
@@ -305,9 +288,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         target.push(project_text(
             "projects-target-detail",
             &format!("{} · {}", game.engine_label(), game.path),
-            small_size,
-            small_line,
-            400.0,
+            AppTypeRole::BodySmall,
             ColorRole::OnSurfaceVariant,
             TextOverflow::Wrap,
         ));
@@ -373,9 +354,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
             project_text(
                 "projects-task-title",
                 "打包任务",
-                title_size,
-                title_line,
-                600.0,
+                AppTypeRole::TitleMedium,
                 ColorRole::OnSurface,
                 TextOverflow::Ellipsis,
             )
@@ -403,9 +382,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         task_children.push(project_text(
             "projects-task-empty",
             "暂无打包任务。选择游戏后开始打包。",
-            body_size,
-            body_line,
-            400.0,
+            AppTypeRole::BodyMedium,
             ColorRole::OnSurfaceVariant,
             TextOverflow::Wrap,
         ));
@@ -433,9 +410,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     children.push(project_text(
         "projects-library-title",
         "游戏库",
-        title_size,
-        title_line,
-        600.0,
+        AppTypeRole::TitleMedium,
         ColorRole::OnSurface,
         TextOverflow::Ellipsis,
     ));
@@ -445,9 +420,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         children.push(project_text(
             "projects.empty",
             "游戏库为空。先在主页添加游戏，再来打包。",
-            body_size,
-            body_line,
-            400.0,
+            AppTypeRole::BodyMedium,
             ColorRole::OnSurfaceVariant,
             TextOverflow::Wrap,
         ));
@@ -470,6 +443,30 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
     let body_max_width = width.min(1200.0);
     let content_width = (body_max_width - 2.0 * horizontal_padding).max(1.0);
     let outer = ((width - body_max_width) * 0.5).max(0.0) + horizontal_padding;
+    // GameLauncherAdaptiveBody pads the ListView viewport, not the
+    // scrollable children. The title and footer insets stay fixed on scroll.
+    let scroll = View::new("destination.scroll", Widget::Scroll)
+        .with_layout(Layout {
+            width: Some(content_width),
+            grow: 1.0,
+            ..Layout::default()
+        })
+        .with_children([body]);
+    let row = View::group(
+        "projects.page-row",
+        [
+            crate::game_launcher_layout::spacer("projects.left-padding", outer),
+            scroll,
+            crate::game_launcher_layout::spacer("projects.right-padding", outer),
+        ],
+    )
+    .with_layout(Layout {
+        width: Some(width),
+        direction: Direction::Row,
+        stretch_children: true,
+        grow: 1.0,
+        ..Layout::default()
+    });
     let padded = View::group(
         "projects.page-padding",
         [
@@ -477,42 +474,16 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
                 "projects.top-padding",
                 crate::game_launcher_layout::adaptive_vertical_padding(width),
             ),
-            View::group(
-                "projects.page-row",
-                [
-                    crate::game_launcher_layout::spacer("projects.left-padding", outer),
-                    body.with_layout(Layout {
-                        width: Some(content_width),
-                        direction: Direction::Column,
-                        gap: 0.0,
-                        stretch_children: true,
-                        ..Layout::default()
-                    }),
-                    crate::game_launcher_layout::spacer("projects.right-padding", outer),
-                ],
-            )
-            .with_layout(Layout {
-                width: Some(width),
-                direction: Direction::Row,
-                gap: 0.0,
-                ..Layout::default()
-            }),
+            row,
             vertical_spacer("projects.bottom-padding", 32.0),
         ],
     )
     .with_layout(Layout {
         width: Some(width),
+        grow: 1.0,
         direction: Direction::Column,
-        gap: 0.0,
         ..Layout::default()
     });
-    let scroll = View::new("destination.scroll", Widget::Scroll)
-        .with_layout(Layout {
-            width: Some(width),
-            grow: 1.0,
-            ..Layout::default()
-        })
-        .with_children([padded]);
     View::new(
         "destination.surface",
         Widget::Surface {
@@ -527,7 +498,7 @@ fn projects_page(state: &AppState, package_tasks: &[PackageTask], width: f32, he
         stretch_children: true,
         ..Layout::default()
     })
-    .with_children([header, scroll])
+    .with_children([header, padded])
 }
 
 fn project_package_task_row(task: &PackageTask) -> View {
@@ -537,16 +508,6 @@ fn project_package_task_row(task: &PackageTask) -> View {
         PackageTaskStatus::Requested => MaterialIcon::DescriptionOutlined,
         PackageTaskStatus::Succeeded => MaterialIcon::CheckCircleOutline,
         PackageTaskStatus::Failed => MaterialIcon::ErrorOutline,
-    };
-    let (body_size, body_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::BODY_LARGE
-    } else {
-        (16.0, 24.0)
-    };
-    let (subtitle_size, subtitle_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::BODY
-    } else {
-        (14.0, 20.0)
     };
     let mut children = vec![
         View::new(
@@ -564,18 +525,14 @@ fn project_package_task_row(task: &PackageTask) -> View {
                 project_text(
                     &format!("projects-package-task-{}.title", task.id),
                     &task.title,
-                    body_size,
-                    body_line,
-                    400.0,
+                    AppTypeRole::BodyLarge,
                     ColorRole::OnSurface,
                     TextOverflow::Ellipsis,
                 ),
                 project_text(
                     &format!("projects-package-task-{}.detail", task.id),
                     &task.detail,
-                    subtitle_size,
-                    subtitle_line,
-                    400.0,
+                    AppTypeRole::BodyMedium,
                     ColorRole::OnSurfaceVariant,
                     TextOverflow::Wrap,
                 ),
@@ -613,16 +570,6 @@ fn project_package_task_row(task: &PackageTask) -> View {
 }
 
 fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
-    let (title_size, title_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::BODY_LARGE
-    } else {
-        (16.0, 24.0)
-    };
-    let (subtitle_size, subtitle_line) = if DESKTOP_LAYOUT {
-        AppDesktopDensity::BODY
-    } else {
-        (14.0, 20.0)
-    };
     let foreground = if selected {
         ColorRole::Primary
     } else {
@@ -651,18 +598,14 @@ fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
                     project_text(
                         &format!("projects-game-{}-title", game.path),
                         &game.display_title(),
-                        title_size,
-                        title_line,
-                        400.0,
+                        AppTypeRole::BodyLarge,
                         foreground,
                         TextOverflow::Ellipsis,
                     ),
                     project_text(
                         &format!("projects-game-{}-subtitle", game.path),
                         &format!("{} · {}", game.engine_label(), game.path),
-                        subtitle_size,
-                        subtitle_line,
-                        400.0,
+                        AppTypeRole::BodyMedium,
                         secondary,
                         TextOverflow::Ellipsis,
                     ),
@@ -699,12 +642,31 @@ fn project_game_tile(game: &crate::state::GameEntry, selected: bool) -> View {
 fn project_text(
     key: &str,
     value: &str,
-    size: f32,
-    line: f32,
-    weight: f32,
+    role: AppTypeRole,
     color: ColorRole,
     overflow: TextOverflow,
 ) -> View {
+    let typography = AppTypographyScale::style(role, AppTypeEmphasis::Normal);
+    let (size, line, weight, letter_spacing) = if DESKTOP_LAYOUT {
+        let (size, line) = match role {
+            AppTypeRole::BodyLarge => AppDesktopDensity::BODY_LARGE,
+            AppTypeRole::BodySmall => AppDesktopDensity::SUPPORTING,
+            _ => AppDesktopDensity::BODY,
+        };
+        let weight = if matches!(role, AppTypeRole::TitleSmall | AppTypeRole::TitleMedium) {
+            600.0
+        } else {
+            400.0
+        };
+        (size, line, weight, 0.0)
+    } else {
+        (
+            typography.size as f32,
+            typography.line_height as f32,
+            typography.weight as f32,
+            typography.letter_spacing as f32,
+        )
+    };
     View::new(
         key,
         Widget::Text {
@@ -715,6 +677,7 @@ fn project_text(
         },
     )
     .with_text_format(TextFormat {
+        letter_spacing,
         weight,
         line_height: Some(line / size),
         platform_even_leading: true,

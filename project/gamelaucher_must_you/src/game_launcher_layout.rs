@@ -392,7 +392,12 @@ pub(crate) fn centered_wrapped_body(
         // Keep rounding space for ellipsis detection, but center the ink
         // using the original line advance rather than the padded slot.
         #[cfg(target_os = "android")]
-        let view = view.with_visual_offset((slot - measured.width) / 2.0, 0.0);
+        // SkParagraph TextAlign.center replaces the leading half-spacing
+        // with half the free width instead of adding those two shifts.
+        let view = view.with_visual_offset(
+            (slot - measured.width - format.letter_spacing) / 2.0,
+            0.0,
+        );
         rows.push(centered_row(format!("{key}.row-{index}"), view, width));
     }
     View::group(key.to_owned(), rows).with_layout(Layout {

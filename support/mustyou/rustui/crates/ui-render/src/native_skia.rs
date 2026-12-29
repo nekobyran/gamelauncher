@@ -394,6 +394,10 @@ fn replay(
             Command::Fill(path, color) => {
                 let mut paint = solid_paint(*color);
                 apply_distributed_opacity(&mut paint, &scopes);
+                #[cfg(target_os = "android")]
+                if paint.alpha_f() < 1.0 {
+                    paint.set_blender(precise_src_over().map_err(NativeSkiaError::Shader)?);
+                }
                 if distribute_opacity
                     && let Some(ShapePrimitive::Circle { center, radius }) = path.primitive()
                     && state_layer::draw_circle(canvas, center, radius, &paint, &mut coverage_mask)
@@ -829,6 +833,21 @@ fn needs_glyph_mask(font: &skia::Font, color: skia::Color) -> bool {
         .any(|tag| face.get_table_size(u32::from_be_bytes(*tag)).is_some())
 }
 
+// Impeller blends the premultiplied foreground and destination before
+// rounding to RGBA8. Skia's optimized integer SrcOver path can round both
+// terms separately. Use the float pipeline for text and translucent fills.
+#[cfg(target_os = "android")]
+fn precise_src_over() -> Result<skia::Blender, String> {
+    thread_local! {
+        static BLENDER: Result<skia::Blender, String> = skia::RuntimeEffect::make_for_blender(
+            "half4 main(half4 src, half4 dst) { return src + dst * (1.0 - src.a); }",
+            None,
+        ).and_then(|effect| effect.make_blender(skia::Data::new_empty(), None)
+            .ok_or_else(|| "Could not create Skia source-over blender".to_owned()));
+    }
+    BLENDER.with(Clone::clone)
+}
+
 fn draw_skia_positioned_glyphs(
     canvas: &skia::Canvas,
     sk_font: &skia::Font,
@@ -849,6 +868,7 @@ fn draw_skia_positioned_glyphs(
         bounds.set_bounds(&positions);
         bounds.outset((sk_font.size() * 2.0, sk_font.size() * 2.0));
         let mut tint = skia::Paint::default();
+        tint.set_blender(precise_src_over().map_err(RenderError::Glyph)?);
         tint.set_color_filter(skia::color_filters::blend(
             paint.color(),
             skia::BlendMode::SrcIn,
@@ -863,6 +883,10 @@ fn draw_skia_positioned_glyphs(
         canvas.restore();
         return Ok(());
     }
+    #[cfg(target_os = "android")]
+    let mut precise = paint.clone();
+    #[cfg(target_os = "android")]
+    let paint = precise.set_blender(precise_src_over().map_err(RenderError::Glyph)?);
     canvas.draw_glyphs_at(&ids, positions.as_slice(), (0.0, 0.0), sk_font, paint);
     Ok(())
 }

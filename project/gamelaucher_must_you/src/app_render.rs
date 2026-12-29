@@ -4,7 +4,8 @@ use super::*;
 impl LauncherApp {
     pub(super) fn render(&mut self) -> View {
         let theme_config = self.theme_config();
-        let theme = Theme::new(theme_config);
+        let mut theme = Theme::new(theme_config);
+        theme.device_pixel_ratio = self.scale;
         let reduce_motion = self.state.settings.reduce_motion;
         // WindowApp receives the physical window dimensions. RustUI lays out
         // controls in logical pixels; only the engine surface uses raw pixels.

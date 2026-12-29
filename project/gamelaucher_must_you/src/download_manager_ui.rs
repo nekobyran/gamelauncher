@@ -219,20 +219,21 @@ impl DownloadManagerUi {
         let inner_width = (width.min(1200.0) - 2.0 * adaptive_horizontal_padding(width)).max(1.0);
         let toolbar_height = if DESKTOP_LAYOUT { 48.0 } else { 64.0 };
         let label = "导入文件或压缩包";
-        let mut import = if DESKTOP_LAYOUT {
-            MaterialButton::new("downloads-import", label, ButtonStyle::Text)
+        let refresh = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
+        let available = (inner_width - 32.0 - refresh).max(1.0);
+        let import = if DESKTOP_LAYOUT {
+            let mut view = MaterialButton::new("downloads-import", label, ButtonStyle::Text)
                 .icon(MaterialIcon::CreateNewFolderOutlined)
-                .view()
+                .view();
+            let caption = measure_styled(font, theme, label, 14.0, None, view.text_format);
+            view.layout.width = Some((caption.width + 46.0).min(available));
+            view
         } else {
             AppExpressiveButton::new(label, ButtonStyle::Text)
                 .size(AppButtonSize::Small)
                 .icon(MaterialIcon::CreateNewFolderOutlined)
-                .view("downloads-import")
+                .measured_icon_view("downloads-import", font, theme.config.text_scale, available)
         };
-        let caption = measure_styled(font, theme, label, 14.0, None, import.text_format);
-        let intrinsic = caption.width + if DESKTOP_LAYOUT { 46.0 } else { 54.0 };
-        let refresh = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
-        import.layout.width = Some(intrinsic.min((inner_width - 32.0 - refresh).max(1.0)));
         let toolbar = View::group(
             "downloads-actions",
             [

@@ -24,6 +24,28 @@ impl LauncherApp {
                 reduce_motion,
             );
         }
+        let route = self.route_key();
+        let view = self.render_content(width, height, &theme, reduce_motion);
+        let surface = Some(theme.color(ColorRole::Surface).to_rgba8());
+        #[cfg(windows)]
+        let surface = surface.filter(|_| !self.settings_ui.acrylic.active());
+        self.routes.show(
+            route,
+            view,
+            Size::new(width as f32, height as f32),
+            self.scale,
+            surface,
+            reduce_motion,
+        )
+    }
+
+    fn render_content(
+        &mut self,
+        width: f64,
+        height: f64,
+        theme: &Theme,
+        reduce_motion: bool,
+    ) -> View {
         let mut insets = self.system_insets;
         if let Some(bottom) = self.ime_visible_bottom {
             insets.bottom = insets.bottom.max(height - bottom);
@@ -41,7 +63,7 @@ impl LauncherApp {
             size: Size::new(width as f32, height as f32),
             ..Default::default()
         };
-        if let Some(page) = self.pushed_page(size, &theme, reduce_motion) {
+        if let Some(page) = self.pushed_page(size, theme, reduce_motion) {
             let host = safe_content(page, usable, width, height);
             #[cfg(windows)]
             let host = {
@@ -52,7 +74,7 @@ impl LauncherApp {
                 host
             };
             return match self.ai_workbench.as_ref() {
-                Some(ai) => ai.mount_dialog(host, dialog_viewport, &theme, &mut self.font),
+                Some(ai) => ai.mount_dialog(host, dialog_viewport, theme, &mut self.font),
                 None => host,
             };
         }
@@ -82,7 +104,7 @@ impl LauncherApp {
             };
             let size = measure_styled(
                 &mut self.font,
-                &theme,
+                theme,
                 DESTINATIONS[index].0,
                 size,
                 None,
@@ -104,7 +126,7 @@ impl LauncherApp {
         );
         let quick_format = AppAdaptiveNavigationView::desktop_label_format(false, false);
         let quick_label_width = |font: &mut CpuRenderer, label: &str| {
-            let size = measure_styled(font, &theme, label, 13.0, None, Some(quick_format));
+            let size = measure_styled(font, theme, label, 13.0, None, Some(quick_format));
             f64::from(size.width)
         };
         let add_width = quick_label_width(&mut self.font, "添加游戏");
@@ -132,9 +154,9 @@ impl LauncherApp {
             window_width: width,
             desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
             landscape: width > height,
-            reduce_motion: theme_config.reduce_motion,
-            dark: theme_config.dark,
-            text_scale: f64::from(theme_config.text_scale),
+            reduce_motion: theme.config.reduce_motion,
+            dark: theme.config.dark,
+            text_scale: f64::from(theme.config.text_scale),
             measured_label_height: label_height,
             safe_top: insets.top,
             safe_bottom: insets.bottom,
@@ -142,14 +164,16 @@ impl LauncherApp {
             safe_right: insets.right,
             ..AppNavigationViewport::default()
         };
-        let placeholder = View::group("nav.content.placeholder", []);
+        let pages = destinations
+            .each_ref()
+            .map(|destination| View::group(format!("launcher.page.{}", destination.key), []));
         navigation
             .view
             .update(
                 viewport,
                 selected,
                 &destinations,
-                AppNavigationContent::Child(&placeholder),
+                AppNavigationContent::Pages(&pages),
             )
             .expect("valid navigation destinations");
         let frame = navigation.view.frame();
@@ -170,106 +194,61 @@ impl LauncherApp {
         self.home.set_scale_factor(self.scale);
         self.home
             .set_content_origin((frame.sidebar_width + body.x0) as f32, body.y0 as f32);
-        let content = if self.state.section == Section::Home {
-            self.home.view(
-                &self.state,
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::ResourceSearch
-        {
-            self.resource_ui.view_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                &self.state.resource_settings,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Full
-        {
-            self.settings_ui.view_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                &self.state.settings,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::PcEngine
-        {
-            self.settings_ui.view_pc_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                &self.state.settings,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::VirtualControls
-        {
-            if let Some(ui) = self.virtual_controls.as_mut() {
-                ui.view(
-                    content_width,
-                    content_height,
-                    &theme,
-                    &mut self.font,
-                    theme_config.reduce_motion,
-                )
-            } else {
-                View::group("virtual-controls.missing", [])
-            }
-        } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root
-        {
-            if self.runtime_refresh_pending {
-                self.runtime_ui.refresh_installs();
-                self.runtime_refresh_pending = false;
-            }
-            self.runtime_ui.view_page(
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                theme_config.reduce_motion,
-            )
-        } else if self.state.section == Section::Resources {
-            self.resources_ui.view_page(
-                &self.resources,
-                content_width,
-                content_height,
-                &theme,
-                &mut self.font,
-                theme_config.reduce_motion,
-                self.scale,
-            )
-        } else {
-            ui::content(
-                &self.state,
-                content_width,
-                content_height,
-                &self.package_tasks,
-            )
-        };
-        let content = safe_content(content, body, body_width, body_height);
-        #[cfg(windows)]
-        let content = {
-            let mut content = content;
-            if self.settings_ui.acrylic.active() {
-                crate::settings_ui::windows_acrylic::page_background(&mut content);
-            }
-            content
-        };
+        // Like Flutter's AppAdaptiveNavigationBar.pages, keep both sides of
+        // a transition mounted. The stack owns opacity, travel and input.
         let base = navigation
             .view
-            .view(&destinations, AppNavigationContent::Child(&content))
-            .expect("navigation was updated with the current destinations");
+            .lazy_pages(&destinations, &pages, |index| {
+                let section = index_to_section(index);
+                let content = match section {
+                    Section::Home => self.home.view(
+                        &self.state,
+                        content_width,
+                        content_height,
+                        theme,
+                        &mut self.font,
+                    ),
+                    Section::Projects => ui::content(
+                        section,
+                        &self.state,
+                        content_width,
+                        content_height,
+                        &self.package_tasks,
+                    ),
+                    Section::Resources => self.resources_ui.view_page(
+                        &self.resources,
+                        content_width,
+                        content_height,
+                        theme,
+                        &mut self.font,
+                        reduce_motion,
+                        self.scale,
+                    ),
+                    Section::Settings => {
+                        if self.runtime_refresh_pending && index == selected {
+                            self.runtime_ui.refresh_installs();
+                            self.runtime_refresh_pending = false;
+                        }
+                        self.runtime_ui.view_page(
+                            content_width,
+                            content_height,
+                            theme,
+                            &mut self.font,
+                            reduce_motion,
+                        )
+                    }
+                };
+                let mut content = safe_content(content, body, body_width, body_height);
+                if content.key == "launcher-safe-content" {
+                    content.key = format!("{}:safe", pages[index].key);
+                }
+                #[cfg(windows)]
+                if self.settings_ui.acrylic.active() {
+                    crate::settings_ui::windows_acrylic::page_background(&mut content);
+                }
+                View::group(pages[index].key.clone(), [content])
+            })
+            .expect("navigation pages match the four destinations");
         #[cfg(windows)]
         let base = {
             let mut base = base;
@@ -289,7 +268,7 @@ impl LauncherApp {
                 &self.state,
                 width as f32,
                 height as f32,
-                &theme,
+                theme,
                 &mut self.font,
                 reduce_motion,
             );
@@ -297,7 +276,7 @@ impl LauncherApp {
                 view,
                 width as f32,
                 height as f32,
-                &theme,
+                theme,
                 &mut self.font,
                 reduce_motion,
             );
@@ -312,15 +291,15 @@ impl LauncherApp {
                 base,
                 width as f32,
                 height as f32,
-                &theme,
+                theme,
                 &mut self.font,
-                theme_config.reduce_motion,
+                theme.config.reduce_motion,
             );
             return self.settings_ui.mount_dialog(
                 mounted,
                 width as f32,
                 height as f32,
-                &theme,
+                theme,
                 &mut self.font,
             );
         }
@@ -332,9 +311,9 @@ impl LauncherApp {
                     base,
                     width as f32,
                     height as f32,
-                    &theme,
+                    theme,
                     &mut self.font,
-                    theme_config.reduce_motion,
+                    theme.config.reduce_motion,
                 );
             }
             return base;
@@ -343,13 +322,13 @@ impl LauncherApp {
             && let Some(picker) = self.game_source_picker.as_mut()
         {
             picker.system_insets = insets;
-            picker.view(base, width as f32, height as f32, &theme, &mut self.font)
+            picker.view(base, width as f32, height as f32, theme, &mut self.font)
         } else if self.state.section == Section::Home && self.home.has_overlay() {
             self.home.mount_overlays(
                 base,
                 width as f32,
                 height as f32,
-                &theme,
+                theme,
                 &mut self.font,
                 &self.state,
             )
@@ -357,19 +336,19 @@ impl LauncherApp {
             && self.settings_route == SettingsRoute::Root
             && let Some(status) = self.engine_status.as_ref()
         {
-            status.mount(base, dialog_viewport, &theme, &mut self.font)
+            status.mount(base, dialog_viewport, theme, &mut self.font)
         } else if self.state.section == Section::Settings
             && self.settings_route == SettingsRoute::Root
             && self.runtime_ui.has_dialog()
         {
             self.runtime_ui
-                .mount_dialog(base, width as f32, height as f32, &theme, &mut self.font)
+                .mount_dialog(base, width as f32, height as f32, theme, &mut self.font)
         } else if self.state.section == Section::Settings
             && self.settings_route == SettingsRoute::ResourceSearch
             && self.resource_ui.has_dialog()
         {
             self.resource_ui
-                .mount_dialog(base, width as f32, height as f32, &theme, &mut self.font)
+                .mount_dialog(base, width as f32, height as f32, theme, &mut self.font)
         } else {
             base
         }

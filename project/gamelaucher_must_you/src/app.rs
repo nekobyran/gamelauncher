@@ -63,6 +63,7 @@ const DESTINATIONS: [(&str, &str); 4] = [
 pub struct LauncherApp {
     state: AppState,
     navigation: AppNavigationView,
+    routes: routes::PageRoutes,
     viewport: Size,
     system_insets: rustui::platform::AndroidSystemInsets,
     ime_visible_bottom: Option<f64>,
@@ -109,6 +110,8 @@ struct AppNavigationView {
 
 #[path = "app_render.rs"]
 mod render;
+#[path = "app_routes.rs"]
+mod routes;
 
 impl LauncherApp {
     pub fn new(state: AppState) -> Self {
@@ -126,6 +129,7 @@ impl LauncherApp {
         Self {
             state,
             navigation: AppNavigationView { view: navigation },
+            routes: Default::default(),
             viewport: Size::new(1280.0, 820.0),
             system_insets: Default::default(),
             ime_visible_bottom: None,
@@ -1261,6 +1265,131 @@ impl WindowApp for LauncherApp {
         timing: FrameTiming,
         _ctx: &mut AppContext,
     ) -> FrameStep {
+        let moving = self.routes.advance(&timing);
+        let interval = timing.interval;
+        let mut step = self.advance_content(_window, timing, _ctx);
+        if moving && step.view.is_none() {
+            step.view = Some(self.render());
+        }
+        if self.routes.moving() {
+            step.next_frame = FrameRequest::After(interval);
+        }
+        step
+    }
+
+    fn paint_overlay(&mut self, window: WindowId, overlay: FrameOverlay<'_>) {
+        #[cfg(windows)]
+        if self.settings_ui.acrylic.active() && self.game_launch.is_none() {
+            overlay.scene.clear_window_underlay();
+        }
+        #[cfg(target_os = "android")]
+        {
+            // NativeActivity presents its buffer over the decor surface.
+            // Apply the legacy Flutter status scrim once, above all dialog
+            // barriers but below system-owned icons. Immersive games opt out.
+            if self.game_launch.is_none()
+                && self.system_insets.top > 0.0
+                && crate::android_host::legacy_status_bar()
+            {
+                let area = rustui::render::Rect::new(
+                    0.0,
+                    0.0,
+                    f64::from(overlay.viewport.width),
+                    self.system_insets.top,
+                );
+                overlay
+                    .scene
+                    .fill_rect(area, 0.0, rustui::render::Color::rgba(0, 0, 0, 64));
+            }
+            let dark = !self.theme_config().dark && self.game_launch.is_none();
+            if self.dark_bar_icons != Some(dark) {
+                overlay.ctx.set_android_system_bar_icons(window, dark, dark);
+                self.dark_bar_icons = Some(dark);
+            }
+        }
+        if let Some(ui) = self.game_launch.as_mut() {
+            if ui.sync_paint(overlay.snapshot) {
+                overlay.ctx.request_redraw(window);
+            }
+            return;
+        }
+        if let Some(ui) = self.pc_files.as_mut()
+            && ui.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        if self.state.section == Section::Settings
+            && self.settings_route == SettingsRoute::VirtualControls
+            && let Some(ui) = self.virtual_controls.as_mut()
+        {
+            if ui.sync_geometry(overlay.snapshot) {
+                overlay.ctx.request_redraw(window);
+            }
+        }
+        if let Some(editor) = self.package_editor.as_mut()
+            && editor.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        if let Some(ai) = self.ai_workbench.as_mut() {
+            ai.sync_snapshot(overlay.snapshot);
+        }
+        if let Some(lab) = self.compatibility_lab.as_mut()
+            && lab.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
+            self.runtime_ui.sync_source_snapshot(overlay.snapshot);
+        }
+        if self.state.section == Section::Settings
+            && matches!(
+                self.settings_route,
+                SettingsRoute::Full | SettingsRoute::PcEngine
+            )
+            && self.settings_ui.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        if self.state.section == Section::Home && self.home.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        if self.state.section == Section::Resources
+            && self.resources_ui.sync_grid_scroll(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        if let Some(official_games) = self.official_games.as_mut()
+            && official_games.sync_overlay_snapshot(overlay.snapshot)
+        {
+            overlay.ctx.request_redraw(window);
+        }
+        let close = if let Some(browser) = self.browser.as_mut() {
+            browser.sync_host(window, overlay.snapshot, overlay.ctx)
+        } else {
+            false
+        };
+        if close {
+            if let Some(mut browser) = self.browser.take() {
+                browser.dispose(window, overlay.ctx);
+            }
+            overlay.ctx.request_redraw(window);
+        }
+    }
+
+    fn theme(&self, _window: WindowId) -> ThemeConfig {
+        self.theme_config()
+    }
+}
+
+impl LauncherApp {
+    fn advance_content(
+        &mut self,
+        _window: WindowId,
+        timing: FrameTiming,
+        _ctx: &mut AppContext,
+    ) -> FrameStep {
         let reduce_motion = timing.reduce_motion;
         let elapsed = timing.motion_elapsed();
         #[cfg(windows)]
@@ -1664,111 +1793,6 @@ impl WindowApp for LauncherApp {
             FrameRequest::Wait
         };
         FrameStep { view, next_frame }
-    }
-
-    fn paint_overlay(&mut self, window: WindowId, overlay: FrameOverlay<'_>) {
-        #[cfg(windows)]
-        if self.settings_ui.acrylic.active() && self.game_launch.is_none() {
-            overlay.scene.clear_window_underlay();
-        }
-        #[cfg(target_os = "android")]
-        {
-            // NativeActivity presents its buffer over the decor surface.
-            // Apply the legacy Flutter status scrim once, above all dialog
-            // barriers but below system-owned icons. Immersive games opt out.
-            if self.game_launch.is_none()
-                && self.system_insets.top > 0.0
-                && crate::android_host::legacy_status_bar()
-            {
-                let area = rustui::render::Rect::new(
-                    0.0,
-                    0.0,
-                    f64::from(overlay.viewport.width),
-                    self.system_insets.top,
-                );
-                overlay
-                    .scene
-                    .fill_rect(area, 0.0, rustui::render::Color::rgba(0, 0, 0, 64));
-            }
-            let dark = !self.theme_config().dark && self.game_launch.is_none();
-            if self.dark_bar_icons != Some(dark) {
-                overlay.ctx.set_android_system_bar_icons(window, dark, dark);
-                self.dark_bar_icons = Some(dark);
-            }
-        }
-        if let Some(ui) = self.game_launch.as_mut() {
-            if ui.sync_paint(overlay.snapshot) {
-                overlay.ctx.request_redraw(window);
-            }
-            return;
-        }
-        if let Some(ui) = self.pc_files.as_mut()
-            && ui.sync_overlay_snapshot(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::VirtualControls
-            && let Some(ui) = self.virtual_controls.as_mut()
-        {
-            if ui.sync_geometry(overlay.snapshot) {
-                overlay.ctx.request_redraw(window);
-            }
-        }
-        if let Some(editor) = self.package_editor.as_mut()
-            && editor.sync_overlay_snapshot(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        if let Some(ai) = self.ai_workbench.as_mut() {
-            ai.sync_snapshot(overlay.snapshot);
-        }
-        if let Some(lab) = self.compatibility_lab.as_mut()
-            && lab.sync_overlay_snapshot(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
-            self.runtime_ui.sync_source_snapshot(overlay.snapshot);
-        }
-        if self.state.section == Section::Settings
-            && matches!(
-                self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
-            )
-            && self.settings_ui.sync_overlay_snapshot(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        if self.state.section == Section::Home && self.home.sync_overlay_snapshot(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        if self.state.section == Section::Resources
-            && self.resources_ui.sync_grid_scroll(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        if let Some(official_games) = self.official_games.as_mut()
-            && official_games.sync_overlay_snapshot(overlay.snapshot)
-        {
-            overlay.ctx.request_redraw(window);
-        }
-        let close = if let Some(browser) = self.browser.as_mut() {
-            browser.sync_host(window, overlay.snapshot, overlay.ctx)
-        } else {
-            false
-        };
-        if close {
-            if let Some(mut browser) = self.browser.take() {
-                browser.dispose(window, overlay.ctx);
-            }
-            overlay.ctx.request_redraw(window);
-        }
-    }
-
-    fn theme(&self, _window: WindowId) -> ThemeConfig {
-        self.theme_config()
     }
 }
 

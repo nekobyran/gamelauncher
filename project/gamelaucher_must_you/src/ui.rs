@@ -21,8 +21,14 @@ use crate::game_launcher_layout::{
 use crate::package_history_ui::{PackageTask, PackageTaskStatus};
 use crate::state::{AppState, Section};
 
-pub fn content(state: &AppState, width: f32, height: f32, package_tasks: &[PackageTask]) -> View {
-    match state.section {
+pub fn content(
+    section: Section,
+    state: &AppState,
+    width: f32,
+    height: f32,
+    package_tasks: &[PackageTask],
+) -> View {
+    match section {
         Section::Projects => projects_page(state, package_tasks, width, height),
         Section::Home => simple_page(home_page(state), width, height),
         Section::Resources => simple_page(resources_page(state), width, height),
@@ -1040,7 +1046,7 @@ mod tests {
     #[test]
     fn projects_page_uses_source_sections_and_real_game_entries() {
         let state = state();
-        let view = content(&state, 1000.0, 700.0, &[]);
+        let view = content(state.section, &state, 1000.0, 700.0, &[]);
         for key in [
             "destination.scroll",
             "projects.header",

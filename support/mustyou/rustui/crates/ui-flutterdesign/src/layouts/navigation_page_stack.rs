@@ -65,6 +65,11 @@ impl AppNavigationPageStack {
     ) {
         let keys: HashSet<_> = pages.iter().map(|page| page.key.clone()).collect();
         self.rows.retain(|key, _| keys.contains(key));
+        let fade = if self.page_transition == AppNavigationPageTransition::FlutterDesignReference {
+            REFERENCE_NAVIGATION_CONTENT
+        } else {
+            AppMotionTokens::fade_for(AppMotionSpeed::Standard)
+        };
         for (index, page) in pages.iter().enumerate() {
             let opacity_target = if index == selected { 1.0 } else { 0.0 };
             let travel_target = if self.page_transition == AppNavigationPageTransition::Fade {
@@ -85,11 +90,7 @@ impl AppNavigationPageStack {
                 .rows
                 .entry(page.key.clone())
                 .or_insert_with(|| PageMotion {
-                    opacity: AppMotionController::new(
-                        AppMotionTokens::fade_for(AppMotionSpeed::Standard),
-                        opacity_target,
-                        reduce_motion,
-                    ),
+                    opacity: AppMotionController::new(fade, opacity_target, reduce_motion),
                     offset_x: AppMotionController::new(
                         REFERENCE_NAVIGATION_CONTENT,
                         offset_x_target,
@@ -105,6 +106,7 @@ impl AppNavigationPageStack {
                     offset_y_target,
                     visited: index == selected,
                 });
+            entry.opacity.spec = fade;
             entry.opacity.set_reduce_motion(reduce_motion);
             entry.offset_x.set_reduce_motion(reduce_motion);
             entry.offset_y.set_reduce_motion(reduce_motion);
@@ -194,7 +196,6 @@ impl AppNavigationPageStack {
             }
             if index != selected {
                 page_view = page_view
-                    .disabled(true)
                     .with_input_excluded()
                     .with_semantics_excluded();
             }

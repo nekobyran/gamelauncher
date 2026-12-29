@@ -13,6 +13,21 @@ struct Arc {
 }
 
 impl Arc {
+    // Uniform round rects use Impeller's FilledRoundRect tessellator.
+    // Its angular step limits the chord error to 0.1 device pixels.
+    fn circular(radius: i32) -> Self {
+        let r = f64::from(radius);
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let n = (quarter / (2.0 * (1.0 - 0.1 / r.max(0.1)).acos())).ceil() as usize;
+        let points = (0..=n)
+            .map(|i| {
+                let (sin, cos) = (quarter * i as f64 / n as f64).sin_cos();
+                ((r * (1.0 - cos)) as f32, (r * (1.0 - sin)) as f32)
+            })
+            .collect();
+        Self { radius, points }
+    }
+
     fn new(radius: i32) -> Self {
         // Wang's formula for a rational quarter circle, with 1/4 px tolerance.
         let r = radius as f32;
@@ -311,7 +326,7 @@ pub(super) fn fill(
 // Resolve the rounded Material into a mask at the visible device extent.
 // The layer's contents share one stencil, including fractional grid edges.
 pub(super) fn layer_mask(rect: skia::Rect, radius: i32, bounds: skia::IRect) -> Vec<u8> {
-    let arc = Arc::new(radius);
+    let arc = Arc::circular(radius);
     let width = bounds.width() as usize;
     let mut mask = vec![0_u8; width * bounds.height() as usize];
     for (i, row) in mask.chunks_exact_mut(width).enumerate() {

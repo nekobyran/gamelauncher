@@ -40,13 +40,12 @@ pub struct CoverPreview {
 enum CoverState {
     Pending,
     Ready(Arc<RgbaImage>),
+    #[cfg(all(feature = "flutter-skia", any(windows, target_os = "android")))]
+    Catalog(CoverPreview),
     Failed,
 }
 
-enum CoverResult {
-    Ready(String, Arc<RgbaImage>),
-    Failed(String),
-}
+type CoverResult = (String, CoverState);
 
 enum CoverJob {
     Remote(String),
@@ -55,7 +54,6 @@ enum CoverJob {
         key: String,
         url: String,
         width: u16,
-        height: u16,
     },
     Local(String),
 }
@@ -105,22 +103,19 @@ impl CoverLoader {
                         let Ok(job) = next else {
                             return;
                         };
-                        let (key, fetched, dimensions) = match job {
+                        let (key, fetched, cache_width) = match job {
                             CoverJob::Remote(url) => {
                                 let key = url.clone();
                                 let result = fetcher(&url);
-                                (key, result, None::<(u16, u16)>)
+                                (key, result, None::<u16>)
                             }
                             #[cfg(all(
                                 feature = "flutter-skia",
                                 any(windows, target_os = "android")
                             ))]
-                            CoverJob::Catalog {
-                                key,
-                                url,
-                                width,
-                                height,
-                            } => (key, fetcher(&url), Some((width, height))),
+                            CoverJob::Catalog { key, url, width } => {
+                                (key, fetcher(&url), Some(width))
+                            }
                             CoverJob::Local(path) => {
                                 let key = local_key(&path);
                                 (key, read_local_image(&path), None)
@@ -133,24 +128,25 @@ impl CoverLoader {
                                     feature = "flutter-skia",
                                     any(windows, target_os = "android")
                                 ))]
-                                if let Some((width, height)) = dimensions
+                                if let Some(width) = cache_width
                                     && matches!(
                                         image::guess_format(&bytes),
                                         Ok(image::ImageFormat::Jpeg)
                                     )
                                 {
-                                    return catalog_jpeg::decode(&bytes, width, height);
+                                    return catalog_jpeg::decode(&bytes, width)
+                                        .map(CoverState::Catalog);
                                 }
                                 #[cfg(not(all(
                                     feature = "flutter-skia",
                                     any(windows, target_os = "android")
                                 )))]
-                                let _ = dimensions;
-                                decode_cover(&bytes)
+                                let _ = cache_width;
+                                decode_cover(&bytes).map(|image| CoverState::Ready(Arc::new(image)))
                             }))
                             .unwrap_or_else(|_| Err("图片解码线程异常".into()));
                         let message = match fetched {
-                            Ok(image) => CoverResult::Ready(key, Arc::new(image)),
+                            Ok(state) => (key, state),
                             Err(error) => {
                                 if cfg!(debug_assertions) {
                                     eprintln!(
@@ -160,7 +156,7 @@ impl CoverLoader {
                                             .map_or(error.as_str(), |(prefix, _)| prefix)
                                     );
                                 }
-                                CoverResult::Failed(key)
+                                (key, CoverState::Failed)
                             }
                         };
                         if result_sender.send(message).is_err() {
@@ -209,18 +205,14 @@ impl CoverLoader {
     ) -> Option<CoverPreview> {
         #[cfg(all(feature = "flutter-skia", any(windows, target_os = "android")))]
         if cache_width && !url.is_empty() && width > 0.0 && height > 0.0 {
-            let pixels = |dimension: f32| {
-                (f64::from(dimension) * scale)
-                    .ceil()
-                    .clamp(1.0, f64::from(MAX_PREVIEW_PIXELS)) as u16
-            };
-            let (w, h) = (pixels(width), pixels(height));
-            let key = format!("catalog:{w}x{h}:{url}");
+            let pixels = (f64::from(width) * scale)
+                .ceil()
+                .clamp(1.0, f64::from(MAX_PREVIEW_PIXELS)) as u16;
+            let key = format!("catalog:{pixels}:{url}");
             self.enqueue(&key, || CoverJob::Catalog {
                 key: key.clone(),
                 url: url.into(),
-                width: w,
-                height: h,
+                width: pixels,
             });
             return self.preview(&key, width, height, scale);
         }
@@ -261,18 +253,11 @@ impl CoverLoader {
         let mut changed = false;
         loop {
             match self.results.try_recv() {
-                Ok(CoverResult::Ready(url, image)) => {
+                Ok((url, state)) => {
                     self.states
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .insert(url, CoverState::Ready(image));
-                    changed = true;
-                }
-                Ok(CoverResult::Failed(url)) => {
-                    self.states
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .insert(url, CoverState::Failed);
+                        .insert(url, state);
                     changed = true;
                 }
                 Err(mpsc::TryRecvError::Empty) => return changed,
@@ -313,6 +298,8 @@ impl CoverLoader {
         let source = {
             let states = self.states.lock().unwrap_or_else(|e| e.into_inner());
             match states.get(url) {
+                #[cfg(all(feature = "flutter-skia", any(windows, target_os = "android")))]
+                Some(CoverState::Catalog(image)) => return Some(image.clone()),
                 Some(CoverState::Ready(image)) => Arc::clone(image),
                 _ => return None,
             }

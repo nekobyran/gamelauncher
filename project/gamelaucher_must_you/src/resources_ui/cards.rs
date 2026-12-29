@@ -60,15 +60,30 @@ pub(super) fn catalog_card(
     });
     let cover_key = format!("{key}.cover");
     let cover = if let Some(preview) = preview {
-        View::new(
-            cover_key,
+        let source_width = f32::from(preview.width);
+        let source_height = f32::from(preview.height);
+        let scale = (width / source_width).max(cover_height / source_height);
+        let image_width = source_width * scale;
+        let image_height = source_height * scale;
+        let image = View::new(
+            cover_key.clone(),
             Widget::RasterImage {
                 width: preview.width,
                 height: preview.height,
                 rgba: preview.rgba,
             },
         )
-        .with_semantic_value(record.title.clone())
+        .with_layout(Layout {
+            width: Some(image_width),
+            height: Some(image_height),
+            absolute: Some(rustui::core::AbsolutePosition {
+                left: (width - image_width) * 0.5,
+                top: (cover_height - image_height) * 0.5,
+            }),
+            ..Default::default()
+        })
+        .with_semantic_value(record.title.clone());
+        View::group(format!("{cover_key}.clip"), [image])
     } else {
         let icon = View::new(
             format!("{cover_key}.placeholder"),

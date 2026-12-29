@@ -211,6 +211,12 @@ impl<'a> Form<'a> {
             body_line,
             false,
         );
+        // Material 3 ExpansionTile provides onSurface for both text states.
+        if expand.is_some()
+            && let Widget::Text { color, .. } = &mut description.widget
+        {
+            *color = ColorRole::OnSurface;
+        }
         if avatar && sh > 2.0 * body_line * self.theme.config.text_scale {
             let (fitted, height) = crate::game_launcher_layout::fit_two_line_text(
                 self.font,

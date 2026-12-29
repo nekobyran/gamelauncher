@@ -199,10 +199,15 @@ impl AppMasterDetailSelectionTile {
         labels.push(header_spacer(&format!("{key}.bottom"), None, Some(padding)));
         let gap =
             |suffix: &str, width| header_spacer(&format!("{key}.{suffix}"), Some(width), None);
-        let inset = metrics.start_dp;
-        let mut row = vec![gap("left", inset)];
+        // Flutter ListTile applies compact density to the title gap only.
+        // The outside content padding remains unchanged.
+        let title_gap = if desktop { 10.0 - 2.0 * 2.0 } else { 16.0 };
+        let mut row = vec![gap("left", metrics.start_dp)];
         if let Some(leading) = self.leading {
-            row.extend([leading, gap("icon-gap", inset)]);
+            let min_width = 24.0;
+            let width = leading.layout.width.unwrap_or(min_width);
+            let spacing = title_gap + (min_width - width).max(0.0);
+            row.extend([leading, gap("icon-gap", spacing)]);
         }
         row.push(
             View::group(format!("{key}.labels"), labels).with_layout(Layout {
@@ -211,7 +216,9 @@ impl AppMasterDetailSelectionTile {
             }),
         );
         if let Some(trailing) = self.trailing {
-            row.extend([gap("arrow-gap", inset), trailing]);
+            let width = trailing.layout.width.unwrap_or(24.0);
+            let spacing = (32.0 - width).max(title_gap);
+            row.extend([gap("arrow-gap", spacing), trailing]);
         }
         row.push(gap("right", metrics.end_dp));
         let target = View::new(key, Widget::HitTarget { label })

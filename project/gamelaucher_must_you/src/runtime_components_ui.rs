@@ -1097,7 +1097,7 @@ fn settings_entries(width: f32) -> View {
         let row = AppMasterDetailSelectionTile::new(title)
             .subtitle(subtitle)
             .leading(icon("leading", symbol))
-            .trailing(icon("chevron", MaterialIcon::ChevronRightRounded))
+            .trailing(icon("chevron", MaterialIcon::ChevronRight))
             .min_tile_height(if DESKTOP_LAYOUT { 46.0 } else { 72.0 })
             .view(
                 &format!("{key}.open"),

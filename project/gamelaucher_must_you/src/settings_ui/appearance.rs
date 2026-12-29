@@ -380,9 +380,10 @@ pub(super) fn text_scale_row(
         platform_even_leading: true,
         ..Default::default()
     });
-    let Widget::Text { text: caption, .. } = &subtitle.widget else {
+    let Widget::Text { text: caption, color, .. } = &mut subtitle.widget else {
         unreachable!()
     };
+    *color = ColorRole::OnSurface;
     let info_height = measure_styled(
         font,
         theme,

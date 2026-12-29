@@ -37,7 +37,18 @@ impl UiTree {
     }
 
     pub fn action_click(&mut self, key: &str) -> Result<Option<Command>, UiError> {
-        self.focus(key)?;
+        // Accessibility activation is a tap. A preceding request for focus
+        // may have come from the platform's invoke pattern, not the keyboard.
+        if self
+            .nodes
+            .get(key)
+            .and_then(|node| node.hit_target_style)
+            .is_some_and(|style| style.keyboard_focus_only)
+        {
+            self.focus_from_pointer(key)?;
+        } else {
+            self.focus(key)?;
+        }
         Ok(self.activate(key))
     }
 

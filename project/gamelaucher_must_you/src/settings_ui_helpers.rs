@@ -33,12 +33,7 @@ fn body_small_format() -> TextFormat {
 }
 
 pub(super) fn supporting(key: &str, value: &str) -> View {
-    let foreground = if crate::game_launcher_layout::DESKTOP_LAYOUT {
-        ColorRole::OnSurfaceVariant
-    } else {
-        ColorRole::OnSurface
-    };
-    text(key, value, 12.0, foreground, false).with_text_format(body_small_format())
+    text(key, value, 12.0, ColorRole::OnSurface, false).with_text_format(body_small_format())
 }
 
 pub(super) fn input(key: &str, label: &str, value: &str, hint: &str, multiline: bool) -> View {

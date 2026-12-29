@@ -107,17 +107,9 @@ impl QuickActions {
                 },
             )
             .with_surface_border(
-                match (DESKTOP_LAYOUT, enabled) {
-                    (true, false) => ColorRole::OnSurface,
-                    (false, true) => ColorRole::Outline,
-                    _ => ColorRole::OutlineVariant,
-                },
+                if enabled { ColorRole::OutlineVariant } else { ColorRole::OnSurface },
                 1.0,
-                if DESKTOP_LAYOUT && !enabled {
-                    31.0 / 255.0
-                } else {
-                    1.0
-                },
+                if enabled { 1.0 } else { 31.0 / 255.0 },
             )
             .with_layout(Layout {
                 direction: Direction::Row,
@@ -138,10 +130,8 @@ impl QuickActions {
                 ),
                 caption,
             ]);
-            if DESKTOP_LAYOUT {
-                let outline = crate::game_launcher_layout::chip_ink_outline(&chip);
-                chip.children.push(outline);
-            }
+            let outline = crate::game_launcher_layout::chip_ink_outline(&chip);
+            chip.children.push(outline);
             let action = View::new(
                 key,
                 Widget::HitTarget {

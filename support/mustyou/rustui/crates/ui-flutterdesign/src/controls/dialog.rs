@@ -150,7 +150,8 @@ impl AppMaterialDialogRoute {
     pub const DESKTOP_MIN_WIDTH: f64 = 560.0;
     pub const DESKTOP_MAX_WIDTH: f64 = 720.0;
     pub const MOBILE_MIN_WIDTH: f64 = 280.0;
-    pub const MOBILE_RADIUS: f64 = 28.0;
+    // FlutterDesign AppTheme.dialogTheme uses the 20dp overlay shape.
+    pub const MOBILE_RADIUS: f64 = 20.0;
     pub const MOBILE_BEGIN_SCALE: f64 = 0.8;
     pub const CONTENT_INSET: f64 = DIALOG_INSET;
 

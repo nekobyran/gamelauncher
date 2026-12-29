@@ -92,6 +92,14 @@ fn draw_button_with_ink(
         // Flutter Wrap places each child at the sum of preceding intrinsic
         // widths. Preserve that fractional origin for expressive outlines.
         if node.button_inset.is_some() && node.segment.is_none() {
+            // A mobile Material keeps the fractional horizontal advance of
+            // its siblings but paints at the device-aligned line origin.
+            #[cfg(target_os = "android")]
+            {
+                let y = snap_to_device_pixel(centered.y0, theme.device_pixel_ratio);
+                return Rect::new(centered.x0, y, centered.x1, y + centered.height());
+            }
+            #[cfg(not(target_os = "android"))]
             return centered;
         }
         let x = snap_to_device_pixel(centered.x0, spec.device_pixel_ratio);

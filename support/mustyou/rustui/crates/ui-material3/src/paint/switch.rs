@@ -568,7 +568,7 @@ fn paint_settings_switch_transition(
     };
     scene.fill_rounded_rect(fill_bounds, 16.0, track_color);
     if reference_motion || cfg!(windows) {
-        scene.stroke_rounded_rect(track.inset(-1.0), 16.0, outline, 2.0);
+        scene.stroke_rounded_rect(track.inset(-1.0), 15.0, outline, 2.0);
     } else if outline.alpha() > 0.0 {
         scene.fill_rounded_rect_border(track, 16.0, 2.0, outline);
     }
@@ -612,7 +612,11 @@ fn paint_settings_switch_transition(
     };
     let thumb_color = settings_switch_color_lerp(inactive, selected, color_progress);
     if !reference_motion {
-        let thumb_color = if node.disabled && track_color.alpha() == 1.0 {
+        // Flutter _SwitchPainter composites the thumb over the theme surface,
+        // so the disabled thumb never picks up the track beneath it.
+        let thumb_color = if cfg!(windows) && node.disabled {
+            thumb_color.over(theme.color(ColorRole::Surface))
+        } else if node.disabled && track_color.alpha() == 1.0 {
             let opacity = 0.38 + 0.62 * color_progress as f32;
             thumb_color.with_alpha_over(opacity, track_color)
         } else {

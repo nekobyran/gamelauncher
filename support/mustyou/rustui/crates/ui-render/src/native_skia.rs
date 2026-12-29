@@ -402,6 +402,8 @@ fn replay(
     // cached shadow meshes to the originating path's generation listener.
     let mut shadow_paths = Vec::new();
     let mut coverage_mask = Vec::new();
+    #[cfg(windows)]
+    let mut stencil_edges = Vec::new();
     let mut commands = scene.commands.iter().enumerate();
     while let Some((index, command)) = commands.next() {
         match command {
@@ -411,7 +413,7 @@ fn replay(
                 #[cfg(windows)]
                 if let Some(Command::PushClipPath(clip, true)) = scene.commands.get(index + 1)
                     && clip.as_bez_path() == path.as_bez_path()
-                    && clip_coverage::fill(canvas, path, &paint)
+                    && clip_coverage::fill(canvas, path, &paint, &mut stencil_edges)
                 {
                     continue;
                 }
@@ -427,6 +429,10 @@ fn replay(
                     && let Some(ShapePrimitive::Circle { center, radius }) = path.primitive()
                     && state_layer::draw_circle(canvas, center, radius, &paint, &mut coverage_mask)
                 {
+                    continue;
+                }
+                #[cfg(windows)]
+                if clip_coverage::composite_scrim(canvas, path, &paint, &mut stencil_edges) {
                     continue;
                 }
                 draw_shape(canvas, path, &paint);
@@ -905,7 +911,7 @@ fn precise_src_over() -> Result<skia::Blender, String> {
             if cfg!(windows) {
                 "half4 main(half4 src, half4 dst) {
                     float4 fixedColor = floor(src * 4096.0) / 4096.0;
-                    float4 pixel = floor(fixedColor * 255.0 + 0.5);
+                    float4 pixel = ceil(fixedColor * 255.0 - 0.5);
                     return half4((pixel + dst * (255.0 - pixel.a)) / 255.0);
                 }"
             } else {

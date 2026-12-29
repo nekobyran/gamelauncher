@@ -243,7 +243,7 @@ impl DownloadManagerUi {
                 MaterialIconButton::new(
                     "downloads-refresh",
                     "刷新下载",
-                    MaterialIcon::RefreshRounded,
+                    MaterialIcon::Refresh,
                 )
                 .disabled(self.pending_refresh.is_some())
                 .page_action(),
@@ -522,8 +522,8 @@ impl DownloadManagerUi {
                 .is_some_and(|path| !path.is_empty())
         {
             actions.push(
-                AppExpressiveButton::new("导入到游戏库", ButtonStyle::Text)
-                    .icon(MaterialIcon::CreateNewFolderOutlined)
+                AppExpressiveButton::new("导入到游戏库", ButtonStyle::Tonal)
+                    .icon(MaterialIcon::LibraryAddOutlined)
                     .disabled(busy)
                     .view(format!("downloads-import-{}", row.id)),
             );
@@ -531,7 +531,7 @@ impl DownloadManagerUi {
         if matches!(row.state.as_str(), "queued" | "resolving" | "downloading") {
             actions.push(
                 AppExpressiveButton::new("暂停", ButtonStyle::Text)
-                    .icon(MaterialIcon::PauseCircleOutlineRounded)
+                    .icon(MaterialIcon::Pause)
                     .disabled(busy)
                     .view(format!("downloads-pause-{}", row.id)),
             );
@@ -539,7 +539,7 @@ impl DownloadManagerUi {
         if row.state == "paused" {
             actions.push(
                 AppExpressiveButton::new("继续", ButtonStyle::Text)
-                    .icon(MaterialIcon::PlayArrowRounded)
+                    .icon(MaterialIcon::PlayArrow)
                     .disabled(busy)
                     .view(format!("downloads-resume-{}", row.id)),
             );
@@ -547,7 +547,7 @@ impl DownloadManagerUi {
         if !row.is_terminal() {
             actions.push(
                 AppExpressiveButton::new("取消", ButtonStyle::Text)
-                    .icon(MaterialIcon::CloseRounded)
+                    .icon(MaterialIcon::Close)
                     .disabled(busy || row.state == "cancelling")
                     .view(format!("downloads-cancel-{}", row.id)),
             );
@@ -555,7 +555,7 @@ impl DownloadManagerUi {
         if matches!(row.state.as_str(), "failed" | "cancelled") {
             actions.push(
                 AppExpressiveButton::new("重试", ButtonStyle::Text)
-                    .icon(MaterialIcon::RefreshRounded)
+                    .icon(MaterialIcon::Refresh)
                     .disabled(busy)
                     .view(format!("downloads-retry-{}", row.id)),
             );
@@ -563,7 +563,7 @@ impl DownloadManagerUi {
         if row.is_terminal() {
             actions.push(
                 AppExpressiveButton::new("移除记录", ButtonStyle::Text)
-                    .icon(MaterialIcon::DeleteForeverOutlined)
+                    .icon(MaterialIcon::PlaylistRemove)
                     .disabled(busy)
                     .view(format!("downloads-forget-{}", row.id)),
             );
@@ -606,9 +606,9 @@ fn is_live(state: &str) -> bool {
 
 fn download_icon(state: &str) -> MaterialIcon {
     match state {
-        "succeeded" => MaterialIcon::CheckCircleOutlineRounded,
-        "failed" | "cancelled" => MaterialIcon::ErrorOutlineRounded,
-        _ => MaterialIcon::DownloadRounded,
+        "succeeded" => MaterialIcon::CheckCircleOutline,
+        "failed" | "cancelled" => MaterialIcon::ErrorOutline,
+        _ => MaterialIcon::DownloadingOutlined,
     }
 }
 

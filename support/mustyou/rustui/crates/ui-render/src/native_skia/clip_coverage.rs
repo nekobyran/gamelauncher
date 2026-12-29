@@ -69,7 +69,115 @@ impl Arc {
     }
 }
 
-pub(super) fn fill(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) -> bool {
+// A modal barrier blends with every covered sample before D3D resolves
+// the pixel. Keep the two colors only at partially covered stencil edges.
+pub(super) struct Edge {
+    x: usize,
+    y: usize,
+    before: [u8; 4],
+    ink: [u8; 4],
+    samples: u8,
+}
+
+fn resolve(before: [u8; 4], ink: [u8; 4], samples: u8) -> [u8; 4] {
+    let n = u16::from(samples);
+    std::array::from_fn(|i| {
+        let sum = u16::from(ink[i]) * n + u16::from(before[i]) * (4 - n);
+        ((sum + 1) / 4) as u8
+    })
+}
+
+pub(super) fn composite_scrim(
+    canvas: &skia::Canvas,
+    path: &Path,
+    paint: &skia::Paint,
+    edges: &mut Vec<Edge>,
+) -> bool {
+    let Some(ShapePrimitive::RoundedRect {
+        rect, radius: 0.0, ..
+    }) = path.primitive()
+    else {
+        return false;
+    };
+    let color = paint.color4f();
+    let matrix = canvas.local_to_device_as_3x3();
+    if edges.is_empty()
+        || color.r != 0.0
+        || color.g != 0.0
+        || color.b != 0.0
+        || color.a <= 0.0
+        || color.a >= 1.0
+        || !matrix.is_scale_translate()
+        || !canvas.is_clip_rect()
+    {
+        return false;
+    }
+    let bounds = matrix.map_rect(sk_rect(rect)).0;
+    let Some(clip) = canvas.device_clip_bounds() else {
+        return false;
+    };
+    if bounds.left > clip.left as f32
+        || bounds.right < clip.right as f32
+        || bounds.top > clip.top as f32
+        || bounds.bottom < clip.bottom as f32
+    {
+        return false;
+    }
+    let Some(layer) = canvas.access_top_layer_pixels() else {
+        return false;
+    };
+    if layer.info.color_type() != skia::ColorType::BGRA8888
+        || layer.info.alpha_type() != skia::AlphaType::Premul
+        || layer.origin.x != 0
+        || layer.origin.y != 0
+    {
+        return false;
+    }
+    // Discard samples overwritten by intervening foreground content.
+    edges.retain(|edge| {
+        let x = edge.x as i32;
+        let y = edge.y as i32;
+        if x < clip.left
+            || x >= clip.right
+            || y < clip.top
+            || y >= clip.bottom
+            || x >= layer.info.width()
+            || y >= layer.info.height()
+        {
+            return false;
+        }
+        let offset = edge.y * layer.row_bytes + edge.x * 4;
+        layer.pixels[offset..offset + 4] == resolve(edge.before, edge.ink, edge.samples)
+    });
+    if edges.is_empty() {
+        return false;
+    }
+    canvas.draw_rect(sk_rect(rect), paint);
+    let Some(layer) = canvas.access_top_layer_pixels() else {
+        return true;
+    };
+    let opacity = ((color.a * 4096.0).floor() * (255.0 / 4096.0) - 0.5).ceil();
+    let darken = |channels: [u8; 4]| {
+        std::array::from_fn(|i| {
+            ((if i == 3 { opacity } else { 0.0 })
+                + f32::from(channels[i]) * (1.0 - opacity / 255.0))
+                .round() as u8
+        })
+    };
+    for edge in edges.drain(..) {
+        let offset = edge.y * layer.row_bytes + edge.x * 4;
+        let value = resolve(darken(edge.before), darken(edge.ink), edge.samples);
+        layer.pixels[offset..offset + 4].copy_from_slice(&value);
+    }
+    true
+}
+
+pub(super) fn fill(
+    canvas: &skia::Canvas,
+    path: &Path,
+    paint: &skia::Paint,
+    edges: &mut Vec<Edge>,
+) -> bool {
     let (rect, radii, attached) = match path.primitive() {
         Some(ShapePrimitive::RoundedRectCorners { rect, radii, .. }) => (rect, radii, false),
         Some(ShapePrimitive::AttachedCard {
@@ -104,7 +212,7 @@ pub(super) fn fill(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) -> b
         || !matrix.is_scale_translate()
         || matrix.scale_x() <= 0.0
         || matrix.scale_x() != matrix.scale_y()
-        || paint.alpha_f() != 1.0
+        || (paint.alpha_f() != 1.0 && canvas.image_info().color_type() != skia::ColorType::Alpha8)
     {
         return false;
     }
@@ -123,7 +231,8 @@ pub(super) fn fill(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) -> b
     let Some(layer) = canvas.access_top_layer_pixels() else {
         return false;
     };
-    if layer.info.color_type() != skia::ColorType::BGRA8888
+    let mask = layer.info.color_type() == skia::ColorType::Alpha8;
+    if (!mask && layer.info.color_type() != skia::ColorType::BGRA8888)
         || layer.info.alpha_type() != skia::AlphaType::Premul
         || layer.origin.x != 0
         || layer.origin.y != 0
@@ -138,6 +247,9 @@ pub(super) fn fill(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) -> b
         return true;
     }
     let ink = paint.color();
+    // SkPaint::getColor truncates quarter opacity to 63. The render
+    // target instead resolves 0.25 to 64 before multisample averaging.
+    let alpha = (paint.alpha_f() * 255.0).round() as u8;
     let bgra = [ink.b(), ink.g(), ink.r(), 255];
     let [tl, tr, br, bl] = scaled.map(|r| r as i32);
     let top_arc = if attached { Arc::shoulder } else { Arc::new };
@@ -164,15 +276,33 @@ pub(super) fn fill(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) -> b
         let last = spans.iter().map(|s| s.1).min().unwrap().clamp(first, end);
         let offset = y as usize * layer.row_bytes;
         let row = &mut layer.pixels[offset..offset + layer.row_bytes];
-        bytemuck::cast_slice_mut::<u8, [u8; 4]>(&mut row[first as usize * 4..last as usize * 4])
+        if mask {
+            row[first as usize..last as usize].fill(alpha);
+        } else {
+            bytemuck::cast_slice_mut::<u8, [u8; 4]>(
+                &mut row[first as usize * 4..last as usize * 4],
+            )
             .fill(bgra);
+        }
         for x in (start..first).chain(last..end) {
             let count = spans.iter().filter(|&&(a, b)| a <= x && x < b).count() as f32;
-            let i = x as usize * 4;
-            for (dst, src) in row[i..i + 4].iter_mut().zip(bgra) {
-                let sum = f32::from(src) * count + f32::from(*dst) * (4.0 - count);
-                *dst = (sum * 0.25).round_ties_even() as u8;
+            if mask {
+                row[x as usize] = (f32::from(alpha) * count * 0.25).round_ties_even() as u8;
+                continue;
             }
+            let i = x as usize * 4;
+            let before = row[i..i + 4].try_into().expect("BGRA pixel");
+            let samples = count as u8;
+            if samples > 0 && samples < 4 {
+                edges.push(Edge {
+                    x: x as usize,
+                    y: y as usize,
+                    before,
+                    ink: bgra,
+                    samples,
+                });
+            }
+            row[i..i + 4].copy_from_slice(&resolve(before, bgra, samples));
         }
     }
     true

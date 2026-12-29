@@ -8,14 +8,15 @@ uniform float4 ink;
 uniform float4 corners;
 uniform float2 center;
 uniform float2 extent;
+uniform float2 interpolation;
 uniform float pixel;
 uniform float stroke;
 uniform float circle;
 uniform float2 offset;
 half4 main(float2 pos) {
-    float2 p = pos - center;
-    float r = p.y < 0.0 ? (p.x < 0.0 ? corners.x : corners.y)
-                        : (p.x < 0.0 ? corners.w : corners.z);
+    float2 p = (pos - center) * interpolation;
+    float r = p.y > 0.0 ? (p.x > 0.0 ? corners.z : corners.w)
+                        : (p.x > 0.0 ? corners.y : corners.x);
     float2 gap = abs(p) - extent;
     float2 q = gap + r;
     float distance = length(max(q, float2(0.0))) + min(0.0, max(q.x,q.y)) - r;
@@ -95,6 +96,36 @@ pub(super) fn draw(
     }
     let [tl, tr, br, bl] = radii.map(|r| r as f32);
     let ink = paint.color4f();
+    let circle = bounds.width() == bounds.height() && [tl, tr, br, bl] == [bounds.width() * 0.5; 4];
+    // Impeller expands the quad by a pixel plus half the stroke. D3D
+    // snaps both projected endpoints, then interpolates the original local
+    // coordinates over the new span. Keep the primitive radius unchanged.
+    let pad = pixel
+        + if stroke > 0.0 {
+            stroke.max(pixel) * 0.5
+        } else {
+            0.0
+        };
+    let axis = |lo: f32, hi: f32, scale: f32, offset: f32| {
+        let snap = |v: f32| {
+            let device = v * scale + offset;
+            ((device * 256.0).round_ties_even() / 256.0 - offset) / scale
+        };
+        let (a, b) = (snap(lo - pad), snap(hi + pad));
+        ((a + b) * 0.5, (hi - lo + 2.0 * pad) / (b - a))
+    };
+    let (x, sx) = axis(
+        bounds.left,
+        bounds.right,
+        matrix.scale_x(),
+        matrix.translate_x(),
+    );
+    let (y, sy) = axis(
+        bounds.top,
+        bounds.bottom,
+        matrix.scale_y(),
+        matrix.translate_y(),
+    );
     let uniforms = [
         ink.r,
         ink.g,
@@ -104,17 +135,15 @@ pub(super) fn draw(
         tr,
         br,
         bl,
-        bounds.center_x(),
-        bounds.center_y(),
+        x,
+        y,
         bounds.width() * 0.5,
         bounds.height() * 0.5,
+        sx,
+        sy,
         pixel,
         stroke,
-        if bounds.width() == bounds.height() && [tl, tr, br, bl] == [bounds.width() * 0.5; 4] {
-            1.0
-        } else {
-            0.0
-        },
+        if circle { 1.0 } else { 0.0 },
         matrix.translate_x(),
         matrix.translate_y(),
     ];
@@ -136,7 +165,6 @@ pub(super) fn draw(
     let mut fill = skia::Paint::default();
     fill.set_shader(shader);
     fill.set_blender(precise_src_over().map_err(NativeSkiaError::Shader)?);
-    let pad = pixel + stroke * 0.5;
     canvas.draw_rect(bounds.with_outset((pad, pad)), &fill);
     Ok(true)
 }

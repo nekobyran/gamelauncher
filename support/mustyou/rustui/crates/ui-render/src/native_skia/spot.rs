@@ -61,7 +61,11 @@ impl SpotCache {
                 let mut ink = skia::Paint::default();
                 ink.set_anti_alias(true);
                 ink.set_alpha_f(f32::from(alpha) / 1020.0);
-                target.draw_path(&outline, &ink);
+                // Resolve the same four stencil samples as the visible
+                // surface before blurring. This mask is initially transparent.
+                if !super::clip_coverage::fill(&target, path, &ink, &mut Vec::new()) {
+                    target.draw_path(&outline, &ink);
+                }
             }
             blur_mask(&mut mask, width as usize, height as usize, radius, sigma);
             let image = skia::images::raster_from_data(
@@ -104,7 +108,10 @@ fn blur_mask(mask: &mut Vec<u8>, width: usize, height: usize, radius: i32, sigma
     // Expand the D3D11 eight-bit linear interpolation once per kernel.
     let single = (radius as usize).div_ceil(2) * 2;
     let (left, rest) = weights.split_at_mut(single);
-    for pair in left.chunks_exact_mut(2).chain(rest[1..].chunks_exact_mut(2)) {
+    for pair in left
+        .chunks_exact_mut(2)
+        .chain(rest[1..].chunks_exact_mut(2))
+    {
         let sum = pair[0] + pair[1];
         let fraction = (pair[1] * 256.0 / sum).round() / 256.0;
         pair[0] = sum * (1.0 - fraction);
@@ -139,7 +146,10 @@ fn blur_pass(src: &[u8], dst: &mut [u8], w: usize, weights: &[f32], transpose: b
                     .iter()
                     .zip(weights)
                     .fold(0.0, |sum, (&a, &weight)| sum + f32::from(a) * weight);
-                *value = (sum * gain).round_ties_even() as u8;
+                // Each separable pass writes a UNORM texture. Quantize
+                // before the next sampler interpolates neighboring pixels.
+                let fixed = (sum * gain * (4096.0 / 255.0)).floor();
+                *value = (fixed * (255.0 / 4096.0)).round() as u8;
             }
         }
         if transpose {

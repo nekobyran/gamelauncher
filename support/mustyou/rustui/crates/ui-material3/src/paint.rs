@@ -2127,7 +2127,7 @@ fn draw_filled_input(
     // fallback face supplies the glyphs. Keep selection and caret in the
     // original line box, and align each IME fragment to the same baseline.
     let editable_origin = |font: &mut CpuRenderer, left: f64, text: &str| {
-        let offset = if cfg!(target_os = "android") && !text.is_ascii() {
+        let offset = if cfg!(any(windows, target_os = "android")) && !text.is_ascii() {
             font.measure_even_baseline(" ", style).round()
                 - font.measure_even_baseline(text, style).round()
         } else {

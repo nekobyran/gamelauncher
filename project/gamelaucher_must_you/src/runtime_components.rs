@@ -442,19 +442,19 @@ impl RuntimeEngineId {
 
     pub const fn icon(self) -> MaterialIcon {
         match self {
-            Self::Kr2 => MaterialIcon::AutoStoriesOutlined,
-            Self::Artemis => MaterialIcon::ViewQuiltOutlined,
-            Self::Tyrano => MaterialIcon::AutoAwesomeMotionRounded,
-            Self::Rpg => MaterialIcon::GridViewRounded,
+            Self::Kr2 => MaterialIcon::AutoStories,
+            Self::Artemis => MaterialIcon::ViewInAr,
+            Self::Tyrano => MaterialIcon::TheaterComedy,
+            Self::Rpg => MaterialIcon::GridView,
             Self::RpgRgss => MaterialIcon::LayersOutlined,
-            Self::Rmmz => MaterialIcon::ViewDayOutlined,
-            Self::Vn => MaterialIcon::ArticleOutlined,
-            Self::WebOther => MaterialIcon::LanguageRounded,
-            Self::Ons => MaterialIcon::AppsRounded,
-            Self::Renpy => MaterialIcon::AutoStoriesOutlined,
-            Self::Godot => MaterialIcon::ExtensionOutlined,
-            Self::Siglus => MaterialIcon::AutoAwesomeOutlined,
-            Self::Windows => MaterialIcon::DevicesOutlined,
+            Self::Rmmz => MaterialIcon::Map,
+            Self::Vn => MaterialIcon::MenuBook,
+            Self::WebOther => MaterialIcon::Public,
+            Self::Ons => MaterialIcon::KeyboardCommandKey,
+            Self::Renpy => MaterialIcon::MenuBookOutlined,
+            Self::Godot => MaterialIcon::Extension,
+            Self::Siglus => MaterialIcon::AutoAwesomeMotion,
+            Self::Windows => MaterialIcon::DesktopWindows,
         }
     }
 

@@ -594,5 +594,14 @@ fn codepoint(icon: MaterialIcon) -> char {
         MaterialIcon::MusicNoteOutlined => '\u{f1fb}',             // music_note_outlined
         MaterialIcon::CameraAltOutlined => '\u{ef1e}',             // camera_alt_outlined
         MaterialIcon::HelpOutline => '\u{e30b}',                   // help_outline
+        MaterialIcon::AutoAwesomeMotion => '\u{e0b9}',      // auto_awesome_motion
+        MaterialIcon::AutoStories => '\u{e0bf}',            // auto_stories
+        MaterialIcon::Extension => '\u{e250}',              // extension
+        MaterialIcon::GridView => '\u{e2ea}',               // grid_view
+        MaterialIcon::KeyboardCommandKey => '\u{f052d}',    // keyboard_command_key
+        MaterialIcon::Map => '\u{e3c8}',                    // map
+        MaterialIcon::MenuBook => '\u{e3dd}',               // menu_book
+        MaterialIcon::TheaterComedy => '\u{e654}',          // theater_comedy
+        MaterialIcon::ViewInAr => '\u{e6b4}',               // view_in_ar
     }
 }

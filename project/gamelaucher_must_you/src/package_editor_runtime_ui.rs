@@ -80,13 +80,15 @@ impl Form<'_> {
         } else {
             (14.0, 20.0)
         };
-        let value_width = rustui::material::measure_styled(
+        let advance = rustui::material::measure_styled(
             self.font, self.theme, &percent, value_size, None, None,
         )
-        .width
-        .ceil()
-            + 1.0;
-        let w = (self.width - 24.0 - TILE_GAP * 2.0 - value_width).max(1.0);
+        .width;
+        let value_width = if DESKTOP_LAYOUT { advance } else { advance.ceil() + 1.0 };
+        // ListTile reserves at least 32dp for the trailing slot, while
+        // anchoring the value itself at the content's right edge.
+        let trailing_width = (value_width + TILE_GAP).max(32.0);
+        let w = (self.width - 24.0 - TILE_GAP - trailing_width).max(1.0);
         track.layout.width = Some(w);
         let track_height = track.layout.height.unwrap_or(32.0);
         let caption = text(
@@ -130,6 +132,7 @@ impl Form<'_> {
             height: Some(value_height),
             ..Layout::default()
         });
+        let trailing = trailing.with_visual_offset(trailing_width - value_width - TILE_GAP, 0.0);
         let leading = icon(
             &format!("{key}-leading"),
             symbol,

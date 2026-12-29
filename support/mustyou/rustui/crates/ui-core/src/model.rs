@@ -941,6 +941,15 @@ pub enum MaterialIcon {
     MusicNoteOutlined,
     CameraAltOutlined,
     HelpOutline,
+    AutoAwesomeMotion,
+    AutoStories,
+    Extension,
+    GridView,
+    KeyboardCommandKey,
+    Map,
+    MenuBook,
+    TheaterComedy,
+    ViewInAr,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

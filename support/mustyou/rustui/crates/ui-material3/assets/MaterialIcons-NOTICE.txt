@@ -15,4 +15,4 @@ https://creativecommons.org/licenses/by/4.0/
 Modification: the original font was subset to the MaterialIcon codepoints
 used by this project. Rebuild the subset with fontTools 4.66.1 using:
 
-python command/longterm/subset_material_icons.py --flutter-root <flutter-sdk-root> --output crates/ui-material3/assets/MaterialIcons-Subset.otf --metadata <metadata-output-path>
+python command/longterm/Subset-MustYouMaterialIcons.py --flutter-root <flutter-sdk-root> --output support/mustyou/rustui/crates/ui-material3/assets/MaterialIcons-Subset.otf --metadata <metadata-output-path>

@@ -268,7 +268,7 @@ impl<'a> Form<'a> {
         }
         let mut children = vec![icon, labels];
         if let Some(open) = expand {
-            children.push(self::icon(
+            let arrow = self::icon(
                 &format!("{key}-arrow"),
                 if key == "package-editor-runtime-summary" {
                     MaterialIcon::ArrowForwardRounded
@@ -283,7 +283,8 @@ impl<'a> Form<'a> {
                 } else {
                     ColorRole::OnSurfaceVariant
                 },
-            ));
+            );
+            children.push(arrow.with_visual_offset(end - 24.0 - TILE_GAP, 0.0));
         }
         if let Some(value) = checked {
             children.push(

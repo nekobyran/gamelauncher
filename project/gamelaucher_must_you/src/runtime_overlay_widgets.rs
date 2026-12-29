@@ -192,6 +192,7 @@ pub(crate) fn compact_button_view(mut view: View) -> View {
     if let Some(format) = view.text_format.as_mut() {
         format.font_size = Some(13.0);
         format.weight = 400.0;
+        format.letter_spacing = 0.0;
     }
     view
 }

@@ -1221,7 +1221,7 @@ fn section_heading(key: &str, title: &str, description: &str) -> View {
                 },
             )
             .with_text_format(TextFormat {
-                weight: 400.0,
+                weight: if DESKTOP_LAYOUT { 600.0 } else { 400.0 },
                 line_height: Some(line / size),
                 platform_even_leading: true,
                 ..TextFormat::default()
@@ -1292,23 +1292,23 @@ fn target_support_message(component: &RuntimeComponentDescriptor) -> Option<Stri
 // Launcher engine_type_visuals.dart supplies these brand colors independently of theme.
 fn engine_icon(engine: RuntimeEngineId) -> (MaterialIcon, [u8; 4]) {
     use RuntimeEngineId::*;
-    let (icon, rgb) = match engine {
-        Kr2 => (engine.icon(), 0xd7b36a_u32),
-        Artemis => (MaterialIcon::ViewInArOutlined, 0x9c6bff),
-        Tyrano => (engine.icon(), 0xb26cff),
-        Rpg => (engine.icon(), 0x3dd6a6),
-        RpgRgss => (engine.icon(), 0x7bb8ff),
-        Rmmz => (MaterialIcon::MapOutlined, 0xffc857),
-        Vn => (MaterialIcon::MenuBookOutlined, 0xff7aa2),
-        WebOther => (MaterialIcon::Public, 0x4ab3ff),
-        Ons => (engine.icon(), 0xef6f6c),
-        Renpy => (MaterialIcon::MenuBookOutlined, 0xf26f8f),
-        Godot => (engine.icon(), 0x478cbf),
-        Siglus => (MaterialIcon::AutoAwesomeMotionRounded, 0x8d7bd8),
-        Windows => (MaterialIcon::DesktopWindows, 0x55c7ff),
+    let rgb = match engine {
+        Kr2 => 0xd7b36a_u32,
+        Artemis => 0x9c6bff,
+        Tyrano => 0xb26cff,
+        Rpg => 0x3dd6a6,
+        RpgRgss => 0x7bb8ff,
+        Rmmz => 0xffc857,
+        Vn => 0xff7aa2,
+        WebOther => 0x4ab3ff,
+        Ons => 0xef6f6c,
+        Renpy => 0xf26f8f,
+        Godot => 0x478cbf,
+        Siglus => 0x8d7bd8,
+        Windows => 0x55c7ff,
     };
     let [_, red, green, blue] = rgb.to_be_bytes();
-    (icon, [red, green, blue, 255])
+    (engine.icon(), [red, green, blue, 255])
 }
 
 fn engine_card(
@@ -1336,6 +1336,7 @@ fn engine_card(
             .with_layout(Layout {
                 width: Some(42.0),
                 height: Some(42.0),
+                padding: (42.0 - 25.0) * 0.5,
                 ..Layout::default()
             })
             .with_children([View::new(
@@ -1383,7 +1384,7 @@ fn engine_card(
         },
     )
     .with_text_format(TextFormat {
-        weight: 500.0,
+        weight: if DESKTOP_LAYOUT { 600.0 } else { 500.0 },
         line_height: Some(title_line / title_size),
         platform_even_leading: true,
         overflow: TextOverflow::Ellipsis,
@@ -1475,7 +1476,7 @@ fn engine_card(
         [
             text(&format!("{key}.status"), &status, 12.0, status_color, false)
                 .with_text_format(TextFormat {
-                    weight: 500.0,
+                    weight: if DESKTOP_LAYOUT { 400.0 } else { 500.0 },
                     line_height: Some(16.0 / 12.0),
                     platform_even_leading: true,
                     overflow: TextOverflow::Ellipsis,

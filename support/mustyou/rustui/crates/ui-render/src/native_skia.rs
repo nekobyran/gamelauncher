@@ -123,6 +123,8 @@ fn identical_face(a: &skia::Typeface, b: &skia::Typeface) -> bool {
 pub struct NativeSkiaRenderer {
     text: TextEngine,
     fonts: FontResolver,
+    #[cfg(windows)]
+    spot: spot::SpotCache,
 }
 
 impl NativeSkiaRenderer {
@@ -145,6 +147,8 @@ impl NativeSkiaRenderer {
     pub fn release_idle_resources(&mut self) {
         self.text.release_paint_cache();
         self.fonts.mapped_sources.clear();
+        #[cfg(windows)]
+        self.spot.clear();
     }
 
     /// Rasterize directly into a window-owned BGRA surface. Keep translucent
@@ -173,6 +177,8 @@ impl NativeSkiaRenderer {
             &canvas,
             &mut self.text,
             &mut self.fonts,
+            #[cfg(windows)]
+            &mut self.spot,
             scene,
             true,
             scale as f32,
@@ -313,6 +319,8 @@ impl NativeSkiaRenderer {
                 &canvas,
                 &mut self.text,
                 &mut self.fonts,
+                #[cfg(windows)]
+                &mut self.spot,
                 scene,
                 premultiplied,
                 scale as f32,
@@ -378,6 +386,7 @@ fn replay(
     canvas: &skia::Canvas,
     text: &mut TextEngine,
     fonts: &mut FontResolver,
+    #[cfg(windows)] spot: &mut spot::SpotCache,
     scene: &Scene,
     distribute_opacity: bool,
     export_scale: f32,
@@ -394,7 +403,7 @@ fn replay(
             Command::Fill(path, color) => {
                 let mut paint = solid_paint(*color);
                 apply_distributed_opacity(&mut paint, &scopes);
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", windows))]
                 if paint.alpha_f() < 1.0 {
                     paint.set_blender(precise_src_over().map_err(NativeSkiaError::Shader)?);
                 }
@@ -532,6 +541,12 @@ fn replay(
             Command::PhysicalShadow(path, elevation, color, transparent_occluder) => {
                 use skia::utils::shadow_utils::{ShadowFlags, compute_tonal_colors};
                 let [r, g, b, a] = color.to_rgba8();
+                #[cfg(windows)]
+                if r | g | b == 0
+                    && spot.draw(canvas, path, *elevation, a, device_pixel_ratio)?
+                {
+                    continue;
+                }
                 let source = skia::Color::from_argb(a, r, g, b);
                 // Flutter's engine truncates these two alpha components before tonal mapping.
                 let ambient = source.with_a((0.039_f32 * f32::from(a)) as u8);
@@ -815,16 +830,16 @@ fn make_skia_font(
     Ok(sk_font)
 }
 
-// Android Impeller rasterizes monochrome glyphs in black, then tints them.
-// Skia selects an A8 coverage table from three bits of luminance. Skip the
-// layer for colors in the black bucket and preserve intrinsic color glyphs.
+// Impeller rasterizes monochrome glyphs in black and tints them at draw time.
+// Android can skip the mask for Skia's black luminance bucket. Windows also
+// adjusts coverage before blending, including for dark gray text.
 // https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/typographer/font_glyph_pair.h
 // https://github.com/google/skia/blob/main/src/core/SkColorData.h
-#[cfg(target_os = "android")]
+#[cfg(any(windows, target_os = "android"))]
 fn needs_glyph_mask(font: &skia::Font, color: skia::Color) -> bool {
     let [r, g, b] = [color.r(), color.g(), color.b()].map(u32::from);
     let luminance = (r * 54 + g * 183 + b * 19) >> 8;
-    if luminance < 32 {
+    if (cfg!(target_os = "android") && luminance < 32) || (r | g | b) == 0 {
         return false;
     }
     let face = font.typeface();
@@ -836,16 +851,51 @@ fn needs_glyph_mask(font: &skia::Font, color: skia::Color) -> bool {
 // Impeller blends the premultiplied foreground and destination before
 // rounding to RGBA8. Skia's optimized integer SrcOver path can round both
 // terms separately. Use the float pipeline for text and translucent fills.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", windows))]
 fn precise_src_over() -> Result<skia::Blender, String> {
     thread_local! {
         static BLENDER: Result<skia::Blender, String> = skia::RuntimeEffect::make_for_blender(
-            "half4 main(half4 src, half4 dst) { return src + dst * (1.0 - src.a); }",
+            if cfg!(windows) {
+                "half4 main(half4 src, half4 dst) {
+                    float4 pixel = floor(src * 255.0 + 0.5);
+                    return half4((pixel + dst * (255.0 - pixel.a)) / 255.0);
+                }"
+            } else {
+                "half4 main(half4 src, half4 dst) { return src + dst * (1.0 - src.a); }"
+            },
             None,
         ).and_then(|effect| effect.make_blender(skia::Data::new_empty(), None)
             .ok_or_else(|| "Could not create Skia source-over blender".to_owned()));
     }
     BLENDER.with(Clone::clone)
+}
+
+// Flutter Impeller uses Rec. 709 luminance to choose the coverage exponent.
+// https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/entity/contents/text_contents.cc
+// https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/entity/shaders/glyph_atlas.frag
+#[cfg(windows)]
+fn windows_glyph_blender(color: skia::Color4f) -> Result<skia::Blender, RenderError> {
+    thread_local! {
+        static EFFECT: Result<skia::RuntimeEffect, String> = skia::RuntimeEffect::make_for_blender(
+            "uniform float4 ink;
+             uniform float contrast;
+             half4 main(half4 mask, half4 dst) {
+                 float alpha = ink.a * (1.0 - pow(1.0 - mask.a, contrast));
+                 // The Windows UNORM target quantizes the premultiplied
+                 // fragment before blending, including its alpha channel.
+                 float4 src = floor(float4(ink.rgb * alpha, alpha) * 255.0 + 0.5);
+                 return half4((src + dst * (255.0 - src.a)) / 255.0);
+             }",
+            None,
+        );
+    }
+    let luma = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    let uniforms = [color.r, color.g, color.b, color.a, 1.0 + 1.2 * luma];
+    EFFECT.with(|effect| {
+        effect.as_ref().map_err(|error| RenderError::Glyph(error.clone()))?
+            .make_blender(skia::Data::new_copy(bytemuck::cast_slice(&uniforms)), None)
+            .ok_or_else(|| RenderError::Glyph("Could not create the Windows glyph blender".into()))
+    })
 }
 
 fn draw_skia_positioned_glyphs(
@@ -862,13 +912,17 @@ fn draw_skia_positioned_glyphs(
         .iter()
         .map(|glyph| skia::Point::new(glyph.x, glyph.y))
         .collect::<Vec<_>>();
-    #[cfg(target_os = "android")]
+    #[cfg(any(windows, target_os = "android"))]
     if !ids.is_empty() && needs_glyph_mask(sk_font, paint.color()) {
         let mut bounds = skia::Rect::default();
         bounds.set_bounds(&positions);
         bounds.outset((sk_font.size() * 2.0, sk_font.size() * 2.0));
         let mut tint = skia::Paint::default();
+        #[cfg(windows)]
+        tint.set_blender(windows_glyph_blender(paint.color4f())?);
+        #[cfg(target_os = "android")]
         tint.set_blender(precise_src_over().map_err(RenderError::Glyph)?);
+        #[cfg(target_os = "android")]
         tint.set_color_filter(skia::color_filters::blend(
             paint.color(),
             skia::BlendMode::SrcIn,
@@ -876,10 +930,19 @@ fn draw_skia_positioned_glyphs(
         let layer = skia::canvas::SaveLayerRec::default()
             .bounds(&bounds)
             .paint(&tint);
+        // An arbitrary blender can affect transparent pixels, so saveLayer's
+        // bounds alone are not a clip. Limit the coverage pass to this run.
+        #[cfg(windows)]
+        {
+            canvas.save();
+            canvas.clip_rect(bounds, None, false);
+        }
         canvas.save_layer(&layer);
         let mut mask = skia::Paint::default();
         mask.set_anti_alias(true);
         canvas.draw_glyphs_at(&ids, positions.as_slice(), (0.0, 0.0), sk_font, &mask);
+        canvas.restore();
+        #[cfg(windows)]
         canvas.restore();
         return Ok(());
     }
@@ -1026,6 +1089,8 @@ fn equivalent_border_stroke(
 }
 
 mod state_layer;
+#[cfg(windows)]
+mod spot;
 
 fn draw_shape(canvas: &skia::Canvas, path: &Path, paint: &skia::Paint) {
     match path.primitive() {

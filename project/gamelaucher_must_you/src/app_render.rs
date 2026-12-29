@@ -3,6 +3,10 @@ use super::*;
 
 impl LauncherApp {
     pub(super) fn render(&mut self) -> View {
+        #[cfg(windows)]
+        {
+            self.settings_ui.acrylic.dpi = (self.scale * 96.0).round() as u32;
+        }
         let theme_config = self.theme_config();
         let mut theme = Theme::new(theme_config);
         theme.device_pixel_ratio = self.scale;
@@ -39,6 +43,14 @@ impl LauncherApp {
         };
         if let Some(page) = self.pushed_page(size, &theme, reduce_motion) {
             let host = safe_content(page, usable, width, height);
+            #[cfg(windows)]
+            let host = {
+                let mut host = host;
+                if self.settings_ui.acrylic.active() {
+                    crate::settings_ui::windows_acrylic::page_background(&mut host);
+                }
+                host
+            };
             return match self.ai_workbench.as_ref() {
                 Some(ai) => ai.mount_dialog(host, dialog_viewport, &theme, &mut self.font),
                 None => host,
@@ -246,10 +258,30 @@ impl LauncherApp {
             )
         };
         let content = safe_content(content, body, body_width, body_height);
+        #[cfg(windows)]
+        let content = {
+            let mut content = content;
+            if self.settings_ui.acrylic.active() {
+                crate::settings_ui::windows_acrylic::page_background(&mut content);
+            }
+            content
+        };
         let base = navigation
             .view
             .view(&destinations, AppNavigationContent::Child(&content))
             .expect("navigation was updated with the current destinations");
+        #[cfg(windows)]
+        let base = {
+            let mut base = base;
+            if self.settings_ui.acrylic.active() {
+                for child in &mut base.children {
+                    if child.key.ends_with(":rail") {
+                        child.surface_alpha = Some(0.72);
+                    }
+                }
+            }
+            base
+        };
         if let Some(editor) = self.package_editor.as_mut() {
             editor.system_insets = insets;
             let view = editor.mount(

@@ -1072,7 +1072,12 @@ impl<A: App> Host<A> {
             id,
             WindowState {
                 #[cfg(all(target_os = "windows", feature = "window-backdrop"))]
-                backdrop: crate::window_backdrop::WindowBackdrop::new(window.clone()),
+                backdrop: {
+                    let backdrop = crate::window_backdrop::WindowBackdrop::new(window.clone());
+                    #[cfg(feature = "window-chrome")]
+                    let backdrop = backdrop.with_custom_chrome(options.window_chrome);
+                    backdrop
+                },
                 #[cfg(all(
                     feature = "accessibility",
                     any(target_os = "windows", target_os = "linux", target_os = "macos")

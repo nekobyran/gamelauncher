@@ -216,6 +216,10 @@ impl SettingsUi {
             Self::category_bar_bounds(width, header_height, bar_height, desktop);
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
         let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
+        #[cfg(windows)]
+        if self.acrylic.active() {
+            options.window_fill_opacity = Some(0.0);
+        }
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
         options.header.max_height = None;

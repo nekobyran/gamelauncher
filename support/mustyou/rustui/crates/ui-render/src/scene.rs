@@ -388,6 +388,14 @@ impl Scene {
         self.commands.len()
     }
 
+    /// Make the initial Material viewport fill transparent for a composited window.
+    #[cfg(windows)]
+    pub fn clear_window_underlay(&mut self) {
+        if let Some(Command::Fill(_, color)) = self.commands.first_mut() {
+            *color = Color::rgba(0, 0, 0, 0);
+        }
+    }
+
     /// Match FlutterDesign's Windows desktop font stack for this frame.
     pub fn with_windows_ui_fonts(mut self) -> Self {
         self.windows_ui_fonts = true;

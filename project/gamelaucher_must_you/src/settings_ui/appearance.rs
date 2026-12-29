@@ -102,7 +102,11 @@ impl Palette {
             Widget::Icon {
                 icon: MaterialIcon::PaletteOutlined,
                 size: 24.0,
-                color: ColorRole::OnSurface,
+                color: if DESKTOP_LAYOUT {
+                    ColorRole::DefaultIcon
+                } else {
+                    ColorRole::OnSurface
+                },
             },
         )
         .with_layout(Layout {
@@ -246,16 +250,30 @@ fn preset_chip(
     }
     // RawChip centers the 18dp icon in the avatar box. Its right edge
     // precedes the caption by the 8dp label padding.
-    let avatar_center = inset - 8.0 - 10.0;
+    let avatar_radius = if DESKTOP_LAYOUT { 9.0 } else { 10.0 };
+    let avatar_center = inset - 8.0 - avatar_radius;
+    let avatar_size = if DESKTOP_LAYOUT { 18.0 } else { 15.0 };
     let avatar = View::new(
         format!("{key}.avatar"),
-        Widget::Surface {
-            color: ColorRole::Primary,
-            radius: 7.5,
+        if DESKTOP_LAYOUT {
+            Widget::Icon {
+                icon: MaterialIcon::Circle,
+                color: ColorRole::Primary,
+                size: 18.0,
+            }
+        } else {
+            Widget::Surface {
+                color: ColorRole::Primary,
+                radius: 7.5,
+            }
         },
     )
     .with_surface_color([rgb[0], rgb[1], rgb[2], 255])
-    .with_layout(place(avatar_center - 7.5, 15.0, 15.0));
+    .with_layout(place(
+        avatar_center - avatar_size / 2.0,
+        avatar_size,
+        avatar_size,
+    ));
     let title = text(
         &format!("{key}.label"),
         label,
@@ -277,11 +295,15 @@ fn preset_chip(
                 format!("{key}.scrim"),
                 Widget::Surface {
                     color: ColorRole::Scrim,
-                    radius: 10.0,
+                    radius: avatar_radius,
                 },
             )
             .with_surface_color([25, 25, 25, 96])
-            .with_layout(place(avatar_center - 10.0, 20.0, 20.0)),
+            .with_layout(place(
+                avatar_center - avatar_radius,
+                avatar_radius * 2.0,
+                avatar_radius * 2.0,
+            )),
         );
         pieces.push(
             View::new(
@@ -292,7 +314,11 @@ fn preset_chip(
                     color: ColorRole::OnSecondaryContainer,
                 },
             )
-            .with_layout(place(avatar_center - 7.5, 15.0, 15.0)),
+            .with_layout(place(
+                avatar_center - avatar_radius * 0.75,
+                avatar_radius * 1.5,
+                avatar_radius * 1.5,
+            )),
         );
     }
     // Preserve the single-selection role and value while fitting Flutter's
@@ -345,7 +371,10 @@ pub(super) fn text_scale_row(
                 ..Layout::default()
             })
     };
-    let title = label("app-text-scale-label", "文字大小", font);
+    let title = label("app-text-scale-label", "文字大小", font).with_text_format(TextFormat {
+        weight: 600.0,
+        ..format
+    });
     let percentage = label(AppTextScaleSetting::PERCENTAGE_KEY, &shown, font);
     let mut reset = MaterialButton::new(
         AppTextScaleSetting::RESET_KEY,
@@ -380,7 +409,12 @@ pub(super) fn text_scale_row(
         platform_even_leading: true,
         ..Default::default()
     });
-    let Widget::Text { text: caption, color, .. } = &mut subtitle.widget else {
+    let Widget::Text {
+        text: caption,
+        color,
+        ..
+    } = &mut subtitle.widget
+    else {
         unreachable!()
     };
     *color = ColorRole::OnSurface;

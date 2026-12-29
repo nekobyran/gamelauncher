@@ -1197,6 +1197,21 @@ impl WindowApp for LauncherApp {
                 self.ime_visible_bottom = (visible != Some(false)).then_some(visible_bottom);
                 Some(self.render())
             }
+            #[cfg(windows)]
+            AppEvent::WindowBackdropChanged(result) => {
+                self.settings_ui.acrylic.receive(result);
+                Some(self.render())
+            }
+            #[cfg(windows)]
+            AppEvent::Focused(true) => {
+                self.settings_ui.acrylic.refresh(false);
+                Some(self.render())
+            }
+            #[cfg(windows)]
+            AppEvent::WindowBackdropEnvironmentChanged { reset } => {
+                self.settings_ui.acrylic.refresh(reset);
+                Some(self.render())
+            }
             AppEvent::Resized { width, height } => {
                 self.viewport = Size::new(width as f32, height as f32);
                 Some(self.render())
@@ -1248,6 +1263,18 @@ impl WindowApp for LauncherApp {
     ) -> FrameStep {
         let reduce_motion = timing.reduce_motion;
         let elapsed = timing.motion_elapsed();
+        #[cfg(windows)]
+        if self.settings_ui.acrylic.sync(
+            _window,
+            _ctx,
+            self.state.settings.windows_acrylic_enabled,
+            self.theme_config().dark,
+        ) {
+            return FrameStep {
+                view: Some(self.render()),
+                next_frame: FrameRequest::After(timing.interval),
+            };
+        }
         let package_changed = self.poll_package_job();
         let package_busy = self.package_job_receiver.is_some();
         if package_changed && self.package_history.is_some() {
@@ -1640,6 +1667,10 @@ impl WindowApp for LauncherApp {
     }
 
     fn paint_overlay(&mut self, window: WindowId, overlay: FrameOverlay<'_>) {
+        #[cfg(windows)]
+        if self.settings_ui.acrylic.active() && self.game_launch.is_none() {
+            overlay.scene.clear_window_underlay();
+        }
         #[cfg(target_os = "android")]
         {
             // NativeActivity presents its buffer over the decor surface.

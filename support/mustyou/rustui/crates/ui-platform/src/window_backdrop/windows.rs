@@ -38,6 +38,7 @@ use super::{
 pub struct WindowBackdrop {
     window: Arc<Window>,
     configured: Option<WindowBackdropKind>,
+    custom_chrome: bool,
 }
 
 impl WindowBackdrop {
@@ -45,8 +46,15 @@ impl WindowBackdrop {
         Self {
             window,
             configured: None,
+            custom_chrome: false,
         }
     }
+
+    pub(crate) fn with_custom_chrome(mut self, enabled: bool) -> Self {
+        self.custom_chrome = enabled;
+        self
+    }
+
     pub fn configured_kind(&self) -> Option<WindowBackdropKind> {
         self.configured
     }
@@ -146,7 +154,7 @@ impl WindowBackdrop {
         let hwnd = self.hwnd()?;
         if !request.enabled {
             if let Some(kind) = self.configured {
-                clear_material(hwnd, kind)?;
+                clear_material(hwnd, kind, self.custom_chrome)?;
                 self.configured = None;
             }
             return Ok(receipt(None, request.surface_alpha));
@@ -154,7 +162,7 @@ impl WindowBackdrop {
         self.probe()?;
         if let Some(previous) = self.configured {
             if previous != request.kind {
-                clear_material(hwnd, previous)?;
+                clear_material(hwnd, previous, self.custom_chrome)?;
                 self.configured = None;
             }
         }
@@ -164,7 +172,7 @@ impl WindowBackdrop {
         if client {
             accent(hwnd, false, request.dark)?;
         }
-        extend_frame(hwnd, !client)?;
+        extend_frame(hwnd, !client, self.custom_chrome)?;
         set_dark(hwnd, request.dark)?;
         match request.kind {
             WindowBackdropKind::ClientAcrylic => accent(hwnd, true, request.dark)?,
@@ -346,7 +354,7 @@ fn set_system_backdrop(hwnd: HWND, value: i32) -> Result<(), WindowBackdropError
     })
 }
 
-fn extend_frame(hwnd: HWND, full: bool) -> Result<(), WindowBackdropError> {
+fn extend_frame(hwnd: HWND, full: bool, custom_chrome: bool) -> Result<(), WindowBackdropError> {
     let margins = if full {
         MARGINS {
             cxLeftWidth: -1,
@@ -358,7 +366,8 @@ fn extend_frame(hwnd: HWND, full: bool) -> Result<(), WindowBackdropError> {
         MARGINS {
             cxLeftWidth: 0,
             cxRightWidth: 0,
-            cyTopHeight: 1,
+            // Only a custom title bar needs the one-pixel shadow inset.
+            cyTopHeight: i32::from(custom_chrome),
             cyBottomHeight: 0,
         }
     };
@@ -372,12 +381,12 @@ fn extend_frame(hwnd: HWND, full: bool) -> Result<(), WindowBackdropError> {
     Ok(())
 }
 
-fn clear_material(hwnd: HWND, kind: WindowBackdropKind) -> Result<(), WindowBackdropError> {
+fn clear_material(hwnd: HWND, kind: WindowBackdropKind, custom_chrome: bool) -> Result<(), WindowBackdropError> {
     match kind {
         WindowBackdropKind::ClientAcrylic => accent(hwnd, false, false),
         _ => set_system_backdrop(hwnd, DWMSBT_NONE),
     }?;
-    extend_frame(hwnd, false)
+    extend_frame(hwnd, false, custom_chrome)
 }
 
 #[repr(C)]

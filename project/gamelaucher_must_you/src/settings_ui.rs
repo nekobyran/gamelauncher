@@ -229,7 +229,12 @@ enum SettingsDialog {
     },
 }
 
+#[cfg(windows)]
+pub(crate) mod windows_acrylic;
+
 pub struct SettingsUi {
+    #[cfg(windows)]
+    pub(crate) acrylic: windows_acrylic::Acrylic,
     page: AppSettingsPage,
     pc_page: AppSettingsPage,
     category_page: SettingsCategoryPage,
@@ -332,6 +337,8 @@ impl SettingsUi {
         pc_page.title = "PC 引擎设置".into();
         pc_page.subtitle = Some("容器参数即时保存，运行组件按设备实际能力显示。".into());
         Self {
+            #[cfg(windows)]
+            acrylic: windows_acrylic::Acrylic::new(),
             page,
             pc_page,
             category_page: SettingsCategoryPage::Full,
@@ -404,6 +411,11 @@ impl SettingsUi {
             }
             Some(AppSettingsEvent::RestoreDefaults) | None => {
                 if let Command::Click { key } = command {
+                    #[cfg(windows)]
+                    if key == "appearance.cancel-restore" {
+                        settings.windows_acrylic_enabled = false;
+                        return SettingsUiOutcome::Changed;
+                    }
                     if key == "translation.add" || key == "translation.add.open" {
                         self.open_profile_dialog(None, reduce_motion, dialog_motion);
                         return SettingsUiOutcome::Changed;
@@ -1325,6 +1337,10 @@ impl SettingsUi {
             Self::category_bar_bounds(width, header_height, bar_height, desktop);
         let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
         let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
+        #[cfg(windows)]
+        if self.acrylic.active() {
+            options.window_fill_opacity = Some(0.0);
+        }
         options.header.desktop = desktop;
         options.header.route_can_dismiss = true;
         options.header.max_height = None;
@@ -1542,12 +1558,15 @@ impl SettingsUi {
                 } else {
                     "固定配色"
                 };
-                #[cfg(not(target_os = "android"))]
-                let background = if settings.windows_acrylic_enabled {
-                    "Desktop Acrylic 偏好已保存"
+                #[cfg(not(any(windows, target_os = "android")))]
+                return format!("{preset} · {motion}");
+                #[cfg(windows)]
+                let background = if self.acrylic.active() {
+                    "Desktop Acrylic 已应用"
                 } else {
                     "普通窗口背景"
                 };
+                #[cfg(any(windows, target_os = "android"))]
                 format!("{preset} · {motion} · {background}")
             }
             "display" => format!(
@@ -1652,16 +1671,42 @@ impl SettingsUi {
             reduce_motion,
         ));
         #[cfg(target_os = "windows")]
-        rows.push(toggle(
-            row_width,
-            theme,
-            font,
-            "appearance.acrylic",
-            "Windows 亚克力背景",
-            "保留亚克力偏好，窗口合成未启用时使用普通背景。",
-            Some(MaterialIcon::BlurOnOutlined),
-            settings.windows_acrylic_enabled,
-        ));
+        {
+            let pending = self.acrylic.pending();
+            let applied = self.acrylic.active();
+            rows.push(
+                toggle(
+                    row_width,
+                    theme,
+                    font,
+                    "appearance.acrylic",
+                    "Windows 亚克力背景",
+                    self.acrylic.status(),
+                    Some(MaterialIcon::BlurOnOutlined),
+                    applied,
+                )
+                .disabled(pending || !self.acrylic.available()),
+            );
+            if settings.windows_acrylic_enabled && !applied && !pending {
+                let cancel = View::button("appearance.cancel-restore", "取消恢复", ButtonStyle::Text)
+                    .with_layout(Layout {
+                        width: Some(theme.text_dp(52.0) + 20.0),
+                        height: Some(32.0),
+                        ..Layout::default()
+                    });
+                rows.push(trailing_tile(
+                    "appearance.restore",
+                    "亚克力背景暂未生效",
+                    "已保留偏好，下次激活窗口时会重试。",
+                    MaterialIcon::PolicyOutlined,
+                    cancel,
+                    row_width,
+                    theme,
+                    font,
+                    true,
+                ));
+            }
+        }
         #[cfg(target_os = "android")]
         {
             let available = crate::android_host::wallpaper_accent().is_some();
@@ -2232,11 +2277,13 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
                 reduce_motion,
                 region_choices,
             ),
-            View::new("translation.divider", Widget::Divider).with_layout(Layout {
-                width: Some(row_width),
-                height: Some(1.0),
-                ..Layout::default()
-            }),
+            View::new("translation.divider", Widget::Divider)
+                .with_surface_alpha(0.7)
+                .with_layout(Layout {
+                    width: Some(row_width),
+                    height: Some(1.0),
+                    ..Layout::default()
+                }),
             trailing_tile(
                 "translation.profiles",
                 "API 配置",

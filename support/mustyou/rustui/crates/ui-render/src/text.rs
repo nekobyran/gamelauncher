@@ -116,7 +116,7 @@ const WINDOWS_PRIMARY: &str = "Segoe UI";
 const WINDOWS_FALLBACK: &str = "Microsoft YaHei UI";
 
 #[cfg(target_os = "windows")]
-fn fallback_weight_ranges(
+fn windows_weight_ranges(
     fonts: &mut FontContext,
     text: &str,
     requested: f32,
@@ -124,11 +124,19 @@ fn fallback_weight_ranges(
     use parley::fontique::{FontStyle, FontWidth, SourceKind};
     use skrifa::{FontRef, MetadataProvider};
 
-    if text.is_ascii() || requested == 400.0 || requested == 700.0 {
+    // At 500, DirectWrite breaks a 400/600 tie toward the heavier Segoe
+    // face. The Chinese fallback has a different set of available weights
+    // and must be matched independently.
+    let match_primary = requested == 500.0;
+    if requested == 400.0 || requested == 700.0 || (!match_primary && text.is_ascii()) {
         return None;
     }
     let weight = FontWeight::new(requested);
-    let family = fonts.collection.family_by_name(WINDOWS_FALLBACK)?;
+    let family = fonts.collection.family_by_name(if match_primary {
+        WINDOWS_PRIMARY
+    } else {
+        WINDOWS_FALLBACK
+    })?;
     let normal = FontStyle::Normal;
     let width = FontWidth::NORMAL;
     let css = family.match_font(width, normal, weight, false)?;
@@ -158,14 +166,14 @@ fn fallback_weight_ranges(
     let primary = fonts.collection.family_by_name(WINDOWS_PRIMARY)?;
     let latin = primary.match_font(width, normal, weight, false)?;
     let latin_data = latin.load(Some(&mut fonts.source_cache))?;
-    let fallback_data = nearest.load(Some(&mut fonts.source_cache))?;
+    let selected_data = nearest.load(Some(&mut fonts.source_cache))?;
     let latin_face = FontRef::from_index(latin_data.as_ref(), latin.index()).ok()?;
-    let fallback_face = FontRef::from_index(fallback_data.as_ref(), nearest.index()).ok()?;
+    let selected_face = FontRef::from_index(selected_data.as_ref(), nearest.index()).ok()?;
     let latin_map = latin_face.charmap();
-    let fallback_map = fallback_face.charmap();
+    let selected_map = selected_face.charmap();
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
     for (start, ch) in text.char_indices() {
-        if latin_map.map(ch).is_some() || fallback_map.map(ch).is_none() {
+        if latin_map.map(ch).is_some() != match_primary || selected_map.map(ch).is_none() {
             continue;
         }
         let end = start + ch.len_utf8();
@@ -492,7 +500,7 @@ impl TextEngine {
         let fonts = &mut self.fonts;
         #[cfg(target_os = "windows")]
         let fallback = if windows_ui_fonts {
-            fallback_weight_ranges(fonts, text, style.weight)
+            windows_weight_ranges(fonts, text, style.weight)
         } else {
             None
         };

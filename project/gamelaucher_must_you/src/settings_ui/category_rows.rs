@@ -235,7 +235,7 @@ pub(super) fn slider_row(
     display: String,
 ) -> View {
     let (start, end, gap) = if DESKTOP_LAYOUT {
-        (10.0, 10.0, 10.0)
+        (10.0, 10.0, 6.0)
     } else {
         (16.0, 24.0, 16.0)
     };
@@ -249,7 +249,8 @@ pub(super) fn slider_row(
         }
     };
     let value_width = measure_styled(font, theme, &display, 12.0, None, Some(caption)).width;
-    let value_width = if DESKTOP_LAYOUT { value_width.ceil() } else { value_width };
+    // ListTile sizes its trailing slot independently of the text advance.
+    let gap = (32.0_f32 - value_width).max(gap);
     let inner = (width - start - end - gap - value_width).max(1.0);
     let (heading, heading_height) = label(
         &format!("{key}.title"),
@@ -320,7 +321,7 @@ pub(super) fn info_tile(
     open: bool,
 ) -> View {
     let (start, end, icon_size, icon_gap) = if DESKTOP_LAYOUT {
-        (10.0, 10.0, 20.0, 10.0)
+        (10.0, 10.0, 24.0, 6.0)
     } else {
         (16.0, 24.0, 24.0, 16.0)
     };
@@ -430,7 +431,7 @@ pub(super) fn trailing_tile(
     enabled: bool,
 ) -> View {
     let (start, end, icon_size, gap, trailing_gap, padding) = if DESKTOP_LAYOUT {
-        (10.0, 10.0, 20.0, 10.0, 6.0, 4.0)
+        (10.0, 10.0, 24.0, 6.0, 6.0, 4.0)
     } else {
         (16.0, 24.0, 24.0, 16.0, 16.0, 8.0)
     };
@@ -548,10 +549,10 @@ pub(super) fn translation_toggle(
         glyph(
             format!("{key}.leading"),
             icon,
-            20.0,
+            24.0,
             color(ColorRole::OnSurfaceVariant),
         ),
-        spacer(format!("{key}.icon-gap"), 10.0),
+        spacer(format!("{key}.icon-gap"), 6.0),
         labels,
         spacer(format!("{key}.end"), 64.0),
     ]

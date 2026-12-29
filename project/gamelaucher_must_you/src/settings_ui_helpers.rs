@@ -380,6 +380,13 @@ pub(super) fn toggle(
             );
     }
     let mut row = tile.measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
+    // The source uses Material SwitchListTile with a standard secondary icon.
+    if let [_, glyph, gap, _, _] = row.children.as_mut_slice()
+        && let Widget::Icon { size, .. } = &mut glyph.widget
+    {
+        *size = 24.0;
+        gap.layout.width = Some(6.0);
+    }
     if let [start, .., labels, end] = row.children.as_mut_slice() {
         row.layout.padding = 4.0;
         row.layout.min_height = 44.0;

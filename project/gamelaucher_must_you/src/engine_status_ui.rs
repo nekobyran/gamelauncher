@@ -202,7 +202,13 @@ impl EngineStatusUi {
             return host;
         };
         let body_width = (probe.body.width() - 48.0).max(1.0) as f32;
-        let (title, title_height) = centered_title(body_width, theme, font);
+        let (title, title_height) = crate::game_launcher_layout::centered_dialog_title(
+            DIALOG,
+            "引擎与外置应用状态",
+            body_width,
+            theme,
+            font,
+        );
         let desired_height = (height * 0.62).clamp(320.0, 640.0);
         let actions = vec![
             dialog_action(
@@ -324,11 +330,7 @@ fn status_content(
     ));
     for engine in BUILTIN_ENGINES {
         let available = engine.available();
-        let targets = if engine.verified_targets.is_empty() {
-            "无".to_owned()
-        } else {
-            engine.verified_targets.join(", ")
-        };
+        let targets = engine.verified_targets.join(", ");
         let subtitle = format!(
             "{}\n已验证目标：{}\n{}",
             engine.summary, targets, engine.evidence
@@ -555,64 +557,6 @@ fn measured_text(
         ..Layout::default()
     });
     (view, height)
-}
-
-fn centered_title(width: f32, theme: &Theme, font: &mut CpuRenderer) -> (View, f32) {
-    let title = "引擎与外置应用状态";
-    let (size, line, weight) = if DESKTOP_LAYOUT {
-        (20.0, 28.0, 600.0)
-    } else {
-        (24.0, 32.0, 400.0)
-    };
-    let format = style(size, line, weight, 0.0);
-    let paragraph = font.layout_selectable_paragraph(
-        title,
-        rustui::render::TextStyle {
-            size: theme.text_dp(size),
-            weight,
-            letter_spacing: 0.0,
-            line_height: format.line_height,
-        },
-        width,
-    );
-    let mut lines = Vec::new();
-    let mut height = 0.0;
-    for (index, range) in paragraph.line_ranges().enumerate() {
-        let value = &title[range];
-        let metrics = measure_styled(font, theme, value, size, None, Some(format));
-        let text = View::new(
-            format!("{DIALOG}.title.line-{index}"),
-            Widget::Text {
-                text: value.into(),
-                size,
-                color: ColorRole::OnSurface,
-                heading: true,
-            },
-        )
-        .with_text_format(TextFormat {
-            overflow: rustui::core::model::TextOverflow::Ellipsis,
-            ..format
-        })
-        .with_layout(Layout {
-            width: Some(metrics.width.min(width)),
-            height: Some(metrics.height),
-            ..Layout::default()
-        });
-        lines.push(centered_row(
-            format!("{DIALOG}.title.row-{index}"),
-            text,
-            width,
-        ));
-        height += metrics.height;
-    }
-    (
-        View::group(format!("{DIALOG}.title"), lines).with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            ..Layout::default()
-        }),
-        height,
-    )
 }
 
 fn info_row(

@@ -217,6 +217,27 @@ impl DownloadManagerUi {
         };
         let top = adaptive_vertical_padding(width);
         let inner_width = (width.min(1200.0) - 2.0 * adaptive_horizontal_padding(width)).max(1.0);
+        let content = self.contents(inner_width, (height - header_height).max(1.0), top, 32.0, theme, font);
+        View::new(
+            "downloads-page",
+            Widget::Surface {
+                color: ColorRole::Surface,
+                radius: 0.0,
+            },
+        )
+        .with_layout(Layout {
+            width: Some(width),
+            height: Some(height),
+            ..Layout::default()
+        })
+        .with_children([header, centered_row("downloads-adaptive", content, width)])
+    }
+
+    pub fn panel_view(&self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
+        self.contents(width, height, 0.0, 0.0, theme, font)
+    }
+
+    fn contents(&self, inner_width: f32, height: f32, top: f32, bottom: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let toolbar_height = if DESKTOP_LAYOUT { 48.0 } else { 64.0 };
         let label = "导入文件或压缩包";
         let refresh = if DESKTOP_LAYOUT { 32.0 } else { 48.0 };
@@ -256,7 +277,7 @@ impl DownloadManagerUi {
             direction: Direction::Row,
             ..Layout::default()
         });
-        let remaining = (height - header_height - top - 32.0 - toolbar_height).max(1.0);
+        let remaining = (height - top - bottom - toolbar_height).max(1.0);
         let mut content = Vec::new();
         if let Some(error) = &self.error {
             if self.rows.is_empty() {
@@ -332,28 +353,15 @@ impl DownloadManagerUi {
                 ..Layout::default()
             })
             .with_children([list]);
-        let content = View::group(
+        View::group(
             "downloads-body",
             [vertical_spacer("downloads-top", top), toolbar, scroll],
         )
         .with_layout(Layout {
             width: Some(inner_width),
-            height: Some((height - header_height).max(1.0)),
-            ..Layout::default()
-        });
-        View::new(
-            "downloads-page",
-            Widget::Surface {
-                color: ColorRole::Surface,
-                radius: 0.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
             height: Some(height),
             ..Layout::default()
         })
-        .with_children([header, centered_row("downloads-adaptive", content, width)])
     }
 
     fn refresh(&mut self) {

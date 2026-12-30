@@ -150,6 +150,40 @@ impl AppMasterDetailSelectionTile {
         motion: &AppMasterDetailSelectionTransition,
         desktop: bool,
     ) -> View {
+        self.build(key, motion, desktop, None, ui_core::model::TextOverflow::Wrap)
+    }
+
+    /// Fixed-extent master lists keep each label on one line. The complete
+    /// title and subtitle remain available through the semantic label.
+    pub fn single_line_view(
+        self,
+        key: &str,
+        motion: &AppMasterDetailSelectionTransition,
+        desktop: bool,
+    ) -> View {
+        self.build(key, motion, desktop, None, ui_core::model::TextOverflow::Ellipsis)
+    }
+
+    pub fn radio_view(self, key: &str, radio: &crate::feedback::AppRadio, desktop: bool) -> View {
+        let slot = if desktop { 32.0 } else { 40.0 };
+        let motion = AppMasterDetailSelectionTransition::new(false, true);
+        self.leading(radio.indicator(key, slot, 18.0)).build(
+            key,
+            &motion,
+            desktop,
+            Some(radio.selected()),
+            ui_core::model::TextOverflow::Wrap,
+        )
+    }
+
+    fn build(
+        self,
+        key: &str,
+        motion: &AppMasterDetailSelectionTransition,
+        desktop: bool,
+        checked: Option<bool>,
+        overflow: ui_core::model::TextOverflow,
+    ) -> View {
         let selected = motion.selected();
         let metrics = Self::metrics(desktop);
         let radius = metrics.radius_dp;
@@ -165,13 +199,18 @@ impl AppMasterDetailSelectionTile {
                     text,
                     size,
                     heading: false,
-                    color,
+                    color: if checked == Some(true) {
+                        ColorRole::Primary
+                    } else {
+                        color
+                    },
                 },
             )
             .with_text_format(TextFormat {
                 color_blend: Some((ColorRole::OnSecondaryContainer, motion.progress())),
                 line_height: Some(line_height / size),
                 letter_spacing: spacing,
+                overflow,
                 platform_even_leading: true,
                 ..Default::default()
             })
@@ -221,8 +260,16 @@ impl AppMasterDetailSelectionTile {
             row.extend([gap("arrow-gap", spacing), trailing]);
         }
         row.push(gap("right", metrics.end_dp));
-        let target = View::new(key, Widget::HitTarget { label })
-            .with_navigation_destination(selected)
+        let target = View::new(key, Widget::HitTarget { label });
+        let target = if let Some(checked) = checked {
+            target
+                .with_semantic_role(ui_core::Role::Radio)
+                .with_semantic_selected(checked)
+                .with_semantic_value(if checked { "已选中" } else { "未选中" })
+        } else {
+            target.with_navigation_destination(selected)
+        };
+        let target = target
             .with_hit_target_style(
                 HitTargetStyle::new(ColorRole::OnSurface, radius, 0.08, 0.10, 0.10)
                     .with_keyboard_focus_only(),

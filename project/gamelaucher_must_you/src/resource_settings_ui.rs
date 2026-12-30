@@ -71,6 +71,7 @@ impl ResourceSettingsUi {
             ],
             0,
         );
+        page.use_flutter_design_content();
         page.title = "资源搜索".into();
         page.subtitle = Some("搜索并发与站点授权".into());
         Self {

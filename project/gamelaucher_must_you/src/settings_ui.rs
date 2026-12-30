@@ -319,6 +319,7 @@ impl SettingsUi {
             })
             .collect();
         let mut page = AppSettingsPage::new_keyed(PAGE, categories, 1);
+        page.use_flutter_design_content();
         page.title = "设置".into();
         page.subtitle = Some("运行与外观参数即时应用；保存后返回。".into());
         let pc_categories = PC_CATEGORIES
@@ -334,6 +335,7 @@ impl SettingsUi {
             })
             .collect();
         let mut pc_page = AppSettingsPage::new_keyed("gamelauncher-pc-engine", pc_categories, 0);
+        pc_page.use_flutter_design_content();
         pc_page.title = "PC 引擎设置".into();
         pc_page.subtitle = Some("容器参数即时保存，运行组件按设备实际能力显示。".into());
         Self {

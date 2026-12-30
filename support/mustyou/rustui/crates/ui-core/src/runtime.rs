@@ -559,6 +559,9 @@ impl UiTree {
                 .child_ids(node.engine)
                 .map(|id| taffy.layout(id).map(|l| l.location.y + l.size.height))
                 .try_fold(0.0_f32, |max, y| y.map(|y| max.max(y)))?
+                // Child positions include the leading inset, not the padding
+                // after the last item. Preserve it at the end of a scroll.
+                + layout.padding.bottom
         } else {
             0.0
         };

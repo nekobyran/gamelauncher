@@ -4,7 +4,7 @@
 //! `lib/src/theme/app_page_transitions.dart` in `verification/nav-motion-rebased`.
 //! The window backdrop belongs to the host and remains outside the route view.
 
-use super::{AppMotionTokens, AppRouteMotion};
+use super::{AppMotionSpec, AppMotionTokens, AppRouteMotion};
 use std::time::Duration;
 use ui_core::{AbsolutePosition, ColorRole, CornerRadii, Layout, Size, View, Widget};
 
@@ -99,6 +99,7 @@ impl AppIndependentPageRoute {
 #[derive(Clone, Debug)]
 struct RouteEntry {
     page: AppIndependentPageRoute,
+    overlay: Option<AppMotionSpec>,
     instance: u64,
     progress: f64,
 }
@@ -127,6 +128,7 @@ impl AppIndependentPageRouteStack {
         Self {
             routes: vec![RouteEntry {
                 page: AppIndependentPageRoute::new(initial),
+                overlay: None,
                 instance: 0,
                 progress: 1.0,
             }],
@@ -146,6 +148,12 @@ impl AppIndependentPageRouteStack {
 
     pub fn top(&self) -> &str {
         &self.routes[self.routes.len() - 1].page.key
+    }
+
+    pub fn top_is_overlay(&self) -> bool {
+        self.routes
+            .last()
+            .is_some_and(|entry| entry.overlay.is_some())
     }
 
     pub fn depth(&self) -> usize {
@@ -186,6 +194,21 @@ impl AppIndependentPageRouteStack {
     }
 
     pub fn push_route(&mut self, page: AppIndependentPageRoute) -> bool {
+        self.push_entry(page, None)
+    }
+
+    /// PageRouteBuilder-style transition. Only the incoming page animates.
+    /// The stack still owns its lifetime, input, direction and reversal.
+    pub fn push_overlay(&mut self, mut page: AppIndependentPageRoute, spec: AppMotionSpec) -> bool {
+        page.reference_motion = Some(true);
+        self.push_entry(page, Some(spec))
+    }
+
+    fn push_entry(
+        &mut self,
+        page: AppIndependentPageRoute,
+        overlay: Option<AppMotionSpec>,
+    ) -> bool {
         if self.top() == page.key {
             return false;
         }
@@ -205,6 +228,7 @@ impl AppIndependentPageRouteStack {
         }
         self.routes.push(RouteEntry {
             page,
+            overlay,
             instance: self.next_instance,
             progress: 0.0,
         });
@@ -260,7 +284,13 @@ impl AppIndependentPageRouteStack {
                 self.spring = AppRouteMotion::new(top, target);
             }
         }
-        self.motion_reverse = target < top;
+        let overlay = self.routes.last().and_then(|entry| entry.overlay);
+        let full_duration =
+            overlay.map_or(full_duration, |spec| spec.duration_for(target < top, false));
+        // CurvedAnimation holds its active curve across a mid-flight reversal.
+        if !self.animating || overlay.is_none() {
+            self.motion_reverse = target < top;
+        }
         self.from = top;
         self.target = target;
         self.elapsed = Duration::ZERO;
@@ -340,6 +370,19 @@ impl AppIndependentPageRouteStack {
                 .last()
                 .expect("route stack is never empty")
                 .progress;
+            if let Some(spec) = self.routes.last().and_then(|entry| entry.overlay) {
+                return super::PageTransitionFrame {
+                    offset_x: 0.0,
+                    opacity: if outgoing {
+                        1.0
+                    } else {
+                        super::transitions::flutter_route_curve(
+                            progress,
+                            spec.curve_for(self.motion_reverse),
+                        )
+                    },
+                };
+            }
             super::transitions::independent_page_transition_mode(
                 progress,
                 width,

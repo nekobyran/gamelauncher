@@ -97,6 +97,11 @@ impl AppWebPageController {
     pub fn is_favorite(&self, url: &str) -> bool {
         self.favorites.contains(url)
     }
+    /// Hydrate from the application's store without re-emitting user edits.
+    pub fn sync_favorites(&mut self, urls: impl IntoIterator<Item = String>) {
+        self.favorites = urls.into_iter().collect();
+    }
+
     pub fn favorites(&self) -> &HashSet<String> {
         &self.favorites
     }

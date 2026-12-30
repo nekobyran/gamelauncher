@@ -3,7 +3,7 @@ use std::sync::mpsc::Receiver;
 use rustui::{
     core::{ColorRole, Command, MaterialIcon, Size, View, Widget},
     flutterdesign::{
-        appearance::AppDialogMotionPreference,
+        controls::AppMaterialDialogMotion,
         layouts::{
             AppAdaptiveNavigationBar, AppAdaptiveNavigationView, AppNavigationContent,
             AppNavigationDestination, AppNavigationEvent, AppNavigationPageTransition,
@@ -90,7 +90,7 @@ pub struct LauncherApp {
     game_launch: Option<GameLaunchUi>,
     home: HomeUi,
     package_history: Option<PackageHistoryUi>,
-    package_editor: Option<PackageEditorUi>,
+    package_editor: Option<Box<PackageEditorUi>>,
     package_tasks: Vec<PackageTask>,
     package_job_receiver: Option<Receiver<PackageTask>>,
     package_job_task_id: Option<u64>,
@@ -101,7 +101,7 @@ pub struct LauncherApp {
     engine_status: Option<EngineStatusUi>,
     runtime_ui: RuntimeComponentsUi,
     runtime_refresh_pending: bool,
-    dialog_motion: AppDialogMotionPreference,
+    dialog_motion: AppMaterialDialogMotion,
 }
 
 struct AppNavigationView {
@@ -124,7 +124,6 @@ impl LauncherApp {
             },
             selected,
         );
-        navigation.page_transition = AppNavigationPageTransition::FlutterDesignReference;
         navigation.spatial_motion = AppNavigationSpatialMotion::FlutterDesignReference;
         Self {
             state,
@@ -167,11 +166,7 @@ impl LauncherApp {
             engine_status: None,
             runtime_ui: RuntimeComponentsUi::new(),
             runtime_refresh_pending: true,
-            // Must You currently persists one appearance motion preference
-            // (reduce_motion). Keep the dialog tier in one app-level value so
-            // the shared Spatial/MaterialReference choice can be wired to a
-            // future persisted setting without changing the dialog call site.
-            dialog_motion: AppDialogMotionPreference::default(),
+            dialog_motion: AppMaterialDialogMotion::FlutterDesign,
         }
     }
 
@@ -445,7 +440,7 @@ impl WindowApp for LauncherApp {
         }
         if self.pc_files.is_some() {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             let outcome = self
                 .pc_files
                 .as_mut()
@@ -482,7 +477,7 @@ impl WindowApp for LauncherApp {
                         engine,
                         &self.state,
                         reduce_motion,
-                        self.dialog_motion.into(),
+                        self.dialog_motion,
                     );
                     Ok(Some(self.render()))
                 }
@@ -535,7 +530,7 @@ impl WindowApp for LauncherApp {
                 PackageEditorOutcome::Submitted => {
                     let job = self
                         .package_editor
-                        .as_mut()
+                        .as_deref_mut()
                         .and_then(PackageEditorUi::take_job);
                     if let Some(job) = job {
                         self.start_package_job(job);
@@ -547,17 +542,18 @@ impl WindowApp for LauncherApp {
                 PackageEditorOutcome::Unchanged => Ok(None),
             };
         }
-        if (self.compatibility_lab.is_some() || self.downloads.is_some()) && self.home.has_dialog()
+        if (self.compatibility_lab.is_some() || self.downloads.is_some() || self.browser.is_some())
+            && self.home.has_dialog()
         {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             if matches!(
                 self.home
                     .handle_command(&command, &mut self.state, reduce_motion, dialog_motion,),
                 HomeOutcome::Changed
             ) {
                 if let Some(path) = self.home.take_added_game_path()
-                    && self.downloads.is_some()
+                    && (self.downloads.is_some() || self.browser.is_some())
                 {
                     self.scrape_select = ScrapeSelectUi::open(&self.state, &path);
                 }
@@ -600,16 +596,14 @@ impl WindowApp for LauncherApp {
                 CompatibilityLabOutcome::Changed => Ok(Some(self.render())),
                 CompatibilityLabOutcome::AddGame => {
                     let reduce_motion = self.theme_config().reduce_motion;
-                    self.game_source_picker = Some(GameSourcePickerUi::open(
-                        reduce_motion,
-                        self.dialog_motion.into(),
-                    ));
+                    self.game_source_picker =
+                        Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion));
                     Ok(Some(self.render()))
                 }
                 CompatibilityLabOutcome::ScanGames => {
                     let scanned = crate::game_scanner::scan_common_game_directories();
                     let reduce_motion = self.theme_config().reduce_motion;
-                    let dialog_motion = self.dialog_motion.into();
+                    let dialog_motion = self.dialog_motion;
                     if !self.home.open_scan_dialog(
                         scanned,
                         &self.state,
@@ -689,6 +683,13 @@ impl WindowApp for LauncherApp {
                 .as_mut()
                 .expect("browser presence checked")
                 .handle_command(window, command, ctx);
+            if let Some(path) = self.browser.as_mut().and_then(BrowserUi::take_import) {
+                self.game_source_picker = Some(GameSourcePickerUi::open_for_download(
+                    path,
+                    self.theme_config().reduce_motion,
+                    self.dialog_motion,
+                ));
+            }
             return match outcome {
                 BrowserOutcome::Close => {
                     if let Some(mut browser) = self.browser.take() {
@@ -711,7 +712,7 @@ impl WindowApp for LauncherApp {
                     self.game_source_picker = Some(GameSourcePickerUi::open_for_download(
                         path,
                         self.theme_config().reduce_motion,
-                        self.dialog_motion.into(),
+                        self.dialog_motion,
                     ));
                     Ok(Some(self.render()))
                 }
@@ -753,11 +754,11 @@ impl WindowApp for LauncherApp {
                     Some(PackageHistoryUi::with_tasks(self.package_tasks.clone()));
                 return Ok(Some(self.render()));
             }
-            self.package_editor = Some(PackageEditorUi::with_motion(
+            self.package_editor = Some(Box::new(PackageEditorUi::with_motion(
                 &self.state,
                 self.theme_config().reduce_motion,
-                self.dialog_motion.into(),
-            ));
+                self.dialog_motion,
+            )));
             return Ok(Some(self.render()));
         }
         if self.state.section == Section::Home
@@ -775,7 +776,7 @@ impl WindowApp for LauncherApp {
         {
             let scanned = crate::game_scanner::scan_common_game_directories();
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             if !self
                 .home
                 .open_scan_dialog(scanned, &self.state, reduce_motion, dialog_motion)
@@ -794,7 +795,7 @@ impl WindowApp for LauncherApp {
             )
         {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             self.game_source_picker = Some(GameSourcePickerUi::open(reduce_motion, dialog_motion));
             return Ok(Some(self.render()));
         }
@@ -803,7 +804,7 @@ impl WindowApp for LauncherApp {
             && self.state.section == Section::Home
         {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             if matches!(
                 self.home
                     .handle_command(&command, &mut self.state, reduce_motion, dialog_motion,),
@@ -858,7 +859,7 @@ impl WindowApp for LauncherApp {
             && self.settings_route == SettingsRoute::VirtualControls
         {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             let outcome = self
                 .virtual_controls
                 .as_mut()
@@ -877,7 +878,7 @@ impl WindowApp for LauncherApp {
         }
         if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             if matches!(
                 &command,
                 Command::Click { key } if key == "settings.full.open"
@@ -906,7 +907,7 @@ impl WindowApp for LauncherApp {
         }
         if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Full {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             let outcome = self.settings_ui.update(
                 &command,
                 &mut self.state.settings,
@@ -949,7 +950,7 @@ impl WindowApp for LauncherApp {
         if self.state.section == Section::Settings && self.settings_route == SettingsRoute::PcEngine
         {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             let outcome = self.settings_ui.update_pc(
                 &command,
                 &mut self.state.settings,
@@ -991,7 +992,7 @@ impl WindowApp for LauncherApp {
             && self.settings_route == SettingsRoute::ResourceSearch
         {
             let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion.into();
+            let dialog_motion = self.dialog_motion;
             match self.resource_ui.update(
                 &command,
                 &mut self.state.resource_settings,
@@ -1044,10 +1045,8 @@ impl WindowApp for LauncherApp {
             self.state.section = Section::Home;
             self.settings_route = SettingsRoute::Root;
             let reduce_motion = self.theme_config().reduce_motion;
-            self.game_source_picker = Some(GameSourcePickerUi::open(
-                reduce_motion,
-                self.dialog_motion.into(),
-            ));
+            self.game_source_picker =
+                Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion));
             return Ok(Some(self.render()));
         }
         let mut changed = false;
@@ -1071,10 +1070,8 @@ impl WindowApp for LauncherApp {
                     self.state.section = Section::Home;
                     self.settings_route = SettingsRoute::Root;
                     let reduce_motion = self.theme_config().reduce_motion;
-                    self.game_source_picker = Some(GameSourcePickerUi::open(
-                        reduce_motion,
-                        self.dialog_motion.into(),
-                    ));
+                    self.game_source_picker =
+                        Some(GameSourcePickerUi::open(reduce_motion, self.dialog_motion));
                     changed = true;
                 }
                 AppNavigationEvent::QuickAction(key) if key == "nav.quick.official-games" => {
@@ -1435,10 +1432,12 @@ impl LauncherApp {
             };
         }
 
-        if self.browser.is_some() {
+        if self.browser.is_some() && self.game_source_picker.is_none()
+            && self.scrape_select.is_none() && !self.home.has_dialog()
+        {
             let (changed, busy) = {
                 let browser = self.browser.as_mut().expect("browser presence checked");
-                (browser.poll(), browser.is_busy())
+                (browser.advance(elapsed, timing.wall_elapsed, reduce_motion), browser.is_busy())
             };
             if let Some(detail) = self.resource_detail.as_mut() {
                 detail.poll(timing.wall_elapsed);
@@ -1487,7 +1486,8 @@ impl LauncherApp {
                 .scrape_select
                 .as_ref()
                 .is_some_and(ScrapeSelectUi::is_busy);
-            let changed = !matches!(poll, ScrapePoll::None);
+            let animated = self.scrape_select.as_mut().is_some_and(|ui| ui.advance(elapsed, reduce_motion));
+            let changed = animated || !matches!(poll, ScrapePoll::None);
             return FrameStep {
                 view: changed.then(|| self.render()),
                 next_frame: if busy {
@@ -1512,6 +1512,26 @@ impl LauncherApp {
         if let Some(picker) = self.game_source_picker.as_mut() {
             let animated = picker.is_animating();
             let animating = picker.advance(elapsed, reduce_motion);
+            if let Some(outcome) = picker.take_completion() {
+                self.game_source_picker = None;
+                if let GameSourcePickerOutcome::Selected { path, engine } = outcome {
+                    self.home.open_entry_editor(
+                        &path,
+                        engine,
+                        &self.state,
+                        reduce_motion,
+                        self.dialog_motion,
+                    );
+                }
+                return FrameStep {
+                    view: Some(self.render()),
+                    next_frame: if self.home.is_busy() {
+                        FrameRequest::After(timing.interval)
+                    } else {
+                        FrameRequest::Wait
+                    },
+                };
+            }
             let result = picker.poll_import();
             let mut busy = animating || picker.is_extracting();
             let repaint = animated || animating || result.is_some();
@@ -1522,7 +1542,7 @@ impl LauncherApp {
                     engine,
                     &self.state,
                     reduce_motion,
-                    self.dialog_motion.into(),
+                    self.dialog_motion,
                 );
                 self.home.suggest_entry_title(title);
                 busy = self.home.is_busy();
@@ -1536,7 +1556,8 @@ impl LauncherApp {
                 },
             };
         }
-        if (self.compatibility_lab.is_some() || self.downloads.is_some()) && self.home.has_dialog()
+        if (self.compatibility_lab.is_some() || self.downloads.is_some() || self.browser.is_some())
+            && self.home.has_dialog()
         {
             let changed = self.home.poll(&mut self.state) || self.home.is_animating();
             self.home.advance(elapsed, reduce_motion);
@@ -1580,7 +1601,7 @@ impl LauncherApp {
             };
             if self
                 .package_editor
-                .as_ref()
+                .as_deref()
                 .is_some_and(PackageEditorUi::closed)
             {
                 self.package_editor = None;

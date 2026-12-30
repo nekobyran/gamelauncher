@@ -666,8 +666,28 @@ pub struct LocalPageLayer {
     pub current: bool,
 }
 
+// FlutterDesign app_content_page_switcher.dart uses one CurvedAnimation for
+// both the 12 dp slide and the fade. A reversal keeps its curve until rest.
+const CONTENT_DURATION: Duration = Duration::from_millis(220);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PageProfile {
+    Effects,
+    Reference,
+    FlutterDesign,
+    ContentFade,
+    LinearFade(Duration),
+}
+
 #[derive(Clone, Debug)]
 enum PageFade {
+    Content {
+        position: Duration,
+        duration: Duration,
+        linear: bool,
+        entering: bool,
+        forward_curve: bool,
+    },
     Effects(AppMotionController),
     Reference {
         from: f64,
@@ -677,8 +697,20 @@ enum PageFade {
 }
 
 impl PageFade {
-    fn settled(reference: bool, value: f64) -> Self {
-        if reference {
+    fn settled(profile: PageProfile, value: f64) -> Self {
+        if matches!(profile, PageProfile::FlutterDesign | PageProfile::ContentFade | PageProfile::LinearFade(_)) {
+            let duration = match profile {
+                PageProfile::LinearFade(duration) => duration,
+                _ => CONTENT_DURATION,
+            };
+            Self::Content {
+                position: duration.mul_f64(value),
+                duration,
+                linear: matches!(profile, PageProfile::LinearFade(_)),
+                entering: value == 1.0,
+                forward_curve: value == 1.0,
+            }
+        } else if profile == PageProfile::Reference {
             Self::Reference {
                 from: value,
                 entering: value == 1.0,
@@ -696,6 +728,20 @@ impl PageFade {
     fn opacity(&self) -> f64 {
         match self {
             Self::Effects(controller) => controller.channels().effects.value,
+            Self::Content {
+                position, duration, linear, forward_curve, ..
+            } => {
+                let progress = position.as_secs_f64() / duration.as_secs_f64();
+                if *linear {
+                    return progress;
+                }
+                let curve = if *forward_curve {
+                    AppMotionCurve::Cubic(0.215, 0.61, 0.355, 1.0)
+                } else {
+                    AppMotionCurve::Cubic(0.55, 0.055, 0.675, 0.19)
+                };
+                flutter_route_curve(progress, curve)
+            }
             Self::Reference {
                 from,
                 entering,
@@ -716,6 +762,18 @@ impl PageFade {
         let from = self.opacity();
         match self {
             Self::Effects(controller) => controller.animate_to(if entering { 1.0 } else { 0.0 }),
+            Self::Content {
+                position,
+                entering: direction,
+                forward_curve,
+                duration,
+                ..
+            } => {
+                if position.is_zero() || position == duration {
+                    *forward_curve = entering;
+                }
+                *direction = entering;
+            }
             Self::Reference { .. } => {
                 *self = Self::Reference {
                     from,
@@ -729,6 +787,15 @@ impl PageFade {
     fn moving(&self) -> bool {
         match self {
             Self::Effects(controller) => controller.is_animating(),
+            Self::Content {
+                position, duration, entering, ..
+            } => {
+                if *entering {
+                    *position < *duration
+                } else {
+                    !position.is_zero()
+                }
+            }
             // Flutter's _InterpolationSimulation reports done strictly after
             // its duration. The exact endpoint is still a mounted frame.
             Self::Reference { elapsed, .. } => *elapsed <= APP_CONTENT_PAGE_REFERENCE_DURATION,
@@ -739,6 +806,15 @@ impl PageFade {
         match self {
             Self::Effects(controller) => {
                 controller.advance(delta);
+            }
+            Self::Content {
+                position, duration, entering, ..
+            } => {
+                *position = if *entering {
+                    position.saturating_add(delta).min(*duration)
+                } else {
+                    position.saturating_sub(delta)
+                };
             }
             Self::Reference { elapsed, .. } => {
                 *elapsed = elapsed.saturating_add(delta);
@@ -754,39 +830,60 @@ pub struct AppLocalPageSwitcher {
     current: Option<String>,
     incoming: PageFade,
     outgoing: Option<(String, PageFade)>,
-    reference: bool,
+    profile: PageProfile,
 }
 
 impl AppLocalPageSwitcher {
     pub fn new(initial: Option<String>, reduce_motion: bool) -> Self {
-        Self::with_profile(initial, reduce_motion, false, false)
+        Self::with_profile(initial, reduce_motion, PageProfile::Effects, false)
+    }
+
+    /// The shared 220 ms slide and fade used by FlutterDesign content slots.
+    pub fn flutter_design(initial: Option<String>, reduce_motion: bool) -> Self {
+        Self::with_profile(initial, reduce_motion, PageProfile::FlutterDesign, false)
+    }
+
+    /// AnimatedSwitcher with matching cubic in/out curves and no spatial movement.
+    pub fn content_fade() -> Self {
+        Self::with_profile(None, false, PageProfile::ContentFade, false)
+    }
+
+    /// AnimatedSwitcher's default linear FadeTransition, with a caller-supplied duration.
+    pub fn linear_fade(duration: Duration) -> Self {
+        assert!(!duration.is_zero());
+        Self::with_profile(None, false, PageProfile::LinearFade(duration), false)
     }
 
     /// The former 200 ms AnimatedSwitcher clock, for reference captures only.
     pub fn new_reference(initial: Option<String>, reduce_motion: bool) -> Self {
-        Self::with_profile(initial, reduce_motion, true, false)
+        Self::with_profile(initial, reduce_motion, PageProfile::Reference, false)
     }
 
     pub fn animated_initial(initial: impl Into<String>, reduce_motion: bool) -> Self {
-        Self::with_profile(Some(initial.into()), reduce_motion, false, true)
+        Self::with_profile(
+            Some(initial.into()),
+            reduce_motion,
+            PageProfile::Effects,
+            true,
+        )
     }
 
     fn with_profile(
         initial: Option<String>,
         reduced: bool,
-        reference: bool,
+        profile: PageProfile,
         animate: bool,
     ) -> Self {
-        let mut incoming = PageFade::settled(reference, 1.0);
+        let mut incoming = PageFade::settled(profile, 1.0);
         if animate && !reduced {
-            incoming = PageFade::settled(reference, 0.0);
+            incoming = PageFade::settled(profile, 0.0);
             incoming.redirect(true);
         }
         Self {
             current: initial,
             incoming,
             outgoing: None,
-            reference,
+            profile,
         }
     }
 
@@ -808,7 +905,7 @@ impl AppLocalPageSwitcher {
 
     pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
         if reduce_motion && self.is_animating() {
-            self.incoming = PageFade::settled(self.reference, 1.0);
+            self.incoming = PageFade::settled(self.profile, 1.0);
             self.outgoing = None;
         }
     }
@@ -827,13 +924,13 @@ impl AppLocalPageSwitcher {
                 .outgoing
                 .take()
                 .filter(|(key, _)| Some(key) == self.current.as_ref())
-                .map_or_else(|| PageFade::settled(self.reference, 0.0), |(_, fade)| fade);
+                .map_or_else(|| PageFade::settled(self.profile, 0.0), |(_, fade)| fade);
             incoming.redirect(true);
             let mut leaving = std::mem::replace(&mut self.incoming, incoming);
             leaving.redirect(false);
             self.outgoing = leaving.moving().then_some((previous, leaving));
         } else {
-            self.incoming = PageFade::settled(self.reference, 1.0);
+            self.incoming = PageFade::settled(self.profile, 1.0);
             self.outgoing = None;
         }
         true
@@ -872,6 +969,31 @@ impl AppLocalPageSwitcher {
         layers
     }
 
+    /// Stack the outgoing and current children in one cell so both participate
+    /// in sizing. Flutter AnimatedSwitcher.defaultLayoutBuilder behaves this way.
+    /// https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/animated_switcher.dart
+    pub fn intrinsic_view(&self, key: &str, width: f32, mut page: impl FnMut(&str) -> View) -> View {
+        let layers = self.layers().into_iter().map(|layer| {
+            let mut child = page(&layer.key);
+            child.layout.grid_cell = Some((1, 1));
+            let alpha = (layer.opacity.clamp(0.0, 1.0) * 255.0).round() / 255.0;
+            if alpha < 1.0 {
+                child = child.with_opacity(alpha as f32);
+            }
+            if !layer.interactive {
+                child = child.with_input_excluded().with_semantics_excluded();
+            } else if alpha == 0.0 {
+                child = child.with_semantics_excluded();
+            }
+            child
+        });
+        View::group(key, layers).with_layout(Layout {
+            direction: ui_core::Direction::Grid,
+            width: Some(width),
+            ..Layout::default()
+        })
+    }
+
     /// Render both keys in a fixed slot without fading the parent shell.
     pub fn view(&self, key: &str, viewport: Size, mut page: impl FnMut(&str) -> View) -> View {
         let layers = self.layers().into_iter().map(|layer| {
@@ -887,6 +1009,9 @@ impl AppLocalPageSwitcher {
                     absolute: Some(AbsolutePosition::default()),
                     ..Layout::default()
                 });
+            if self.profile == PageProfile::FlutterDesign {
+                view = view.with_visual_offset((12.0 * (1.0 - layer.opacity)) as f32, 0.0);
+            }
             // RenderAnimatedOpacity paints the settled child directly. A redundant
             // layer introduces an additional rounding step on antialiased edges.
             if opacity < 1.0 {
@@ -933,7 +1058,7 @@ fn emphasized_with(t: f64, cubic: fn(f64, f64, f64, f64, f64) -> f64) -> f64 {
             + my
     }
 }
-fn flutter_route_curve(t: f64, curve: AppMotionCurve) -> f64 {
+pub(super) fn flutter_route_curve(t: f64, curve: AppMotionCurve) -> f64 {
     match curve {
         AppMotionCurve::Cubic(x1, y1, x2, y2) => {
             super::routes::flutter_route_cubic(t, x1, y1, x2, y2)

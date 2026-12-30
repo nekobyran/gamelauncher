@@ -4,6 +4,9 @@
 //! spacing rules from the Flutter design system instead of rebuilding them per
 //! page.
 
+mod content_switcher;
+pub(crate) use content_switcher::ContentSwitcher;
+
 mod horizontal_drag;
 pub(crate) use horizontal_drag::HorizontalDrag;
 
@@ -288,6 +291,18 @@ pub(crate) fn fit_two_line_text(
     width: f32,
     format: TextFormat,
 ) -> (String, f32) {
+    fit_lines(font, theme, text, size, width, format, 2)
+}
+
+pub(crate) fn fit_lines(
+    font: &mut CpuRenderer,
+    theme: &Theme,
+    text: &str,
+    size: f32,
+    width: f32,
+    format: TextFormat,
+    limit: usize,
+) -> (String, f32) {
     let style = rustui::render::TextStyle {
         size: theme.text_dp(format.font_size.unwrap_or(size)),
         weight: format.weight,
@@ -303,13 +318,13 @@ pub(crate) fn fit_two_line_text(
         )
     };
     let (fitted, lines) = measure(text);
-    if lines <= 2 {
+    if lines <= limit {
         return (text.to_owned(), fitted.height);
     }
     for (index, _) in text.char_indices().rev() {
         let candidate = format!("{}…", &text[..index]);
         let (measured, lines) = measure(&candidate);
-        if lines <= 2 {
+        if lines <= limit {
             return (candidate, measured.height);
         }
     }
@@ -422,6 +437,76 @@ pub(crate) fn centered_wrapped_body(
         gap: 0.0,
         ..Layout::default()
     })
+}
+
+/// Icon-bearing Material dialogs center every text line at the available width.
+pub(crate) fn centered_dialog_title(
+    key: &str,
+    title: &str,
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+) -> (View, f32) {
+    let (size, line, weight) = if DESKTOP_LAYOUT {
+        (20.0, 28.0, 600.0)
+    } else {
+        (24.0, 32.0, 400.0)
+    };
+    let format = TextFormat {
+        font_size: Some(size),
+        weight,
+        line_height: Some(line / size),
+        platform_even_leading: true,
+        ..Default::default()
+    };
+    let paragraph = font.layout_selectable_paragraph(
+        title,
+        rustui::render::TextStyle {
+            size: theme.text_dp(size),
+            weight,
+            letter_spacing: 0.0,
+            line_height: format.line_height,
+        },
+        width,
+    );
+    let mut lines = Vec::new();
+    let mut height = 0.0;
+    for (index, range) in paragraph.line_ranges().enumerate() {
+        let value = &title[range];
+        let metrics = measure_styled(font, theme, value, size, None, Some(format));
+        let text = View::new(
+            format!("{key}.title.line-{index}"),
+            Widget::Text {
+                text: value.into(),
+                size,
+                color: ColorRole::OnSurface,
+                heading: true,
+            },
+        )
+        .with_text_format(TextFormat {
+            overflow: rustui::core::model::TextOverflow::Ellipsis,
+            ..format
+        })
+        .with_layout(Layout {
+            width: Some(metrics.width.min(width)),
+            height: Some(metrics.height),
+            ..Layout::default()
+        });
+        lines.push(centered_row(
+            format!("{key}.title.row-{index}"),
+            text,
+            width,
+        ));
+        height += metrics.height;
+    }
+    (
+        View::group(format!("{key}.title"), lines).with_layout(Layout {
+            width: Some(width),
+            height: Some(height),
+            ..Layout::default()
+        }),
+        height,
+    )
 }
 
 pub fn centered_row(key: impl Into<String>, child: View, width: f32) -> View {

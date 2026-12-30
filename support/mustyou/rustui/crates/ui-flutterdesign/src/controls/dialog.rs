@@ -24,6 +24,8 @@ pub enum AppMaterialDialogMotion {
     #[default]
     Spatial,
     MaterialReference,
+    /// FlutterDesign AppMaterialDialogRoute, with platform-specific entry.
+    FlutterDesign,
 }
 
 impl AppMaterialDialogMotion {
@@ -31,12 +33,41 @@ impl AppMaterialDialogMotion {
         match self {
             Self::Spatial => AppMotionTokens::DEFAULT_SPATIAL_DURATION,
             Self::MaterialReference => std::time::Duration::from_millis(150),
+            Self::FlutterDesign => std::time::Duration::from_millis(400),
         }
+    }
+
+    pub(super) fn duration_for(self, desktop: bool, entering: bool) -> std::time::Duration {
+        match (self, desktop, entering) {
+            (Self::FlutterDesign, _, false) => std::time::Duration::from_millis(150),
+            (Self::FlutterDesign, true, true) => std::time::Duration::from_millis(520),
+            _ => self.duration(),
+        }
+    }
+
+    // FlutterDesign app_material_dialog.dart normalizes a mass-one,
+    // overdamped spring at 1.7 times the desktop enter duration.
+    pub(super) fn design_frame(self, progress: f64, desktop: bool, entering: bool) -> (f64, f64) {
+        let enter = || flutter_cubic(progress, 0.1, 0.7, 0.1, 1.0);
+        if !entering {
+            let opacity = 1.0 - flutter_cubic(1.0 - progress, 0.3, 0.0, 0.8, 0.2);
+            // Mobile exit fades without shrinking the surface.
+            return (opacity, if desktop { enter() } else { 1.0 });
+        }
+        let value = if desktop {
+            let end = self.duration_for(true, true).as_secs_f64() * 1.7;
+            let position = |t| ui_core::motion::sample_spring(0.0, 1.0, 0.0, 400.0, 2.0, t).0;
+            position(progress * end) / position(end)
+        } else {
+            enter()
+        };
+        (value, value)
     }
 
     pub(super) fn opacity_at(self, progress: f64, desktop: bool) -> f64 {
         match self {
             Self::MaterialReference => flutter_cubic(progress, 0.0, 0.0, 0.58, 1.0),
+            Self::FlutterDesign => self.design_frame(progress, desktop, true).0,
             Self::Spatial => {
                 let speed = if desktop {
                     AppMotionSpeed::Slow
@@ -53,6 +84,7 @@ impl AppMaterialDialogMotion {
         match self {
             Self::Spatial => AppMotionTokens::DEFAULT_SPATIAL_CURVE.transform(progress),
             Self::MaterialReference => 1.0,
+            Self::FlutterDesign => self.design_frame(progress, false, true).1,
         }
     }
 }
@@ -246,7 +278,11 @@ impl AppMaterialDialogRoute {
         if reduced_motion {
             self.controller = if self.opening { 1.0 } else { 0.0 };
         } else {
-            let duration = self.motion.duration().as_secs_f64();
+            let desktop = self.presentation == DialogPresentation::Desktop;
+            let duration = self
+                .motion
+                .duration_for(desktop, self.opening)
+                .as_secs_f64();
             let delta = seconds.max(0.0) / duration;
             self.controller = if self.opening {
                 (self.controller + delta).min(1.0)
@@ -322,7 +358,10 @@ impl AppMaterialDialogRoute {
             )
         };
         let reference = self.motion == AppMaterialDialogMotion::MaterialReference;
-        let (opacity, spatial) = if reference {
+        let (opacity, spatial) = if self.motion == AppMaterialDialogMotion::FlutterDesign {
+            self.motion
+                .design_frame(self.controller, desktop, self.opening)
+        } else if reference {
             (self.motion.opacity_at(self.controller, desktop), 1.0)
         } else {
             (self.response.opacity(), self.response.spatial())

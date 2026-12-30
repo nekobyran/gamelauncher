@@ -670,6 +670,14 @@ impl AppSettingsPage {
             .collect()
     }
 
+    /// Select the reference category transition before the first frame.
+    pub fn use_flutter_design_content(&mut self) {
+        self.switcher = AppLocalPageSwitcher::flutter_design(
+            Some(self.category_keys[self.selected()].clone()),
+            self.reduce_motion,
+        );
+    }
+
     /// Replace and reorder categories while retaining selection by key. If the
     /// selected category was removed, the previous index is clamped.
     pub fn set_categories(&mut self, categories: Vec<AppSettingsKeyedCategory>) {
@@ -699,8 +707,8 @@ impl AppSettingsPage {
             Self::bar_categories(&self.category_keys, &self.categories),
             index,
         );
-        self.switcher =
-            AppLocalPageSwitcher::new(Some(self.category_keys[index].clone()), self.reduce_motion);
+        self.switcher
+            .select(self.category_keys[index].clone(), true);
     }
 
     fn sync_categories(&mut self) {
@@ -722,10 +730,8 @@ impl AppSettingsPage {
                 Self::bar_categories(&self.category_keys, &self.categories),
                 self.selection,
             );
-            self.switcher = AppLocalPageSwitcher::new(
-                Some(self.category_keys[self.selection].clone()),
-                self.reduce_motion,
-            );
+            self.switcher
+                .select(self.category_keys[self.selection].clone(), true);
         } else {
             for (tab, category) in self.bar.categories.iter_mut().zip(&self.categories) {
                 tab.label.clone_from(&category.label);

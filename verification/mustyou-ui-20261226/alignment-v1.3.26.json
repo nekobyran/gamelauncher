@@ -1,0 +1,439 @@
+{
+  "version": "1.3.26",
+  "platform": "Android x86_64 API 31",
+  "method": "320 × 640 原始截图全屏逐像素比较 RGBA 四通道，保留状态栏与在线内容。控件以边界四项严格相同为准。5 个设置滑块按所属设置项标题唯一配对。",
+  "pages": 23,
+  "results": [
+    {
+      "id": "package",
+      "name": "打包游戏编辑",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 2133,
+        "differentBytes": 5833,
+        "exactPixels": 202667,
+        "exactPercent": 98.9585,
+        "maxChannelDifference": 132,
+        "meanAbsoluteChannelDifference": 0.09409
+      },
+      "equal": 7,
+      "paired": 7,
+      "differentPixelsChangeFrom1324": -317
+    },
+    {
+      "id": "home",
+      "name": "主页",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1731,
+        "differentBytes": 4874,
+        "exactPixels": 203069,
+        "exactPercent": 99.15479,
+        "maxChannelDifference": 162,
+        "meanAbsoluteChannelDifference": 0.12177
+      },
+      "equal": 10,
+      "paired": 10,
+      "differentPixelsChangeFrom1324": -501
+    },
+    {
+      "id": "projects",
+      "name": "工程",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 883,
+        "differentBytes": 2510,
+        "exactPixels": 203917,
+        "exactPercent": 99.56885,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.05707
+      },
+      "equal": 9,
+      "paired": 9,
+      "differentPixelsChangeFrom1324": -319
+    },
+    {
+      "id": "history",
+      "name": "打包记录",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 724,
+        "differentBytes": 1999,
+        "exactPixels": 204076,
+        "exactPercent": 99.64648,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.05461
+      },
+      "equal": 1,
+      "paired": 1,
+      "differentPixelsChangeFrom1324": -319
+    },
+    {
+      "id": "settings",
+      "name": "设置",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1157,
+        "differentBytes": 3187,
+        "exactPixels": 203643,
+        "exactPercent": 99.43506,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.03226
+      },
+      "equal": 7,
+      "paired": 7,
+      "differentPixelsChangeFrom1324": -327
+    },
+    {
+      "id": "settings-full",
+      "name": "设置 · 画面",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 2384,
+        "differentBytes": 6900,
+        "exactPixels": 202416,
+        "exactPercent": 98.83594,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.09272
+      },
+      "equal": 11,
+      "paired": 11,
+      "differentPixelsChangeFrom1324": -327
+    },
+    {
+      "id": "resources",
+      "name": "资源",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1426,
+        "differentBytes": 3245,
+        "exactPixels": 203374,
+        "exactPercent": 99.30371,
+        "maxChannelDifference": 210,
+        "meanAbsoluteChannelDifference": 0.07715
+      },
+      "equal": 12,
+      "paired": 12,
+      "differentPixelsChangeFrom1324": -11923
+    },
+    {
+      "id": "appearance",
+      "name": "设置 · 外观",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 2189,
+        "differentBytes": 6341,
+        "exactPixels": 202611,
+        "exactPercent": 98.93115,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.11853
+      },
+      "equal": 15,
+      "paired": 15,
+      "differentPixelsChangeFrom1324": -345
+    },
+    {
+      "id": "performance",
+      "name": "设置 · 性能",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1655,
+        "differentBytes": 4793,
+        "exactPixels": 203145,
+        "exactPercent": 99.19189,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.09001
+      },
+      "equal": 9,
+      "paired": 9,
+      "differentPixelsChangeFrom1324": -345
+    },
+    {
+      "id": "upscaling",
+      "name": "设置 · 超分",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1788,
+        "differentBytes": 5074,
+        "exactPixels": 203012,
+        "exactPercent": 99.12695,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.0866
+      },
+      "equal": 9,
+      "paired": 9,
+      "differentPixelsChangeFrom1324": -345
+    },
+    {
+      "id": "interpolation",
+      "name": "设置 · 多方案插帧",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 925,
+        "differentBytes": 2689,
+        "exactPixels": 203875,
+        "exactPercent": 99.54834,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.05686
+      },
+      "equal": 8,
+      "paired": 8,
+      "differentPixelsChangeFrom1324": -345
+    },
+    {
+      "id": "floating",
+      "name": "设置 · 悬浮球",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1646,
+        "differentBytes": 4731,
+        "exactPixels": 203154,
+        "exactPercent": 99.19629,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.08219
+      },
+      "equal": 10,
+      "paired": 10,
+      "differentPixelsChangeFrom1324": -386
+    },
+    {
+      "id": "translation",
+      "name": "设置 · 屏幕翻译",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 3289,
+        "differentBytes": 7494,
+        "exactPixels": 201511,
+        "exactPercent": 98.39404,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.08114
+      },
+      "equal": 9,
+      "paired": 9,
+      "differentPixelsChangeFrom1324": -390
+    },
+    {
+      "id": "virtual-controls",
+      "name": "设置 · 虚拟按键",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1210,
+        "differentBytes": 3401,
+        "exactPixels": 203590,
+        "exactPercent": 99.40918,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.05973
+      },
+      "equal": 10,
+      "paired": 10,
+      "differentPixelsChangeFrom1324": -390
+    },
+    {
+      "id": "touch",
+      "name": "设置 · 触屏",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1123,
+        "differentBytes": 3229,
+        "exactPixels": 203677,
+        "exactPercent": 99.45166,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.05789
+      },
+      "equal": 10,
+      "paired": 10,
+      "differentPixelsChangeFrom1324": -390
+    },
+    {
+      "id": "wine",
+      "name": "设置 · Wine",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 2087,
+        "differentBytes": 5979,
+        "exactPixels": 202713,
+        "exactPercent": 98.98096,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.07924
+      },
+      "equal": 8,
+      "paired": 8,
+      "differentPixelsChangeFrom1324": -390
+    },
+    {
+      "id": "pc-engine",
+      "name": "设置 · PC 引擎",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 673,
+        "differentBytes": 1918,
+        "exactPixels": 204127,
+        "exactPercent": 99.67139,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.04734
+      },
+      "equal": 7,
+      "paired": 7,
+      "differentPixelsChangeFrom1324": -390
+    },
+    {
+      "id": "resource-settings",
+      "name": "资源搜索设置",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 949,
+        "differentBytes": 2749,
+        "exactPixels": 203851,
+        "exactPercent": 99.53662,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.05624
+      },
+      "equal": 6,
+      "paired": 6,
+      "differentPixelsChangeFrom1324": -398
+    },
+    {
+      "id": "engine-status",
+      "name": "引擎与外置应用",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 1431,
+        "differentBytes": 4055,
+        "exactPixels": 203369,
+        "exactPercent": 99.30127,
+        "maxChannelDifference": 163,
+        "meanAbsoluteChannelDifference": 0.13783
+      },
+      "equal": 2,
+      "paired": 2,
+      "differentPixelsChangeFrom1324": -621
+    },
+    {
+      "id": "compatibility",
+      "name": "兼容性测试中心",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 133,
+        "differentBytes": 377,
+        "exactPixels": 204667,
+        "exactPercent": 99.93506,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.02495
+      },
+      "equal": 4,
+      "paired": 4,
+      "differentPixelsChangeFrom1324": -399
+    },
+    {
+      "id": "downloads",
+      "name": "下载管理",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 648,
+        "differentBytes": 1761,
+        "exactPixels": 204152,
+        "exactPercent": 99.68359,
+        "maxChannelDifference": 115,
+        "meanAbsoluteChannelDifference": 0.0525
+      },
+      "equal": 3,
+      "paired": 3,
+      "differentPixelsChangeFrom1324": -399
+    },
+    {
+      "id": "ai-workbench",
+      "name": "AI 工作台",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 3943,
+        "differentBytes": 8498,
+        "exactPixels": 200857,
+        "exactPercent": 98.07471,
+        "maxChannelDifference": 131,
+        "meanAbsoluteChannelDifference": 0.14314
+      },
+      "equal": 7,
+      "paired": 7,
+      "differentPixelsChangeFrom1324": -399
+    },
+    {
+      "id": "ai-config",
+      "name": "配置 AI API",
+      "capture": "v1326",
+      "pixels": {
+        "pixels": 204800,
+        "differentPixels": 4962,
+        "differentBytes": 14440,
+        "exactPixels": 199838,
+        "exactPercent": 97.57715,
+        "maxChannelDifference": 143,
+        "meanAbsoluteChannelDifference": 0.25703
+      },
+      "equal": 6,
+      "paired": 6,
+      "differentPixelsChangeFrom1324": -395
+    }
+  ],
+  "sliderDeltas": {
+    "slider/空间超分强度": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "slider/悬浮球透明度": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "slider/悬浮球大小": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "slider/触屏灵敏度": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "slider/触屏死区": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "pixels": 4710400,
+  "exactPixels": 4671311,
+  "differentBytes": 106077,
+  "equal": 180,
+  "paired": 180,
+  "matchedPages": 0,
+  "exactPercent": 99.17016,
+  "meanAbsoluteChannelDifference": 0.08526
+}

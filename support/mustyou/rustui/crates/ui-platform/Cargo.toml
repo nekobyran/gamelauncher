@@ -16,7 +16,7 @@ accessibility = ["dep:accesskit", "dep:accesskit_winit"]
 screen-color-picker = ["dep:windows-sys"]
 window-backdrop = ["dep:windows-sys", "windows-sys/Win32_System_Registry", "windows-sys/Win32_Graphics_Dwm", "windows-sys/Win32_UI_Controls", "windows-sys/Win32_UI_Accessibility"]
 window-chrome = ["native", "dep:windows-sys", "windows-sys/Win32_Graphics_Dwm", "windows-sys/Win32_UI_Controls", "windows-sys/Win32_UI_Shell"]
-webview = ["dep:wry", "dep:webview2-com", "dep:serde", "dep:serde_json", "dep:url"]
+webview = ["dep:wry", "dep:webview2-com", "dep:windows-core", "dep:serde", "dep:serde_json", "dep:url"]
 
 [dependencies]
 ui-render = { path = "../ui-render" }
@@ -57,6 +57,7 @@ web-sys = { version = "=0.3.107", features = ["Window", "Navigator", "Clipboard"
 windows-sys = { version = "=0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 wry = { version = "=0.57.0", optional = true }
 webview2-com = { version = "=0.39.1", optional = true }
+windows-core = { version = "=0.62.2", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 url = { version = "2", optional = true }

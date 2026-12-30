@@ -65,14 +65,15 @@ impl AppNavigationPageStack {
     ) {
         let keys: HashSet<_> = pages.iter().map(|page| page.key.clone()).collect();
         self.rows.retain(|key, _| keys.contains(key));
-        let fade = if self.page_transition == AppNavigationPageTransition::FlutterDesignReference {
+        let slide = self.page_transition == AppNavigationPageTransition::FlutterDesignReference;
+        let fade = if slide {
             REFERENCE_NAVIGATION_CONTENT
         } else {
             AppMotionTokens::fade_for(AppMotionSpeed::Standard)
         };
         for (index, page) in pages.iter().enumerate() {
             let opacity_target = if index == selected { 1.0 } else { 0.0 };
-            let travel_target = if self.page_transition == AppNavigationPageTransition::Fade {
+            let travel_target = if !slide {
                 0.5
             } else if index < selected {
                 0.0
@@ -117,7 +118,7 @@ impl AppNavigationPageStack {
                 entry.opacity_target = opacity_target;
                 entry.opacity.animate_to(opacity_target);
             }
-            if self.page_transition == AppNavigationPageTransition::Fade {
+            if !slide {
                 entry.offset_x_target = 0.5;
                 entry.offset_y_target = 0.5;
                 entry.offset_x.jump_to(0.5);
@@ -193,6 +194,11 @@ impl AppNavigationPageStack {
                 let dx = (motion.offset_x.progress().value - 0.5) * 24.0;
                 let dy = (motion.offset_y.progress().value - 0.5) * 24.0;
                 page_view = page_view.with_translation(dx as f32, dy as f32);
+            } else if self.page_transition == AppNavigationPageTransition::Scale && opacity < 1.0 {
+                let scale = 0.96 + 0.04 * opacity;
+                page_view = page_view.with_scale(
+                    scale, scale, width as f32 * 0.5, height as f32 * 0.5,
+                );
             }
             if index != selected {
                 page_view = page_view

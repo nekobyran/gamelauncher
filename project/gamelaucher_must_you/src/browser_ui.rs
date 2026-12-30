@@ -4,7 +4,16 @@
 //! shared component. This module only connects the component's explicit host
 //! effects and native WebView events to the launcher's Rust services.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+mod panel_view;
+mod panels;
+
+use panels::{BrowserPanels, Panel};
+use rustui::{
+    core::Size,
+    material::Theme,
+    render::{CpuRenderer, Rect},
+};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rustui::{
     core::{ColorRole, Command, Layout, View, Widget},
@@ -30,6 +39,7 @@ pub fn is_browsable_url(raw: &str) -> bool {
 
 pub struct BrowserUi {
     page: AppWebPage,
+    panels: Box<BrowserPanels>,
     service: CatalogService,
     adapter: Option<AppWebPagePlatformAdapter>,
     pending_navigation: Option<Pending<BrowserNavigationResolution>>,
@@ -48,6 +58,7 @@ impl BrowserUi {
         page.controller.mount();
         Self {
             page,
+            panels: Box::new(BrowserPanels::new(&service)),
             service,
             adapter: None,
             pending_navigation: None,
@@ -59,39 +70,53 @@ impl BrowserUi {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.pending_navigation.is_some() || !self.background.is_empty()
+        self.pending_navigation.is_some() || !self.background.is_empty() || self.panels.is_busy()
     }
 
     pub fn address_focused(&self) -> bool {
         self.address_focused
     }
 
-    pub fn view(&mut self, width: f32, height: f32) -> View {
+    pub fn take_import(&mut self) -> Option<Option<String>> {
+        self.panels.import.take()
+    }
+
+    pub fn advance(&mut self, elapsed: Duration, wall: Duration, reduced: bool) -> bool {
+        let changed = self.poll();
+        self.panels
+            .advance(elapsed, wall, reduced, &mut self.page, &self.service)
+            || changed
+    }
+
+    pub fn view(&mut self, width: f32, height: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
         let width = width.max(1.0);
         let height = height.max(1.0);
-        let mut page_view = self.page.view(width);
-        page_view.layout.grow = 1.0;
-        page_view.layout.width = Some(width);
-        let mut children = vec![page_view];
-        if let Some(notice) = &self.notice {
-            children.push(
-                View::new(
-                    "browser-notice",
-                    Widget::Text {
-                        text: notice.clone(),
-                        size: 12.0,
-                        color: ColorRole::OnSurfaceVariant,
-                        heading: false,
-                    },
-                )
-                .with_layout(Layout {
-                    width: Some(width),
-                    padding: 8.0,
-                    ..Layout::default()
-                }),
-            );
-        }
-        View::new(
+        let size = Size::new(width, height);
+        let ready = self.active_view().is_some();
+        let panels = &mut self.panels;
+        panels.reduced = theme.config.reduce_motion;
+        self.page.favorites_enabled = panels.bookmark_ready();
+        let text = if panels.active == Some(Panel::Storage) {
+            None
+        } else {
+            panels.notice.clone().or_else(|| self.notice.clone())
+        };
+        let mut page = self.page.view_with_workspace(width, |slot, chrome| {
+            let area = Size::new(width, (height - chrome).max(1.0));
+            let mut children = vec![slot, panels.status_view(text.as_deref(), width)];
+            if let Some(panel) = panels.active {
+                children.push(panels.overlay(panel, area, theme, font, ready));
+            }
+            View::group("browser-workspace", children).with_layout(Layout {
+                width: Some(width),
+                height: Some(area.height),
+                gap: 0.0,
+                ..Default::default()
+            })
+        });
+        page.layout.grow = 1.0;
+        page.layout.width = Some(width);
+        let base = View::new(
             "browser-page",
             Widget::Surface {
                 color: ColorRole::Surface,
@@ -101,10 +126,10 @@ impl BrowserUi {
         .with_layout(Layout {
             width: Some(width),
             height: Some(height),
-            gap: 0.0,
-            ..Layout::default()
+            ..Default::default()
         })
-        .with_children(children)
+        .with_children([page]);
+        panels.mount_menu(base, size, theme, font)
     }
 
     pub fn handle_command(
@@ -113,6 +138,9 @@ impl BrowserUi {
         command: Command,
         ctx: &mut AppContext,
     ) -> BrowserOutcome {
+        if let Some(outcome) = self.panel_command(&command, window, ctx) {
+            return outcome;
+        }
         let handled = match self.page.handle_command(&command) {
             Ok(handled) => handled,
             Err(_) => {
@@ -136,6 +164,8 @@ impl BrowserUi {
         if self.pending_navigation.is_some() {
             return;
         }
+        self.panels.dismiss();
+        self.panels.notice = None;
         let input = self.page.address().to_string();
         self.notice = None;
         self.pending_navigation = Some(self.service.resolve_browser_input(&input));
@@ -197,6 +227,18 @@ impl BrowserUi {
         let Some(adapter) = self.adapter.as_mut() else {
             return BrowserOutcome::Unchanged;
         };
+        if let WebViewEvent::StorageResult {
+            view,
+            action,
+            result,
+        } = event
+        {
+            return if self.panels.native_result(*view, *action, result) {
+                BrowserOutcome::Changed
+            } else {
+                BrowserOutcome::Unchanged
+            };
+        }
         if let WebViewEvent::CloseRequested { view } = event {
             let active = self.page.controller.active_state().is_some_and(|tab| {
                 let state = tab.borrow();
@@ -214,6 +256,8 @@ impl BrowserUi {
             return BrowserOutcome::Unchanged;
         }
         match event {
+            WebViewEvent::Created { .. } => self.panels.hidden_host = None,
+            WebViewEvent::Closed { view } => self.panels.host_closed(*view),
             WebViewEvent::NavigationFinished { .. } | WebViewEvent::TitleChanged { .. } => {
                 self.record_visit();
             }
@@ -241,6 +285,20 @@ impl BrowserUi {
             self.page.set_address_focused(focused);
             self.address_focused = focused;
         }
+        if self.panels.sync_link_scroll(snapshot) {
+            ctx.request_redraw(window);
+        }
+        let node = |key: &str| snapshot.nodes.iter().find(|n| n.key == key);
+        if let (Some(page), Some(trigger)) = (node("browser-page"), node(AppWebPage::MENU_KEY)) {
+            let x = trigger.bounds.x - page.bounds.x;
+            let y = trigger.bounds.y - page.bounds.y;
+            self.panels.anchor = Rect::new(
+                x.into(),
+                y.into(),
+                (x + trigger.bounds.width).into(),
+                (y + trigger.bounds.height).into(),
+            );
+        }
         if let Some(slot) = snapshot
             .nodes
             .iter()
@@ -259,7 +317,17 @@ impl BrowserUi {
                 self.adapter = Some(AppWebPagePlatformAdapter::new(window, bounds));
             }
         }
-        self.consume_effects(window, ctx)
+        let close = self.consume_effects(window, ctx);
+        // Native child windows draw above RustUI. Suspend presentation while a
+        // launcher panel is in front, keeping the page and its session alive.
+        if let Some(view) = self.active_view() {
+            let covered = self.panels.menu.is_visible() || self.panels.active.is_some();
+            if covered != (self.panels.hidden_host == Some(view)) {
+                ctx.webview_set_visible(window, view, !covered);
+                self.panels.hidden_host = covered.then_some(view);
+            }
+        }
+        close
     }
 
     pub fn dispose(&mut self, window: WindowId, ctx: &mut AppContext) {
@@ -306,11 +374,11 @@ impl BrowserUi {
                             .active_state()
                             .map(|state| state.borrow().title().to_string())
                             .unwrap_or_default();
-                        self.background
-                            .push(service.browser_bookmark_upsert(&url, &title));
+                        self.panels
+                            .saving_bookmark(service.browser_bookmark_upsert(&url, &title));
                     } else {
-                        self.background
-                            .push(service.browser_bookmark_remove_by_url(&url));
+                        self.panels
+                            .saving_bookmark(service.browser_bookmark_remove_by_url(&url));
                     }
                 }
                 AppWebPageEffect::Host { .. } => {
@@ -437,6 +505,10 @@ mod tests {
                     })
                     .to_string()
                 }
+                "browser.bookmark.list" => json!({
+                    "ok": true, "result": {"entries": [], "total": 0}
+                })
+                .to_string(),
                 "browser.history.upsert" => json!({
                     "ok": true,
                     "error": null,
@@ -453,9 +525,137 @@ mod tests {
     }
 
     #[test]
+    fn browser_panels_preserve_the_webview_and_switch_only_the_detail() {
+        use rustui::core::UiTree;
+
+        let service = CatalogService::from_fn(|raw| {
+            let request: Value = serde_json::from_str(raw).unwrap();
+            let result = match request["method"].as_str().unwrap() {
+                "browser.history.list" => json!({
+                    "total": 1, "entries":[{"id":"visit", "title":"History", "url":"https://example.test/a", "host":"example.test"}]
+                }),
+                "browser.bookmark.list" => json!({
+                    "total": 1, "entries":[{"id":"saved", "title":"Saved", "url":"https://example.test/", "host":"example.test"}]
+                }),
+                "browser.download.list" => json!({"total": 0, "tasks": []}),
+                method => panic!("unexpected browser write or navigation: {method}"),
+            };
+            json!({"ok":true, "result":result}).to_string()
+        });
+        let mut ui = BrowserUi::new("https://example.test/".into(), service);
+        let mut ctx = AppContext::default();
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        let theme = Theme::new(Default::default());
+        let reduced = Theme::new(rustui::material::ThemeConfig {
+            reduce_motion: true,
+            ..Default::default()
+        });
+        let click = |ui: &mut BrowserUi, ctx: &mut AppContext, key: &str| {
+            assert!(matches!(
+                ui.handle_command(WindowId(1), Command::Click { key: key.into() }, ctx),
+                BrowserOutcome::Changed
+            ));
+        };
+        let settle = |ui: &mut BrowserUi| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while ui.is_busy() {
+                assert!(std::time::Instant::now() < deadline);
+                ui.advance(Duration::from_millis(40), Duration::from_millis(40), false);
+                std::thread::yield_now();
+            }
+        };
+        settle(&mut ui);
+        assert!(ui.page.controller.is_favorite("https://example.test/"));
+        let mut tree = UiTree::default();
+        tree.reconcile(ui.view(1280.0, 820.0, &theme, &mut font))
+            .unwrap();
+        for (index, key) in [
+            (0, "browser-open-visit"),
+            (1, "browser-remove-saved"),
+            (2, "downloads-import"),
+            (3, "browser-clear-history"),
+        ] {
+            click(&mut ui, &mut ctx, AppWebPage::MENU_KEY);
+            let menu = ui.view(1280.0, 820.0, &theme, &mut font);
+            let pick = format!("browser-actions.menu.0.row.{index}");
+            assert!(contains_key(&menu, &pick));
+            tree.reconcile(menu).unwrap();
+            click(&mut ui, &mut ctx, &pick);
+            let start = ui.view(1280.0, 820.0, &theme, &mut font);
+            assert!(contains_key(&start, AppWebPage::WEBVIEW_SLOT_KEY));
+            tree.reconcile(start).unwrap();
+            if index > 0 {
+                assert!(ui.panels.detail.is_animating());
+                ui.advance(Duration::from_millis(90), Duration::from_millis(90), false);
+                let mid = ui.view(1280.0, 820.0, &theme, &mut font);
+                assert!(contains_key(&mid, "browser-panel-switch"));
+                tree.reconcile(mid).unwrap();
+            }
+            settle(&mut ui);
+            let end = ui.view(1280.0, 820.0, &theme, &mut font);
+            assert!(contains_key(&end, key), "missing {key}");
+            tree.reconcile(end).unwrap();
+        }
+        ui.view(320.0, 560.0, &reduced, &mut font);
+        click(&mut ui, &mut ctx, AppWebPage::MENU_KEY);
+        click(&mut ui, &mut ctx, "browser-actions.menu.0.row.0");
+        let compact = ui.view(320.0, 560.0, &reduced, &mut font);
+        assert!(!ui.panels.detail.is_animating());
+        tree.reconcile(compact).unwrap();
+        assert!(matches!(
+            ui.handle_command(WindowId(1), Command::Back, &mut ctx),
+            BrowserOutcome::Changed
+        ));
+        assert!(ui.panels.active.is_none());
+    }
+
+    #[test]
+    fn browser_history_builds_only_the_scrolled_window() {
+        use crate::resource_catalog_service::BrowserLinkRow;
+        use rustui::core::UiTree;
+
+        let mut ui = BrowserUi::new("https://example.test/".into(), service());
+        ui.panels.active = Some(Panel::History);
+        ui.panels.history.rows = (0..240)
+            .map(|index| BrowserLinkRow {
+                id: format!("visit-{index}"),
+                title: format!("Page {index}"),
+                url: format!("https://example.test/{index}"),
+                host: "example.test".into(),
+            })
+            .collect();
+        let theme = Theme::new(rustui::material::ThemeConfig {
+            reduce_motion: true,
+            ..Default::default()
+        });
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        let mut tree = UiTree::default();
+        let view = ui.view(1280.0, 820.0, &theme, &mut font);
+        assert!(contains_key(&view, "browser-open-visit-0"));
+        assert!(!contains_key(&view, "browser-open-visit-100"));
+        tree.reconcile(view).unwrap();
+        tree.layout(Size::new(1280.0, 820.0), |_, size, _| Size::new(size, 18.0))
+            .unwrap();
+        tree.scroll_node(
+            "browser-history",
+            ui.panels.links_list.row_height as f32 * 100.0,
+        )
+        .unwrap();
+        assert!(ui.panels.sync_link_scroll(&tree.snapshot(1)));
+        let scrolled = ui.view(1280.0, 820.0, &theme, &mut font);
+        assert!(contains_key(&scrolled, "browser-open-visit-100"));
+        assert!(!contains_key(&scrolled, "browser-open-visit-0"));
+    }
+
+    #[test]
     fn standalone_browser_uses_shared_page_without_workspace_tabs() {
         let mut ui = BrowserUi::new("https://example.test/".into(), service());
-        let view = ui.view(1280.0, 820.0);
+        let view = ui.view(
+            1280.0,
+            820.0,
+            &Theme::new(Default::default()),
+            &mut CpuRenderer::new(),
+        );
         assert!(contains_key(&view, "web-page"));
         assert!(contains_key(&view, "web-page:content"));
         assert!(!contains_key(&view, "web-page:tabs"));

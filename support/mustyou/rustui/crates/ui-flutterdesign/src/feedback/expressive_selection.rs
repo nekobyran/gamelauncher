@@ -370,6 +370,14 @@ impl AppRadio {
         .then_some(&self.id)
     }
     pub fn view(&self, key: &str) -> View {
+        let glyph = self.indicator(key, 48.0, 20.0);
+        self.label
+            .control(key, Role::Radio, Some(self.selected), glyph, 48., 40.)
+    }
+
+    /// Use the same animated indicator inside a radio list tile. The tile
+    /// owns the single hit target and accessible name for the complete row.
+    pub(crate) fn indicator(&self, key: &str, slot: f32, diameter: f32) -> View {
         let t = self.dot.progress().clamped() as f32;
         let ink = self.label.idle_ink(self.selected);
         let alpha = if self.label.disabled { 0.38 } else { 1. };
@@ -377,29 +385,29 @@ impl AppRadio {
             format!("{key}.ring"),
             Widget::Surface {
                 color: ink,
-                radius: 10.,
+                radius: diameter * 0.5,
             },
         )
         .with_surface_alpha(0.)
         .with_surface_border(ink, 2., alpha);
-        let mut parts = vec![at(circle, 14., 14., 20., 20.)];
+        let inset = (slot - diameter) * 0.5;
+        let mut parts = vec![at(circle, inset, inset, diameter, diameter)];
         if t > 0. {
             let mut dot = View::new(
                 format!("{key}.dot"),
                 Widget::Surface {
                     color: ink,
-                    radius: 5.,
+                    radius: diameter * 0.25,
                 },
             )
             .with_surface_alpha(alpha);
             if t < 1. {
-                dot = dot.with_scale(t, t, 5., 5.);
+                dot = dot.with_scale(t, t, diameter * 0.25, diameter * 0.25);
             }
-            parts.push(at(dot, 19., 19., 10., 10.));
+            let inset = (slot - diameter * 0.5) * 0.5;
+            parts.push(at(dot, inset, inset, diameter * 0.5, diameter * 0.5));
         }
-        let glyph = View::group(format!("{key}.graphic"), parts);
-        self.label
-            .control(key, Role::Radio, Some(self.selected), glyph, 48., 40.)
+        sized(View::group(format!("{key}.graphic"), parts), slot, slot)
     }
 }
 

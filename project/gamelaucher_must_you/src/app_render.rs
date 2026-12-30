@@ -36,6 +36,7 @@ impl LauncherApp {
             self.scale,
             surface,
             reduce_motion,
+            &self.state.settings.top_route_animation_style,
         )
     }
 
@@ -79,6 +80,13 @@ impl LauncherApp {
             };
         }
         let navigation = &mut self.navigation;
+        // The top route has its own preference. Keep the rail and bottom bar
+        // in place while the shared page stack animates the selected content.
+        navigation.view.page_transition = match self.state.settings.page_switch_animation_style.as_str() {
+            "fade" => AppNavigationPageTransition::Fade,
+            "scale" => AppNavigationPageTransition::Scale,
+            _ => AppNavigationPageTransition::FlutterDesignReference,
+        };
         let selected = section_index(self.state.section);
         let icons = [
             (MaterialIcon::HomeOutlined, MaterialIcon::HomeRounded),
@@ -354,9 +362,6 @@ impl LauncherApp {
         }
     }
     fn pushed_page(&mut self, size: Size, theme: &Theme, reduce_motion: bool) -> Option<View> {
-        if let Some(browser) = self.browser.as_mut() {
-            return Some(browser.view(size.width, size.height));
-        }
         if self.pc_files.is_some() {
             let (width, height) = (size.width, size.height);
             if let Some(ui) = self.pc_files.as_mut() {
@@ -438,7 +443,7 @@ impl LauncherApp {
             return Some(View::group("virtual-controls.missing", []));
         }
         if self.compatibility_lab.is_some()
-            || (self.downloads.is_some() && self.scrape_select.is_none())
+            || ((self.downloads.is_some() || self.browser.is_some()) && self.scrape_select.is_none())
         {
             let (width, height) = (size.width, size.height);
             let base = if let Some(lab) = self.compatibility_lab.as_mut() {
@@ -451,6 +456,8 @@ impl LauncherApp {
                     reduce_motion,
                 );
                 lab.mount_overlay(view, width, height, theme, &mut self.font, reduce_motion)
+            } else if let Some(browser) = self.browser.as_mut() {
+                browser.view(width, height, theme, &mut self.font)
             } else {
                 self.downloads.as_mut().expect("downloads route").view(
                     width,

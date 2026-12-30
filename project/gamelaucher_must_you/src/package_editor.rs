@@ -965,6 +965,23 @@ impl ResolvedPackageSource {
     }
 }
 
+pub(crate) fn selected_game_source(value: &str) -> PackageEditorResult<(PathBuf, fs::FileType)> {
+    let source = absolute_clean(Path::new(value))?;
+    let source_meta = fs::symlink_metadata(&source).map_err(|error| {
+        PackageEditorError::invalid(
+            "source_not_found",
+            format!("游戏来源不存在或不可读取：{}（{error}）", source.display()),
+        )
+    })?;
+    if !(source_meta.is_file() || source_meta.is_dir()) {
+        return Err(PackageEditorError::invalid(
+            "invalid_source",
+            format!("所选来源不是普通文件或目录：{}", source.display()),
+        ));
+    }
+    Ok((source, source_meta.file_type()))
+}
+
 pub fn resolve_package_source(
     source_path: &str,
     package_path: &str,
@@ -983,20 +1000,8 @@ pub fn resolve_package_source(
             "必须提供已解压或已暂存的真实游戏目录",
         ));
     }
-    let source = absolute_clean(Path::new(source_raw))?;
+    let (source, source_meta) = selected_game_source(source_raw)?;
     let package = absolute_clean(Path::new(package_raw))?;
-    let source_meta = fs::symlink_metadata(&source).map_err(|error| {
-        PackageEditorError::invalid(
-            "source_not_found",
-            format!("游戏来源不存在或不可读取：{}（{error}）", source.display()),
-        )
-    })?;
-    if !(source_meta.is_file() || source_meta.is_dir()) {
-        return Err(PackageEditorError::invalid(
-            "invalid_source",
-            format!("所选来源不是普通文件或目录：{}", source.display()),
-        ));
-    }
     let package_meta = fs::symlink_metadata(&package).map_err(|error| {
         PackageEditorError::invalid(
             "missing_package_root",

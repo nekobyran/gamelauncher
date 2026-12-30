@@ -68,6 +68,8 @@ pub enum AppNavigationPageTransition {
     /// Shared same-shell transition, with no page translation.
     #[default]
     Fade,
+    /// Fade retained pages while scaling around the content area, never the navigation rail.
+    Scale,
     /// Reproduce the active FlutterDesign source's directional 12 dp travel.
     /// This mode is intended for measuring that source in a reference profile.
     FlutterDesignReference,
@@ -958,7 +960,7 @@ impl AppAdaptiveNavigationView {
         let mask = self.animation_probe().0;
         let changing = 8 | 32 | 64;
         if !self.viewport.desktop
-            || self.page_transition == AppNavigationPageTransition::FlutterDesignReference
+            || self.page_transition != AppNavigationPageTransition::Fade
             || mask & 64 == 0
             || mask & !changing != 0
         {

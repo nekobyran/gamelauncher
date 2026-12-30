@@ -102,6 +102,8 @@ pub struct AppWebPage {
     /// Shows the workspace tab strip. Flutter's `AppWebPage(showTabs: false)`
     /// uses the same page chrome for a standalone launcher browser.
     pub show_tabs: bool,
+    /// The owner can suspend toggles while shared favorites are being loaded or saved.
+    pub favorites_enabled: bool,
     address: String,
     address_focused: bool,
     address_tab: Option<AppWorkspaceTabIdentity>,
@@ -134,6 +136,7 @@ impl AppWebPage {
             controller,
             tab_bar: AppWorkspaceTabBar::default(),
             show_tabs: true,
+            favorites_enabled: true,
             address: String::new(),
             address_focused: false,
             address_tab: None,
@@ -222,6 +225,11 @@ impl AppWebPage {
     /// Produces a working UiTree. Hosts can replace the basic wrapped tab
     /// actions with `tab_bar`'s custom layout/paint and drag interaction.
     pub fn view(&mut self, width: f32) -> View {
+        self.view_with_workspace(width, |slot, _| slot)
+    }
+
+    /// Keep the shared toolbar and URL entry when hosting a custom browser workspace.
+    pub fn view_with_workspace(&mut self, width: f32, workspace: impl FnOnce(View, f32) -> View) -> View {
         self.sync_address();
         self.tab_bar.allow_tear_off = self.allow_tear_off;
         for tab in self.controller.tabs() {
@@ -323,7 +331,7 @@ impl AppWebPage {
                 } else {
                     MaterialIcon::StarOutline
                 },
-                current.is_none(),
+                current.is_none() || !self.favorites_enabled,
             )
         };
         let more = || compact_button(Self::MENU_KEY, "更多", MaterialIcon::MoreVert, false);
@@ -619,9 +627,11 @@ impl AppWebPage {
                     .with_semantics_excluded(),
             );
         }
-        children.push(AppWebView::from_state("web-page", current));
+        let bottom = if desktop { 0.0 } else { 60.0 };
+        let chrome = children.iter().filter_map(|view| view.layout.height).sum::<f32>() + bottom;
+        children.push(workspace(AppWebView::from_state("web-page", current), chrome));
         if !desktop {
-            children.push(toolbar("web-page:bottom", 60.0, 0.0, vec![address()]));
+            children.push(toolbar("web-page:bottom", bottom, 0.0, vec![address()]));
         }
         View::group("web-page", children).with_layout(Layout {
             gap: 0.0,
@@ -666,7 +676,7 @@ impl AppWebPage {
             "web-page:error-reload" => {
                 AppWebView::new(&self.controller).retry(&mut self.controller);
             }
-            Self::FAVORITE_KEY => {
+            Self::FAVORITE_KEY if self.favorites_enabled => {
                 self.controller.toggle_favorite();
             }
             Self::MENU_KEY => self.menu_open = !self.menu_open,

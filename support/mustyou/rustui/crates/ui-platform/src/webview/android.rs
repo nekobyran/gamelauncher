@@ -284,6 +284,17 @@ impl Manager {
                 }),
                 10 => Some(WebViewEvent::Closed { view: id }),
                 11 if !view.closing => Some(WebViewEvent::CloseRequested { view: id }),
+                12 => Some(WebViewEvent::StorageResult {
+                    view: id,
+                    action: match event.code {
+                        9 => StorageAction::Cache,
+                        10 => StorageAction::Cookies,
+                        11 => StorageAction::SessionCookies,
+                        12 => StorageAction::History,
+                        _ => continue,
+                    },
+                    result: event.first.map_or(Ok(()), Err),
+                }),
                 _ => None,
             };
             let failed_create = event.kind == 3 && event.code == 1;
@@ -308,6 +319,15 @@ impl Manager {
         windows: &HashMap<WindowId, Arc<Window>>,
     ) -> Option<(WindowId, WebViewEvent)> {
         let (window, id, operation) = command.target();
+        if let Command::ClearStorage(_, _, action) = command {
+            return self.execute(command, windows).err().map(|message| {
+                (window, WebViewEvent::StorageResult {
+                    view: id,
+                    action,
+                    result: Err(message),
+                })
+            });
+        }
         match self.execute(command, windows) {
             Ok(()) => None,
             Err(message) => Some((
@@ -420,6 +440,15 @@ impl Manager {
                     Command::Back(..) => self.control(id, 3, None),
                     Command::Forward(..) => self.control(id, 4, None),
                     Command::Stop(..) => self.control(id, 5, None),
+                    Command::ClearStorage(_, _, action) => {
+                        let operation = match action {
+                            StorageAction::Cache => 9,
+                            StorageAction::Cookies => 10,
+                            StorageAction::SessionCookies => 11,
+                            StorageAction::History => 12,
+                        };
+                        self.control(id, operation, None)
+                    }
                     Command::Bounds(_, _, bounds) => {
                         let scale = windows
                             .get(&window)

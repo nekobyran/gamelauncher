@@ -49,17 +49,26 @@ impl PackageEditorUi {
         self.sync_identity();
     }
 
-    pub(super) fn choose_source(&mut self, value: String) {
-        let path = PathBuf::from(&value);
-        if path.is_file()
+    pub(super) fn choose_source(&mut self, value: String, engine: GameEngineType) {
+        // The selected file may have disappeared while the engine step was
+        // open. A stale selection must not silently become its parent folder.
+        let (path, kind) = match crate::package_editor::selected_game_source(&value) {
+            Ok(selected) => selected,
+            Err(error) => {
+                self.message = Some(error.message);
+                return;
+            }
+        };
+        if kind.is_file()
             && path
                 .extension()
                 .is_some_and(|s| s.eq_ignore_ascii_case("zip"))
         {
-            self.archive = Some(path);
+            self.archive = Some((path, engine));
+            self.ask_confirmation();
             return;
         }
-        let directory = if path.is_dir() {
+        let directory = if kind.is_dir() {
             path.clone()
         } else {
             let Some(parent) = path.parent() else {
@@ -68,20 +77,30 @@ impl PackageEditorUi {
             };
             parent.to_owned()
         };
-        let explicit = path.is_file().then(|| {
+        let explicit = kind.is_file().then(|| {
             path.file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned()
         });
-        self.apply_source(value, directory, explicit);
+        self.apply_source(path.to_string_lossy().into_owned(), directory, explicit, engine);
     }
 
-    fn apply_source(&mut self, value: String, directory: PathBuf, explicit: Option<String>) {
+    fn apply_source(
+        &mut self,
+        value: String,
+        directory: PathBuf,
+        explicit: Option<String>,
+        engine: GameEngineType,
+    ) {
+        // Only commit the new engine after selection and any ZIP extraction
+        // succeed. Cancelling an archive must leave the existing job intact.
+        self.engine = engine;
+        self.variant = None;
         self.message = None;
         self.start_file = explicit.unwrap_or_default();
         if !self.title_edited {
-            self.title = title_from_game_path(Path::new(&value));
+            self.title = title_from_game_path(&directory);
         }
         self.source_path = value;
         self.package_path = directory.to_string_lossy().into_owned();
@@ -90,7 +109,7 @@ impl PackageEditorUi {
     }
 
     pub(super) fn extract_archive(&mut self) {
-        let Some(path) = self.archive.take() else {
+        let Some((path, engine)) = self.archive.take() else {
             return;
         };
         let (sender, rx) = mpsc::channel();
@@ -99,7 +118,7 @@ impl PackageEditorUi {
             .name("package-archive".into())
             .spawn(move || {
                 let result = crate::official_game_download::extract_zip_for_import(&path, &storage)
-                    .map(|root| (path.to_string_lossy().into_owned(), root));
+                    .map(|root| (path.to_string_lossy().into_owned(), root, engine));
                 let _ = sender.send(result);
             });
         match job {
@@ -121,7 +140,7 @@ impl PackageEditorUi {
         let job = thread::Builder::new()
             .name("package-entries".into())
             .spawn(move || {
-                let _ = sender.send(package_start_files(&directory, engine));
+                let _ = sender.send(scan_package_source(&directory, engine));
             });
         match job {
             Ok(_) => self.scan = Some(rx),
@@ -138,7 +157,17 @@ impl PackageEditorUi {
             };
             self.unpack = None;
             match result {
-                Ok((source, root)) => self.apply_source(source, root, None),
+                Ok((source, root, engine)) => {
+                    match crate::package_editor::resolve_package_source(&source, &root.to_string_lossy()) {
+                        Ok(paths) => self.apply_source(
+                            paths.selected_game_source_path,
+                            PathBuf::from(paths.selected_game_staging_path),
+                            None,
+                            engine,
+                        ),
+                        Err(error) => self.message = Some(error.message),
+                    }
+                }
                 Err(message) => self.message = Some(message),
             }
             return true;
@@ -154,7 +183,11 @@ impl PackageEditorUi {
         self.scan = None;
         match result {
             Err(message) => self.message = Some(message),
-            Ok(mut candidates) => {
+            Ok(scan) => {
+                let mut candidates = scan.files;
+                if self.variant.is_none() {
+                    self.variant = scan.variant;
+                }
                 let wine = self.engine.uses_wine_compatibility_runtime()
                     && self.target_platform == RuntimePlatform::Android;
                 if wine {

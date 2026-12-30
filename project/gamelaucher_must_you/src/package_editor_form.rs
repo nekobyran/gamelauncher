@@ -154,7 +154,8 @@ impl<'a> Form<'a> {
         avatar: bool,
         expand: Option<bool>,
     ) {
-        self.list_tile(key, title, subtitle, leading, avatar, expand, None);
+        let (tile, height) = self.list_tile(key, title, subtitle, leading, avatar, expand, None);
+        self.push(tile, height);
     }
 
     fn list_tile(
@@ -166,7 +167,7 @@ impl<'a> Form<'a> {
         avatar: bool,
         expand: Option<bool>,
         checked: Option<bool>,
-    ) {
+    ) -> (View, f32) {
         let start = if avatar { 40.0 } else { 24.0 } + TILE_GAP;
         let end = if checked.is_some() {
             if DESKTOP_LAYOUT {
@@ -320,7 +321,7 @@ impl<'a> Form<'a> {
             ));
         }
         let minimum = if DESKTOP_LAYOUT { 32.0 } else { 72.0 };
-        self.push(tile, (th + sh + 2.0 * TILE_PADDING).max(minimum));
+        (tile, (th + sh + 2.0 * TILE_PADDING).max(minimum))
     }
 
     pub fn toggle(
@@ -331,7 +332,8 @@ impl<'a> Form<'a> {
         icon: MaterialIcon,
         checked: bool,
     ) {
-        self.list_tile(key, title, subtitle, icon, false, None, Some(checked));
+        let (tile, height) = self.list_tile(key, title, subtitle, icon, false, None, Some(checked));
+        self.push(tile, height);
     }
 
     pub fn button(&mut self, key: &str, label: &str, icon: MaterialIcon, enabled: bool) {
@@ -628,7 +630,7 @@ impl PackageEditorUi {
             .file_name()
             .and_then(|v| v.to_str())
             .unwrap_or("自动");
-        f.tile(
+        let (mut tile, height) = f.list_tile(
             "package-editor-icon",
             &format!("游戏图标：{name}"),
             description,
@@ -639,7 +641,18 @@ impl PackageEditorUi {
             },
             true,
             None,
+            None,
         );
+        tile.layout.width = Some(f.width);
+        tile.layout.height = Some(height);
+        let icon = self.icon_switch.intrinsic(
+            "package-editor-icon-switch",
+            &self.icon_path,
+            tile,
+            f.width,
+            f.reduce_motion,
+        );
+        f.push(icon, height);
         let label = if self.icon_picker.is_some() { "正在选择" } else { "自定义图标" };
         let pick = if DESKTOP_LAYOUT {
             let mut view = outline_action(
@@ -879,13 +892,38 @@ impl PackageEditorUi {
         } else {
             &self.source_path
         };
-        f.line("package-editor-source-summary", source, false);
+        let summary_format = TextFormat {
+            line_height: Some(16.0 / 12.0),
+            letter_spacing: if DESKTOP_LAYOUT { 0.0 } else { 0.4 },
+            platform_even_leading: true,
+            ..TextFormat::default()
+        };
+        let (summary, summary_height) = crate::game_launcher_layout::fit_lines(
+            f.font,
+            f.theme,
+            source,
+            12.0,
+            f.width,
+            summary_format,
+            3,
+        );
+        f.push(
+            text(
+                "package-editor-source-summary",
+                &summary,
+                12.0,
+                ColorRole::OnSurface,
+                false,
+            )
+            .with_text_format(summary_format),
+            summary_height,
+        );
         f.space(14.0);
         f.button(
             "package-editor-pick-source",
             "选择游戏文件或目录",
             MaterialIcon::FolderOpen,
-            self.unpack.is_none(),
+            self.unpack.is_none() && self.source_picker.is_none(),
         );
         f.space(12.0);
         let current = self.start_file.clone();
@@ -896,7 +934,6 @@ impl PackageEditorUi {
         let items = entries.into_iter().map(|p| (p.clone(), p)).collect();
         let wine = self.engine.uses_wine_compatibility_runtime();
         let searching = self.scan.is_some();
-        let can_pick = !searching && !self.candidates.is_empty();
         f.dropdown(
             self,
             "package-editor-start-file",
@@ -907,14 +944,16 @@ impl PackageEditorUi {
             },
             items,
             (!current.is_empty()).then_some(current.as_str()),
-            if searching {
-                "自动识别中"
-            } else {
-                "未识别到可启动入口"
-            },
-            can_pick,
+            "请选择",
+            !searching,
         );
-        f.line(
+        // Material 3 InputDecorator reserves a 4 dp gap and uses the end
+        // inset on both sides of the helper line, independent of its icon.
+        f.space(4.0);
+        let inset = if DESKTOP_LAYOUT { 14.0 } else { 16.0 };
+        let (hint, height) = label(
+            f.font,
+            f.theme,
             "package-editor-entry-hint",
             if wine {
                 if self.target_platform == RuntimePlatform::Android {
@@ -925,7 +964,21 @@ impl PackageEditorUi {
             } else {
                 "已自动选择当前引擎可消费的最佳入口，可手动更换"
             },
+            (f.width - 2.0 * inset).max(1.0),
+            12.0,
+            16.0,
             false,
+        );
+        f.push(
+            row(
+                "package-editor-entry-helper",
+                [
+                    crate::game_launcher_layout::spacer("package-editor-entry-inset", inset),
+                    hint,
+                ],
+                0.0,
+            ),
+            height,
         );
     }
 
@@ -1054,19 +1107,18 @@ impl PackageEditorUi {
         }
     }
 
-    pub(super) fn mount_confirmation(&self, host: View, width: f32, height: f32) -> View {
-        let mut route = show_app_material_dialog_with_motion(
-            crate::game_launcher_layout::DIALOG_PRESENTATION,
-            true,
-            None,
-            self.motion,
-        );
-        route.apply_app_barrier(false);
+    pub(super) fn mount_confirmation(
+        &self,
+        host: View,
+        width: f32,
+        height: f32,
+        route: &AppMaterialDialogModal,
+    ) -> View {
         let viewport = self.dialog_viewport(width, height);
         let name = self
             .archive
             .as_ref()
-            .and_then(|p| p.file_name())
+            .and_then(|(path, _)| path.file_name())
             .unwrap_or_default()
             .to_string_lossy();
         let actions = vec![

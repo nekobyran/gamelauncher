@@ -194,7 +194,9 @@ impl AppWebPagePlatformAdapter {
                     (*view, AppWebViewHostEvent::Error(error), false)
                 }
             }
-            WebViewEvent::Message { .. } | WebViewEvent::CloseRequested { .. } => return false,
+            WebViewEvent::Message { .. }
+            | WebViewEvent::StorageResult { .. }
+            | WebViewEvent::CloseRequested { .. } => return false,
         };
         let Some(binding) = self.bindings.get(&view).cloned() else {
             return false;

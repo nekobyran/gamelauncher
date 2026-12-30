@@ -3,8 +3,9 @@ use crate::game_launcher_layout::{DIALOG_PRESENTATION, vertical_spacer};
 use rustui::{
     core::{Size, TextFormat},
     flutterdesign::controls::{
-        AppDialogAction, AppDialogViewport, AppMaterialDialog, AppSlider, DialogChildMetrics,
-        show_app_material_dialog,
+        AppDialogAction, AppDialogViewport, AppMaterialDialog, AppMaterialDialogModal,
+        AppMaterialDialogMotion, AppSlider, DialogChildMetrics,
+        show_app_material_dialog_with_motion,
     },
     material::{AppButtonSize, measure_styled},
     render::Size as DrawSize,
@@ -15,6 +16,7 @@ const TITLE: &str = "配置 AI API";
 const NOTE: &str = "密钥通过 Android Keystore / Windows DPAPI 的现有安全通道保存；远程地址仅接受 HTTPS，本机回环地址可使用 HTTP。";
 
 pub(super) struct ConfigDialog {
+    modal: AppMaterialDialogModal,
     draft: AiWorkbenchConfig,
     credential: String,
     delete: bool,
@@ -26,15 +28,20 @@ impl AiWorkbenchUi {
         let Some(dialog) = self.config_dialog.as_mut() else {
             return AiWorkbenchOutcome::Unchanged;
         };
+        if !dialog.modal.blocks_host_input() {
+            return AiWorkbenchOutcome::Unchanged;
+        }
         match command {
-            Command::Back => self.config_dialog = None,
+            Command::Back => {
+                dialog.modal.dismiss();
+            }
             Command::Click { key }
                 if matches!(
                     key.as_str(),
                     "ai-config-back" | "ai-config-cancel" | "ai-config-dismiss"
                 ) =>
             {
-                self.config_dialog = None;
+                dialog.modal.dismiss();
             }
             Command::ChangeText { key, value } => {
                 match key.as_str() {
@@ -80,20 +87,49 @@ impl AiWorkbenchUi {
                         };
                         self.message_is_error = false;
                         self.message = Some(status.into());
-                        self.config_dialog = None;
+                        dialog.modal.dismiss();
                     }
                     Err(error) => dialog.error = Some(error),
                 }
             }
             _ => return AiWorkbenchOutcome::Unchanged,
         }
+        if !dialog.modal.route.is_mounted() {
+            self.config_dialog = None;
+        }
         AiWorkbenchOutcome::Changed
+    }
+
+    pub(super) fn advance_config(
+        &mut self,
+        elapsed: std::time::Duration,
+        reduced: bool,
+    ) -> (bool, bool) {
+        let Some(dialog) = self.config_dialog.as_mut() else {
+            return (false, false);
+        };
+        let changed = dialog.modal.is_animating();
+        dialog.modal.reduce_motion = reduced;
+        dialog.modal.advance(elapsed.as_secs_f64());
+        let busy = dialog.modal.is_animating();
+        if !dialog.modal.route.is_mounted() {
+            self.config_dialog = None;
+        }
+        (changed, busy)
     }
 }
 
 impl ConfigDialog {
-    pub(super) fn new(config: &AiWorkbenchConfig) -> Self {
+    pub(super) fn new(config: &AiWorkbenchConfig, reduced: bool) -> Self {
+        let mut modal = show_app_material_dialog_with_motion(
+            DIALOG_PRESENTATION,
+            reduced,
+            Some("ai-config-open".into()),
+            AppMaterialDialogMotion::FlutterDesign,
+        );
+        modal.apply_app_barrier(false);
         Self {
+            modal,
             draft: config.clone(),
             credential: String::new(),
             delete: false,
@@ -134,10 +170,7 @@ impl ConfigDialog {
         font: &mut CpuRenderer,
         saved: bool,
     ) -> View {
-        let mut modal =
-            show_app_material_dialog(DIALOG_PRESENTATION, true, Some("ai-config-open".into()));
-        modal.apply_app_barrier(false);
-        modal.route.mobile_radius = 20.0;
+        let modal = &self.modal;
         let Size { width, height } = viewport.size;
         let preferred = 560.0 + 48.0;
         let probe = modal
@@ -146,8 +179,9 @@ impl ConfigDialog {
         let inner = (probe.body.width() as f32 - 48.0).max(1.0);
         let (content, content_height) = self.form(inner, theme, font, saved);
         let (size, line) = if DESKTOP_LAYOUT {
-            // Segoe UI and YaHei contribute opposite edges of this mixed title.
-            (20.0, 29.0)
+            // Use the same 28 dp heading as the package dialog. The mixed
+            // Segoe UI / YaHei paragraph can still occupy a taller slot.
+            (20.0, 28.0)
         } else {
             (24.0, 32.0)
         };
@@ -155,8 +189,9 @@ impl ConfigDialog {
             weight: if DESKTOP_LAYOUT { 600.0 } else { 400.0 },
             ..style(size, line)
         };
-        let title_height =
-            measure_styled(font, theme, TITLE, size, Some(inner), Some(title_style)).height;
+        let title_height = measure_styled(font, theme, TITLE, size, Some(inner), Some(title_style))
+            .height
+            .max(if DESKTOP_LAYOUT { 29.0 } else { line });
         let title = text("ai-config-title", TITLE, size, ColorRole::OnSurface, true)
             .with_text_format(title_style);
         let actions = vec![

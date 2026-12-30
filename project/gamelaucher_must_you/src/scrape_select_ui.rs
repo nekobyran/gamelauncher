@@ -71,6 +71,7 @@ pub struct ScrapeSelectUi {
     apply_sender: Sender<ApplyResult>,
     apply_receiver: Option<Receiver<ApplyResult>>,
     covers: CoverLoader,
+    preview_switch: crate::game_launcher_layout::ContentSwitcher,
 }
 
 impl ScrapeSelectUi {
@@ -98,6 +99,7 @@ impl ScrapeSelectUi {
             apply_sender,
             apply_receiver: None,
             covers: CoverLoader::new(),
+            preview_switch: crate::game_launcher_layout::ContentSwitcher::section(),
         })
     }
 
@@ -121,11 +123,16 @@ impl ScrapeSelectUi {
             apply_sender,
             apply_receiver: None,
             covers: CoverLoader::new(),
+            preview_switch: crate::game_launcher_layout::ContentSwitcher::section(),
         }
     }
 
     pub fn is_busy(&self) -> bool {
-        self.loading || self.applying || self.covers.is_busy()
+        self.loading || self.applying || self.covers.is_busy() || self.preview_switch.is_animating()
+    }
+
+    pub fn advance(&mut self, elapsed: std::time::Duration, reduced: bool) -> bool {
+        self.preview_switch.advance(elapsed, reduced)
     }
 
     pub fn poll(&mut self, state: &mut AppState) -> ScrapePoll {
@@ -310,7 +317,7 @@ impl ScrapeSelectUi {
                     .view(),
             )
             .view(body_width, body_height, theme, font)
-        } else if body_width >= 760.0 {
+        } else if body_width >= 840.0 {
             self.expanded_layout(body_width, body_height, scale_factor, theme, font)
         } else {
             self.compact_layout(body_width, body_height, scale_factor)
@@ -403,14 +410,14 @@ impl ScrapeSelectUi {
     }
 
     fn expanded_layout(
-        &self,
+        &mut self,
         width: f32,
         height: f32,
         scale_factor: f64,
         theme: &Theme,
         font: &mut CpuRenderer,
     ) -> View {
-        let left_width = 420.0_f32.min((width * 0.45).max(320.0));
+        let left_width = 420.0;
         let tiles: Vec<View> = self
             .candidates
             .iter()
@@ -422,6 +429,12 @@ impl ScrapeSelectUi {
         let list = scroll_list("scrape-select-expanded-list", left_width, height, tiles);
         let preview_width = (width - left_width - 24.0).max(240.0);
         let preview = self.preview(preview_width, height, scale_factor, theme, font);
+        let id = self.selected.and_then(|index| self.candidates.get(index))
+            .map_or("scrape-preview-empty", |item| item.source_id.as_deref().unwrap_or(&item.title));
+        let preview = self.preview_switch.view(
+            "scrape-preview-switch", id, preview, rustui::core::Size::new(preview_width, height),
+            theme.config.reduce_motion,
+        );
         View::group("scrape-select-expanded-layout", [list, preview]).with_layout(Layout {
             direction: Direction::Row,
             width: Some(width),

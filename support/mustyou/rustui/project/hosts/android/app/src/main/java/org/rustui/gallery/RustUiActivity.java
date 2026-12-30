@@ -39,6 +39,7 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebMessage;
@@ -333,6 +334,9 @@ public class RustUiActivity extends NativeActivity {
     public void controlRustUiWebView(long token, long id, int operation, String payload) {
         runOnUiThread(new Runnable() { @Override public void run() {
             if (webViews != null && webViews.token == token) webViews.control(id, operation, payload);
+            else if (operation >= 9 && operation <= 12) {
+                nativeWebViewEvent(token, id, 12, operation, "Android WebView provider is unavailable", null);
+            }
             else {
                 int code = operation == 6 ? 9 : operation == 7 ? 10 : operation == 8 ? 11 : operation + 1;
                 nativeWebViewEvent(token, id, 3, code, "Android WebView provider is unavailable", null);
@@ -904,8 +908,12 @@ public class RustUiActivity extends NativeActivity {
 
         void control(long id, int operation, String payload) {
             Panel panel = panels.get(id);
-            if (panel == null) { nativeWebViewEvent(token, id, 3, operation + 1, "WebView is unavailable", null); return; }
+            if (operation >= 9 && operation <= 12) {
+                clearStorage(id, panel, operation);
+                return;
+            }
             try {
+                if (panel == null) throw new IllegalStateException("WebView is unavailable");
                 switch (operation) {
                     case 1:
                         if (panel.origin != null && !sameOrigin(payload, panel.origin))
@@ -928,6 +936,35 @@ public class RustUiActivity extends NativeActivity {
             } catch (RuntimeException | LinkageError error) {
                 int code = operation == 6 ? 9 : operation == 7 ? 10 : operation == 8 ? 11 : operation + 1;
                 nativeWebViewEvent(token, id, 3, code, webViewError(error), null);
+            }
+        }
+
+        private void clearStorage(long id, Panel panel, int operation) {
+            try {
+                if (panel == null) throw new IllegalStateException("WebView is unavailable");
+                switch (operation) {
+                    case 9:
+                        panel.web.clearCache(true);
+                        break;
+                    case 10:
+                    case 11:
+                        // A false callback means there were no matching cookies to remove.
+                        ValueCallback<Boolean> done = removed ->
+                                nativeWebViewEvent(token, id, 12, operation, null, null);
+                        CookieManager cookies = CookieManager.getInstance();
+                        if (operation == 10) cookies.removeAllCookies(done);
+                        else cookies.removeSessionCookies(done);
+                        return;
+                    case 12:
+                        panel.web.clearHistory();
+                        history(panel);
+                        break;
+                    default:
+                        throw new IllegalArgumentException("Unknown storage operation");
+                }
+                nativeWebViewEvent(token, id, 12, operation, null, null);
+            } catch (RuntimeException | LinkageError error) {
+                nativeWebViewEvent(token, id, 12, operation, webViewError(error), null);
             }
         }
 

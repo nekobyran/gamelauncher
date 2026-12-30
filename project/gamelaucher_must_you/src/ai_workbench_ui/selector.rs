@@ -159,12 +159,13 @@ impl AiWorkbenchUi {
     }
 
     pub fn advance(&mut self, elapsed: std::time::Duration, reduce: bool) -> (bool, bool) {
+        let (config_changed, config_busy) = self.advance_config(elapsed, reduce);
         let menu = &mut self.selector.menu;
         let changed = menu.is_animating();
         if changed {
             menu.advance(elapsed.as_secs_f64(), reduce);
         }
-        (changed, menu.is_animating())
+        (changed || config_changed, menu.is_animating() || config_busy)
     }
 
     pub(super) fn handle_selector(

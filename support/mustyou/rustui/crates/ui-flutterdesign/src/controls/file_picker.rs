@@ -113,7 +113,7 @@ impl AppFilePickerMotion {
             self.at_dismissal = false;
             self.response.redirect(self.visible, true);
             self.position = if self.visible {
-                self.motion.duration()
+                self.motion.duration_for(self.desktop, true)
             } else {
                 Duration::ZERO
             };
@@ -148,11 +148,18 @@ impl AppFilePickerMotion {
             return;
         }
         if !elapsed.is_zero() {
+            let elapsed = if self.visible {
+                elapsed
+            } else {
+                let enter = self.motion.duration_for(self.desktop, true);
+                let exit = self.motion.duration_for(self.desktop, false);
+                elapsed.mul_f64(enter.as_secs_f64() / exit.as_secs_f64())
+            };
             self.at_dismissal = !self.visible && elapsed == self.position;
             self.position = if self.visible {
                 self.position
                     .saturating_add(elapsed)
-                    .min(self.motion.duration())
+                    .min(self.motion.duration_for(self.desktop, true))
             } else {
                 self.position.saturating_sub(elapsed)
             };
@@ -160,7 +167,7 @@ impl AppFilePickerMotion {
     }
 
     fn progress(&self) -> f64 {
-        self.position.as_secs_f64() / self.motion.duration().as_secs_f64()
+        self.position.as_secs_f64() / self.motion.duration_for(self.desktop, true).as_secs_f64()
     }
 
     /// Flutter paints the zero-opacity dismissal frame and removes the route
@@ -174,7 +181,7 @@ impl AppFilePickerMotion {
             return self.response.moving();
         }
         if self.visible {
-            self.position < self.motion.duration()
+            self.position < self.motion.duration_for(self.desktop, true)
         } else {
             !self.position.is_zero()
         }
@@ -186,6 +193,10 @@ impl AppFilePickerMotion {
     pub fn spatial(&self) -> f64 {
         if self.motion == AppMaterialDialogMotion::Spatial {
             self.response.spatial()
+        } else if self.motion == AppMaterialDialogMotion::FlutterDesign {
+            self.motion
+                .design_frame(self.progress(), self.desktop, self.visible)
+                .1
         } else {
             self.motion.spatial_at(self.progress())
         }
@@ -193,6 +204,10 @@ impl AppFilePickerMotion {
     pub fn opacity(&self) -> f32 {
         flutter_fade_opacity(if self.motion == AppMaterialDialogMotion::Spatial {
             self.response.opacity()
+        } else if self.motion == AppMaterialDialogMotion::FlutterDesign {
+            self.motion
+                .design_frame(self.progress(), self.desktop, self.visible)
+                .0
         } else {
             self.motion.opacity_at(self.progress(), self.desktop)
         })

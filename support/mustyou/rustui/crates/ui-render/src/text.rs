@@ -539,6 +539,12 @@ impl TextEngine {
             builder.push_default(StyleProperty::FontSize(style.size));
             builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
             builder.push_default(StyleProperty::LetterSpacing(style.letter_spacing));
+            // SkParagraph breaks an overlong word at cluster boundaries
+            // instead of allowing it to overlap the next control.
+            // https://github.com/google/skia/blob/main/modules/skparagraph/src/TextWrapper.cpp
+            if width.is_some() {
+                builder.push_default(StyleProperty::OverflowWrap(parley::OverflowWrap::BreakWord));
+            }
             if let Some(height) = style.line_height {
                 builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
                     height,

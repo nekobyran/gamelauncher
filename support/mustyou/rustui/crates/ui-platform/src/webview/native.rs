@@ -21,6 +21,20 @@ struct View {
 
 type Navigation = Rc<RefCell<Option<(u64, String)>>>;
 
+fn clear_profile_cookies(webview: &WebView) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2;
+    use windows_core::Interface;
+
+    let core = webview.webview().cast::<ICoreWebView2_2>().map_err(|error| error.to_string())?;
+    // SAFETY: the WebView is alive on its owning UI thread. Both calls use
+    // the current WebView2 profile and do not expose cookie data to Rust.
+    unsafe {
+        core.CookieManager()
+            .and_then(|manager| manager.DeleteAllCookies())
+            .map_err(|error| error.to_string())
+    }
+}
+
 pub(crate) struct Manager {
     views: HashMap<WebViewId, View>,
     events: Rc<RefCell<Vec<(WindowId, WebViewEvent)>>>,
@@ -367,7 +381,21 @@ impl Manager {
         windows: &HashMap<WindowId, Arc<Window>>,
     ) -> Option<(WindowId, WebViewEvent)> {
         let (window, id, operation) = command.target();
+        let storage = match &command {
+            Command::ClearStorage(_, _, action) => Some(*action),
+            _ => None,
+        };
         let result = self.execute(command, windows);
+        if let Some(action) = storage {
+            return Some((
+                window,
+                WebViewEvent::StorageResult {
+                    view: id,
+                    action,
+                    result: result.map(|_| ()),
+                },
+            ));
+        }
         match result {
             Ok(Some(event)) => Some((window, event)),
             Ok(None) => None,
@@ -536,6 +564,12 @@ impl Manager {
                 start_navigation(&view.navigation, || view.webview.load_url(&url))
             }
             Command::Reload(..) => start_navigation(&view.navigation, || view.webview.reload()),
+            Command::ClearStorage(_, _, StorageAction::Cookies) => {
+                return clear_profile_cookies(&view.webview).map(|()| None);
+            }
+            Command::ClearStorage(..) => {
+                return Err("当前 Windows 宿主不支持此清理操作".into());
+            }
             Command::Back(..) => start_navigation(&view.navigation, || view.webview.go_back()),
             Command::Forward(..) => {
                 start_navigation(&view.navigation, || view.webview.go_forward())

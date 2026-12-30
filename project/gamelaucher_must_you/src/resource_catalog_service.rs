@@ -13,6 +13,7 @@ use std::{
     thread,
 };
 
+use gamelaucher_core::browser_state::MAX_PAGE_LIMIT;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -329,6 +330,14 @@ pub struct BrowserNavigationResolution {
     pub fallback_url: Option<String>,
     #[serde(default)]
     pub display_host: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct BrowserLinkRow {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    pub host: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -700,49 +709,77 @@ impl CatalogService {
         )
     }
 
-    pub fn browser_bookmark_remove_by_url(&self, url: &str) -> Pending<Value> {
-        let dispatch = Arc::clone(&self.dispatch);
-        let storage_root = self.storage_root.clone();
-        let url = url.to_string();
-        let (sender, receiver) = mpsc::channel();
-        let worker_sender = sender.clone();
-        let started = thread::Builder::new()
-            .name("gamelauncher-browser-bookmark-remove".into())
-            .spawn(move || {
-                let result = perform(
-                    dispatch.as_ref(),
-                    "browser.bookmark.list",
-                    json!({ "query": url }),
-                    storage_root.as_deref(),
-                )
-                .and_then(|value| {
-                    let ids = value
-                        .get("entries")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|entry| entry.get("id").and_then(Value::as_str))
-                        .map(str::to_string)
-                        .collect::<Vec<_>>();
-                    if ids.is_empty() {
-                        return Ok(json!({ "removed": 0 }));
-                    }
-                    perform(
-                        dispatch.as_ref(),
-                        "browser.bookmark.remove",
-                        json!({ "ids": ids }),
-                        storage_root.as_deref(),
-                    )
-                });
-                let _ = worker_sender.send(result);
-            });
-        if let Err(error) = started {
-            let _ = sender.send(Err(CatalogFailure::new(
-                "worker_start_failed",
-                format!("无法启动收藏请求：{error}"),
-            )));
+    fn browser_links<T: Send + 'static>(
+        &self,
+        method: &'static str,
+        mut arguments: Value,
+        finish: impl FnOnce(Vec<BrowserLinkRow>) -> Result<T, CatalogFailure> + Send + 'static,
+    ) -> Pending<T> {
+        #[derive(Deserialize)]
+        struct Page {
+            total: usize,
+            entries: Vec<BrowserLinkRow>,
         }
-        Pending { receiver }
+
+        let service = self.clone();
+        arguments["limit"] = json!(MAX_PAGE_LIMIT);
+        self.spawn(method, arguments.clone(), move |mut value| {
+            let mut rows = Vec::new();
+            loop {
+                let page: Page = serde_json::from_value(value).map_err(decode_failure)?;
+                if page.entries.is_empty() {
+                    break;
+                }
+                rows.extend(page.entries);
+                if rows.len() >= page.total {
+                    break;
+                }
+                arguments["offset"] = json!(rows.len());
+                value = perform(
+                    service.dispatch.as_ref(),
+                    method,
+                    arguments.clone(),
+                    service.storage_root.as_deref(),
+                )?;
+            }
+            finish(rows)
+        })
+    }
+
+    pub fn browser_history_list(&self) -> Pending<Vec<BrowserLinkRow>> {
+        self.browser_links("browser.history.list", json!({}), Ok)
+    }
+
+    pub fn browser_bookmark_list(&self) -> Pending<Vec<BrowserLinkRow>> {
+        self.browser_links("browser.bookmark.list", json!({}), Ok)
+    }
+
+    pub fn browser_history_clear(&self) -> Pending<Value> {
+        self.spawn("browser.history.clear", json!({}), Ok)
+    }
+
+    pub fn browser_session_clear(&self) -> Pending<Value> {
+        self.spawn("browser.session.clear", json!({}), Ok)
+    }
+
+    pub fn browser_bookmark_remove(&self, id: &str) -> Pending<Value> {
+        self.spawn("browser.bookmark.remove", json!({ "ids": [id] }), Ok)
+    }
+
+    pub fn browser_bookmark_remove_by_url(&self, url: &str) -> Pending<Value> {
+        let service = self.clone();
+        let url = url.to_owned();
+        self.browser_links("browser.bookmark.list", json!({ "query": url }), move |rows| {
+            let Some(row) = rows.into_iter().find(|row| row.url == url) else {
+                return Ok(json!({ "removed": 0 }));
+            };
+            perform(
+                service.dispatch.as_ref(),
+                "browser.bookmark.remove",
+                json!({ "ids": [row.id] }),
+                service.storage_root.as_deref(),
+            )
+        })
     }
 
     pub fn browser_downloads(&self) -> Pending<Vec<BrowserDownloadRow>> {
@@ -1098,6 +1135,42 @@ pub fn merge_records(
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn bookmark_removal_ignores_fuzzy_matches_and_checks_later_pages() {
+        for exact in [false, true] {
+            let service = CatalogService::from_fn(move |request| {
+                let request: Value = serde_json::from_str(request).unwrap();
+                let args = &request["arguments"];
+                let result = match request["method"].as_str().unwrap() {
+                    "browser.bookmark.list" => {
+                        let target = "https://example.org/item";
+                        assert_eq!(args["query"], target);
+                        let (id, url) = if args["offset"].is_null() {
+                            ("other", "https://example.org/item2")
+                        } else {
+                            assert_eq!(args["offset"], 1);
+                            ("exact", target)
+                        };
+                        json!({
+                            "total": if exact { 2 } else { 1 },
+                            "entries": [{"id": id, "url": url, "title": target, "host": "example.org"}]
+                        })
+                    }
+                    "browser.bookmark.remove" => {
+                        assert!(exact);
+                        assert_eq!(args["ids"], json!(["exact"]));
+                        json!({ "removed": 1 })
+                    }
+                    method => panic!("unexpected method {method}"),
+                };
+                json!({ "ok": true, "result": result }).to_string()
+            });
+            let pending = service.browser_bookmark_remove_by_url("https://example.org/item");
+            let result = pending.receiver.recv().unwrap().unwrap();
+            assert_eq!(result["removed"], u8::from(exact));
+        }
+    }
 
     fn record(provider: &str, id: &str, title: &str, url: &str) -> CatalogRecord {
         CatalogRecord {

@@ -8,6 +8,7 @@ use gamelaucher_core::score_windows_start_candidate;
 use walkdir::WalkDir;
 
 use super::{GameEngineType, IGNORED_DIRECTORIES, is_relevant_game_file};
+use crate::package_editor::GameRuntimeVariant;
 
 // WindowsStartFileResolver excludes these entirely, even when the native
 // launch score only demotes a utility relative to other executables.
@@ -82,10 +83,15 @@ pub(super) fn matches_engine(name: &str, engine: GameEngineType) -> bool {
     }
 }
 
-pub(crate) fn package_start_files(
+pub(crate) struct PackageSourceScan {
+    pub files: Vec<String>,
+    pub variant: Option<GameRuntimeVariant>,
+}
+
+pub(crate) fn scan_package_source(
     root: &Path,
     engine: GameEngineType,
-) -> Result<Vec<String>, String> {
+) -> Result<PackageSourceScan, String> {
     let mut inventory = Vec::new();
     let mut candidates = Vec::new();
     let mut shortcuts = Vec::new();
@@ -189,7 +195,69 @@ pub(crate) fn package_start_files(
     }
     candidates.sort_unstable();
     candidates.dedup();
-    Ok(candidates.into_iter().map(|(_, path)| path).collect())
+    let variant = match engine {
+        GameEngineType::Renpy => renpy_variant(root).map_err(|error| error.to_string())?,
+        GameEngineType::RpgRgss => rgss_variant(&inventory),
+        _ => None,
+    };
+    Ok(PackageSourceScan {
+        files: candidates.into_iter().map(|(_, path)| path).collect(),
+        variant,
+    })
+}
+
+// GameDirectoryScanner.detectRuntimeVariant only refines the user's chosen
+// engine. Use the same evidence order as the original package picker.
+fn renpy_variant(root: &Path) -> std::io::Result<Option<GameRuntimeVariant>> {
+    let script = root.join("game/script_version.txt");
+    if script.try_exists()? {
+        let version = fs::read_to_string(script)?;
+        let major = version
+            .split(|c: char| !c.is_ascii_digit())
+            .find(|part| !part.is_empty())
+            .and_then(|part| part.parse::<u32>().ok());
+        match major {
+            Some(7) => return Ok(Some(GameRuntimeVariant::Renpy7)),
+            Some(8..) => return Ok(Some(GameRuntimeVariant::Renpy8)),
+            _ => {}
+        }
+    }
+    let lib = root.join("lib");
+    if !lib.is_dir() {
+        return Ok(None);
+    }
+    let (mut py2, mut py3) = (false, false);
+    for item in fs::read_dir(lib)? {
+        let item = item?;
+        if item.file_type()?.is_dir() {
+            let name = item.file_name().to_string_lossy().to_ascii_lowercase();
+            py2 |= name.starts_with("py2-");
+            py3 |= name.starts_with("py3-");
+        }
+    }
+    Ok(match (py2, py3) {
+        (true, false) => Some(GameRuntimeVariant::Renpy7),
+        (false, true) => Some(GameRuntimeVariant::Renpy8),
+        _ => None,
+    })
+}
+
+fn rgss_variant(files: &[String]) -> Option<GameRuntimeVariant> {
+    if files.iter().any(|file| file == "mkxp.json") {
+        return Some(GameRuntimeVariant::MkxpZ);
+    }
+    [
+        (".rgss3a", GameRuntimeVariant::RgssVxAce),
+        (".rgss2a", GameRuntimeVariant::RgssVx),
+        (".rgssad", GameRuntimeVariant::RgssXp),
+    ]
+    .into_iter()
+    .find_map(|(suffix, variant)| {
+        files
+            .iter()
+            .any(|file| !file.contains('/') && file.ends_with(suffix))
+            .then_some(variant)
+    })
 }
 
 // GameDirectoryScanner gives recognized narrative exports and complete RPG Maker

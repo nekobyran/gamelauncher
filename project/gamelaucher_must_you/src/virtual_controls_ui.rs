@@ -119,6 +119,7 @@ pub struct VirtualControlsUi {
     element_rects: Vec<(String, Rect)>,
     dragging: Option<(String, f64, f64)>,
     selected_profile: Option<String>,
+    profile_switch: crate::game_launcher_layout::ContentSwitcher,
 }
 
 enum Screen {
@@ -145,6 +146,7 @@ impl VirtualControlsUi {
             element_rects: Vec::new(),
             dragging: None,
             selected_profile: None,
+            profile_switch: crate::game_launcher_layout::ContentSwitcher::section(),
         };
         ui.reload();
         ui.sync_selected_profile();
@@ -585,6 +587,7 @@ impl VirtualControlsUi {
         } else {
             elapsed
         };
+        self.profile_switch.advance(elapsed, reduce_motion);
         let mut closed = false;
         if let Some(dialog) = &mut self.dialog {
             dialog.reduce_motion = reduce_motion;
@@ -603,7 +606,8 @@ impl VirtualControlsUi {
     }
 
     pub fn is_animating(&self) -> bool {
-        self.dialog.is_some()
+        self.profile_switch.is_animating()
+            || self.dialog.as_ref().is_some_and(AppMaterialDialogModal::is_animating)
             || self
                 .macro_editor
                 .as_ref()
@@ -887,7 +891,7 @@ impl VirtualControlsUi {
     }
 
     fn profiles_view(
-        &self,
+        &mut self,
         width: f32,
         height: f32,
         theme: &Theme,
@@ -908,7 +912,7 @@ impl VirtualControlsUi {
         if let Some(message) = &self.message {
             children.push(message_banner("virtual-controls.message", message));
         }
-        if width >= 840.0 {
+        if content_width >= 840.0 {
             let selected = self
                 .profiles
                 .iter()
@@ -947,6 +951,10 @@ impl VirtualControlsUi {
                     empty
                 }
             };
+            let id = selected.map_or("virtual-profiles-empty", |profile| profile.id.as_str());
+            let detail = self.profile_switch.intrinsic(
+                "virtual-profiles-switch", id, detail, detail_width, reduce_motion,
+            );
             children.push(
                 View::group("virtual-profiles-landscape", [list, detail]).with_layout(Layout {
                     width: Some(content_width),

@@ -54,8 +54,21 @@ pub enum BridgeResponse {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageAction {
+    Cache,
+    Cookies,
+    SessionCookies,
+    History,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum WebViewEvent {
+    StorageResult {
+        view: WebViewId,
+        action: StorageAction,
+        result: Result<(), String>,
+    },
     Created {
         view: WebViewId,
     },
@@ -109,6 +122,7 @@ pub(crate) enum Command {
     Back(WindowId, WebViewId),
     Forward(WindowId, WebViewId),
     Stop(WindowId, WebViewId),
+    ClearStorage(WindowId, WebViewId, StorageAction),
     Bounds(WindowId, WebViewId, Bounds),
     Visible(WindowId, WebViewId, bool),
     Evaluate(WindowId, WebViewId, String),
@@ -167,6 +181,19 @@ impl AppContext {
         self.commands
             .push(crate::Command::WebView(Command::Stop(window, view)));
     }
+    /// Call only in response to an explicit user request. Cookies and cache
+    /// can be shared by all WebViews in the application profile.
+    pub fn webview_clear_storage(
+        &mut self,
+        window: WindowId,
+        view: WebViewId,
+        action: StorageAction,
+    ) {
+        self.commands.push(crate::Command::WebView(Command::ClearStorage(
+            window, view, action,
+        )));
+    }
+
     pub fn webview_set_bounds(&mut self, window: WindowId, view: WebViewId, bounds: Bounds) {
         self.commands.push(crate::Command::WebView(Command::Bounds(
             window, view, bounds,
@@ -212,6 +239,7 @@ impl Command {
             Self::Back(window, view) => (*window, *view, "back"),
             Self::Forward(window, view) => (*window, *view, "forward"),
             Self::Stop(window, view) => (*window, *view, "stop"),
+            Self::ClearStorage(window, view, _) => (*window, *view, "clear_storage"),
             Self::Bounds(window, view, _) => (*window, *view, "bounds"),
             Self::Visible(window, view, _) => (*window, *view, "visibility"),
             Self::Evaluate(window, view, _) => (*window, *view, "evaluate"),
@@ -260,6 +288,13 @@ impl Manager {
         _windows: &HashMap<WindowId, Arc<Window>>,
     ) -> Option<(WindowId, WebViewEvent)> {
         let (window, view, operation) = command.target();
+        if let Command::ClearStorage(_, _, action) = command {
+            return Some((window, WebViewEvent::StorageResult {
+                view,
+                action,
+                result: Err("当前平台不支持清理 WebView 数据".into()),
+            }));
+        }
         Some((window, WebViewEvent::Error { view, operation, message: "native WebView is unavailable on this target or the webview feature is disabled".into() }))
     }
 }

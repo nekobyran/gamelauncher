@@ -45,7 +45,9 @@ use time::OffsetDateTime;
 
 use crate::{
     game_launcher_layout::{DESKTOP_LAYOUT, MaterialButton},
-    game_source_picker_ui::{GameSourcePickerOutcome, GameSourcePickerUi, package_start_files},
+    game_source_picker_ui::{
+        GameSourcePickerOutcome, GameSourcePickerUi, PackageSourceScan, scan_package_source,
+    },
     package_editor::{
         AndroidAbi, AndroidPackageCustomization, DirectPackageCustomization, GameEngineType,
         GameRuntimeVariant, PackageGameEditorResult, PackageHost, RuntimePlatform,
@@ -73,18 +75,24 @@ struct EditorDropdown {
     trigger: Rect,
 }
 
+struct Confirmation {
+    modal: AppMaterialDialogModal,
+    accepted: bool,
+}
+
 pub struct PackageEditorUi {
     pub(super) system_insets: rustui::platform::AndroidSystemInsets,
     modal: AppMaterialDialogModal,
     motion: AppMaterialDialogMotion,
     source_picker: Option<GameSourcePickerUi>,
     keymap_editor: Option<crate::virtual_controls_ui::VirtualControlsUi>,
-    archive: Option<PathBuf>,
-    unpack: Option<Receiver<Result<(String, PathBuf), String>>>,
+    archive: Option<(PathBuf, GameEngineType)>,
+    confirmation: Option<Box<Confirmation>>,
+    unpack: Option<Receiver<Result<(String, PathBuf, GameEngineType), String>>>,
     dialog_bounds: Rect,
     outside_pressed: bool,
     candidates: Vec<String>,
-    scan: Option<Receiver<Result<Vec<String>, String>>>,
+    scan: Option<Receiver<Result<PackageSourceScan, String>>>,
     title_edited: bool,
     id_edited: bool,
     advanced: bool,
@@ -113,6 +121,7 @@ pub struct PackageEditorUi {
     icon_picker_sender: Sender<FilePickerReply>,
     icon_picker_receiver: Receiver<FilePickerReply>,
     icon_picker_motion: AppFilePickerMotion,
+    icon_switch: crate::game_launcher_layout::ContentSwitcher,
     pending_icon_picker_requests: usize,
     viewport: Rect,
     last_job: Option<PackageJobSpec>,
@@ -162,6 +171,7 @@ impl PackageEditorUi {
             source_picker: None,
             keymap_editor: None,
             archive: None,
+            confirmation: None,
             unpack: None,
             dialog_bounds: Rect::new(0., 0., 0., 0.),
             outside_pressed: false,
@@ -194,6 +204,7 @@ impl PackageEditorUi {
             message,
             dropdowns: HashMap::new(),
             icon_picker: None,
+            icon_switch: crate::game_launcher_layout::ContentSwitcher::icon(),
             icon_picker_sender,
             icon_picker_receiver,
             icon_picker_motion: AppFilePickerMotion::new_for_presentation(
@@ -263,8 +274,78 @@ impl PackageEditorUi {
         self.last_job.take()
     }
 
+    pub(super) fn page_route(&self) -> Option<&'static str> {
+        if self.keymap_editor.is_some() {
+            Some("package-keymap")
+        } else if self.details.is_some() {
+            Some("package-runtime")
+        } else {
+            None
+        }
+    }
+
+    fn ask_confirmation(&mut self) {
+        let mut modal = show_app_material_dialog_with_motion(
+            crate::game_launcher_layout::DIALOG_PRESENTATION,
+            self.modal.reduce_motion,
+            None,
+            self.motion,
+        );
+        modal.apply_app_barrier(false);
+        self.confirmation = Some(Box::new(Confirmation {
+            modal,
+            accepted: false,
+        }));
+    }
+
+    fn finish_confirmation(&mut self) {
+        let Some(confirmation) = self.confirmation.take() else {
+            return;
+        };
+        if self.archive.is_some() {
+            if confirmation.accepted {
+                self.extract_archive();
+            } else {
+                self.archive = None;
+            }
+        } else {
+            self.finish_restore(confirmation.accepted);
+        }
+    }
+
+    fn handle_confirmation(&mut self, command: &Command) -> PackageEditorOutcome {
+        let confirmation = self.confirmation.as_mut().expect("active confirmation");
+        if !confirmation.modal.blocks_host_input() {
+            return PackageEditorOutcome::Unchanged;
+        }
+        let (yes, no) = if self.archive.is_some() {
+            ("package-editor-extract", "package-editor-skip-extract")
+        } else {
+            (
+                "package-runtime-restore-confirm",
+                "package-runtime-restore-cancel",
+            )
+        };
+        match command {
+            Command::Click { key } if key == yes => confirmation.accepted = true,
+            Command::Click { key } if key == no => {}
+            Command::Back => {}
+            _ => return PackageEditorOutcome::Unchanged,
+        }
+        confirmation.modal.dismiss();
+        if !confirmation.modal.route.is_mounted() {
+            self.finish_confirmation();
+        }
+        PackageEditorOutcome::Changed
+    }
+
     pub fn has_overlay(&self) -> bool {
         self.modal.is_animating()
+            || self.icon_switch.is_animating()
+            || self
+                .confirmation
+                .as_ref()
+                .is_some_and(|c| c.modal.is_animating())
             || self.details.as_ref().is_some_and(|page| page.animating)
             || self
                 .source_picker
@@ -318,6 +399,9 @@ impl PackageEditorUi {
         state: &AppState,
         reduce_motion: bool,
     ) -> PackageEditorOutcome {
+        if self.confirmation.is_some() {
+            return self.handle_confirmation(command);
+        }
         if let Some(ui) = &mut self.keymap_editor {
             use crate::virtual_controls_ui::VirtualControlsOutcome;
             return match ui.update(command, reduce_motion, self.motion) {
@@ -341,9 +425,9 @@ impl PackageEditorUi {
         }
         if let Some(picker) = &mut self.source_picker {
             return match picker.handle_command(command) {
-                GameSourcePickerOutcome::Selected { path, .. } => {
+                GameSourcePickerOutcome::Selected { path, engine } => {
                     self.source_picker = None;
-                    self.choose_source(path);
+                    self.choose_source(path, engine);
                     PackageEditorOutcome::Changed
                 }
                 GameSourcePickerOutcome::Cancelled => {
@@ -381,16 +465,6 @@ impl PackageEditorUi {
         if let Some(outcome) = self.handle_runtime_page(command, reduce_motion) {
             return outcome;
         }
-        if self.archive.is_some() {
-            if matches!(command, Command::Click { key } if key == "package-editor-extract") {
-                self.extract_archive();
-            } else if matches!(command, Command::Back)
-                || matches!(command, Command::Click { key } if key == "package-editor-skip-extract")
-            {
-                self.archive = None;
-            }
-            return PackageEditorOutcome::Changed;
-        }
         if matches!(command, Command::Back)
             || matches!(command, Command::Click { key } if key == "package-editor-header.back" || key == "package-editor-cancel")
         {
@@ -423,7 +497,6 @@ impl PackageEditorUi {
                 }
                 "package-editor-pick-source" if self.unpack.is_none() => {
                     self.source_picker = Some(GameSourcePickerUi::open_for_package(
-                        self.engine,
                         reduce_motion,
                         self.motion,
                     ));
@@ -709,6 +782,7 @@ impl PackageEditorUi {
             crate::game_launcher_layout::DESKTOP_LAYOUT,
             reduce_motion,
         );
+        self.icon_picker_motion.set_motion(self.motion);
         self.icon_picker_motion.sync_picker(&picker, reduce_motion);
         self.icon_picker = Some(picker);
         self.process_icon_picker_events(events);
@@ -838,7 +912,8 @@ impl PackageEditorUi {
         state.item_ids = item_ids;
         state.menu.items = menu_items;
         state.menu.value = current.map(str::to_owned);
-        state.menu.label = Some(label.to_owned());
+        // InputDecorator already owns the floating label on the entry picker.
+        state.menu.label = (base != "package-editor-start-file").then(|| label.to_owned());
         state.menu.placeholder = placeholder.to_owned();
         state.menu.enabled = enabled;
         state.menu.font_size = if DESKTOP_LAYOUT {
@@ -940,11 +1015,12 @@ impl PackageEditorUi {
             picker.system_insets = self.system_insets;
             return picker.view(host, width, height, theme, font);
         }
-        if self.details.as_ref().is_some_and(|page| page.confirming) {
-            return self.mount_restore(host, width, height);
-        }
-        if self.archive.is_some() {
-            return self.mount_confirmation(host, width, height);
+        if let Some(confirmation) = &self.confirmation {
+            return if self.archive.is_some() {
+                self.mount_confirmation(host, width, height, &confirmation.modal)
+            } else {
+                self.mount_restore(host, width, height, &confirmation.modal)
+            };
         }
         if self.icon_picker.is_some() {
             if let Some(picker) = self.icon_picker.as_ref() {
@@ -1002,12 +1078,29 @@ impl PackageEditorUi {
         };
         self.modal.reduce_motion = reduce_motion;
         let mut active = self.modal.is_animating();
+        active |= self.icon_switch.advance(elapsed, reduce_motion);
+        if let Some(confirmation) = &mut self.confirmation {
+            active |= confirmation.modal.is_animating();
+            confirmation.modal.reduce_motion = reduce_motion;
+            confirmation.modal.advance(elapsed.as_secs_f64());
+            if !confirmation.modal.route.is_mounted() {
+                self.finish_confirmation();
+            }
+        }
         if let Some(page) = &mut self.details {
             active |= page.advance(elapsed, reduce_motion);
         }
         self.modal.advance(elapsed.as_secs_f64());
         if let Some(picker) = &mut self.source_picker {
+            active |= picker.is_animating();
             active |= picker.advance(elapsed, reduce_motion);
+            if let Some(outcome) = picker.take_completion() {
+                self.source_picker = None;
+                if let GameSourcePickerOutcome::Selected { path, engine } = outcome {
+                    self.choose_source(path, engine);
+                }
+                active = true;
+            }
         }
         if let Some(editor) = &mut self.keymap_editor {
             active |= editor.advance(elapsed, reduce_motion);
@@ -1214,6 +1307,20 @@ mod tests {
 
     fn has_key(root: &View, key: &str) -> bool {
         root.key == key || root.children.iter().any(|child| has_key(child, key))
+    }
+
+    #[test]
+    fn missing_source_cannot_replace_the_job_with_its_parent() {
+        let (state, root) = fixture("missing-source");
+        let mut ui = PackageEditorUi::new(&state);
+        let previous = (ui.source_path.clone(), ui.package_path.clone(), ui.engine);
+        ui.choose_source(
+            root.join("not-present.zip").to_string_lossy().into_owned(),
+            GameEngineType::Windows,
+        );
+        assert!(ui.message.as_ref().is_some_and(|message| message.contains("游戏来源不存在")));
+        assert_eq!((ui.source_path, ui.package_path, ui.engine), previous);
+        assert!(ui.archive.is_none());
     }
 
     #[test]

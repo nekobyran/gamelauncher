@@ -147,14 +147,14 @@ impl AiWorkbenchUi {
                 self.prompt.clone_from(value);
                 AiWorkbenchOutcome::Changed
             }
-            Command::Click { key } => self.handle_click(key),
+            Command::Click { key } => self.handle_click(key, reduce_motion),
             _ => AiWorkbenchOutcome::Unchanged,
         }
     }
 
-    fn handle_click(&mut self, key: &str) -> AiWorkbenchOutcome {
+    fn handle_click(&mut self, key: &str, reduce_motion: bool) -> AiWorkbenchOutcome {
         if key == "ai-config-open" {
-            self.config_dialog = Some(config::ConfigDialog::new(&self.config));
+            self.config_dialog = Some(config::ConfigDialog::new(&self.config, reduce_motion));
             return AiWorkbenchOutcome::Changed;
         }
         if key == "ai-test-connection" {

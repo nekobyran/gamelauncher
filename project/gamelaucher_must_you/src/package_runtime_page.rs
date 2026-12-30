@@ -44,7 +44,6 @@ fn sections(wine: bool) -> &'static [(&'static str, &'static str)] {
 pub(super) struct RuntimePage {
     page: AppSettingsPage,
     previous: RuntimeSettingsData,
-    pub confirming: bool,
     pub animating: bool,
 }
 
@@ -63,12 +62,12 @@ impl RuntimePage {
             })
             .collect();
         let mut page = AppSettingsPage::new_keyed("package-runtime", categories, 0);
+        page.use_flutter_design_content();
         page.title = "包内运行设置".into();
         page.subtitle = Some("包内运行参数暂存在当前页面，保存后应用。".into());
         Self {
             page,
             previous: previous.clone(),
-            confirming: false,
             animating: false,
         }
     }
@@ -81,6 +80,14 @@ impl RuntimePage {
 }
 
 impl PackageEditorUi {
+    pub(super) fn finish_restore(&mut self, confirm: bool) {
+        if let Some(active) = self.details.as_mut()
+            && active.page.confirm_restore(confirm) == Some(AppSettingsEvent::RestoreDefaults)
+        {
+            self.restore_runtime_draft();
+        }
+    }
+
     fn restore_runtime_draft(&mut self) {
         self.runtime = RuntimeSettingsData::default();
         if self.engine.uses_wine_compatibility_runtime() {
@@ -97,20 +104,6 @@ impl PackageEditorUi {
     ) -> Option<PackageEditorOutcome> {
         let active = self.details.as_mut()?;
         let changed = PackageEditorOutcome::Changed;
-        if active.confirming {
-            let confirm =
-                matches!(command,Command::Click{key} if key=="package-runtime-restore-confirm");
-            if confirm
-                || matches!(command, Command::Back)
-                || matches!(command,Command::Click{key} if key=="package-runtime-restore-cancel")
-            {
-                active.confirming = false;
-                if active.page.confirm_restore(confirm) == Some(AppSettingsEvent::RestoreDefaults) {
-                    self.restore_runtime_draft();
-                }
-            }
-            return Some(changed);
-        }
         if matches!(command, Command::Back)
             || matches!(command,Command::Click{key} if key==&active.page.header_back_key())
         {
@@ -127,7 +120,7 @@ impl PackageEditorUi {
                 self.details = None;
                 self.sync_identity();
             }
-            Some(AppSettingsEvent::RequestRestoreConfirmation) => active.confirming = true,
+            Some(AppSettingsEvent::RequestRestoreConfirmation) => self.ask_confirmation(),
             Some(AppSettingsEvent::RestoreDefaults) => {
                 self.restore_runtime_draft();
             }
@@ -450,14 +443,13 @@ impl PackageEditorUi {
         }
     }
 
-    pub(super) fn mount_restore(&self, host: View, width: f32, height: f32) -> View {
-        let mut route = show_app_material_dialog_with_motion(
-            crate::game_launcher_layout::DIALOG_PRESENTATION,
-            true,
-            None,
-            self.motion,
-        );
-        route.apply_app_barrier(false);
+    pub(super) fn mount_restore(
+        &self,
+        host: View,
+        width: f32,
+        height: f32,
+        route: &AppMaterialDialogModal,
+    ) -> View {
         let viewport = AppDialogViewport::new(Size::new(width, height));
         let actions = vec![
             AppDialogAction {

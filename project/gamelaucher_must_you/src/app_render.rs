@@ -233,16 +233,9 @@ impl LauncherApp {
                         self.scale,
                     ),
                     Section::Settings => {
-                        if self.runtime_refresh_pending && index == selected {
-                            self.runtime_ui.refresh_installs();
-                            self.runtime_refresh_pending = false;
-                        }
-                        self.runtime_ui.view_page(
-                            content_width,
-                            content_height,
-                            theme,
-                            &mut self.font,
-                            reduce_motion,
+                        self.settings_ui.view_page(
+                            content_width, content_height, theme, &mut self.font,
+                            &self.state.settings, reduce_motion,
                         )
                     }
                 };
@@ -292,8 +285,8 @@ impl LauncherApp {
         if self.state.section == Section::Settings
             && matches!(
                 self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
-            )
+                SettingsRoute::Root | SettingsRoute::PcEngine
+            ) && self.engine_status.is_none()
         {
             let mounted = self.settings_ui.mount_overlay(
                 base,
@@ -346,12 +339,6 @@ impl LauncherApp {
         {
             status.mount(base, dialog_viewport, theme, &mut self.font)
         } else if self.state.section == Section::Settings
-            && self.settings_route == SettingsRoute::Root
-            && self.runtime_ui.has_dialog()
-        {
-            self.runtime_ui
-                .mount_dialog(base, width as f32, height as f32, theme, &mut self.font)
-        } else if self.state.section == Section::Settings
             && self.settings_route == SettingsRoute::ResourceSearch
             && self.resource_ui.has_dialog()
         {
@@ -369,11 +356,13 @@ impl LauncherApp {
                 return Some(ui.mount_overlays(view, width, height, theme, &mut self.font));
             }
         }
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime {
+            let host = self.runtime_ui.view_page(size.width, size.height, theme, &mut self.font, reduce_motion);
+            return Some(self.runtime_ui.mount_dialog(host, size.width, size.height, theme, &mut self.font));
+        }
         if self.state.section == Section::Settings
-            && matches!(
-                self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
-            )
+            && (self.settings_route == SettingsRoute::PcEngine
+                || (self.settings_route == SettingsRoute::Root && self.settings_ui.preview_visible()))
         {
             let (width, height) = (size.width, size.height);
             let view = if self.settings_route == SettingsRoute::PcEngine {

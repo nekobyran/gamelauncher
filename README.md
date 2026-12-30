@@ -2,6 +2,7 @@
 
 Flutter 游戏启动器与 Rust 共享核心，面向 Android 和 Windows。主导航包含主页、工程、资源和设置；工程用于打包游戏，设置包含引擎下载与运行环境管理。
 
+- [Must You 1.3.27 Windows x64 和 Android ARM64](https://github.com/nekobyran/gamelauncher/releases/tag/mustyou-rust-ui-v1.3.27) 采用标准设置页面 1，宽屏显示分类和详情，窄屏分步进入。新增本机 OCR 图片实测，修正 KRKR 组合键释放顺序。查看[本版说明](verification/mustyou-ui-20261226/release-notes-v1.3.27.md)。
 - [Must You 1.3.26 Windows x64 和 Android ARM64](https://github.com/nekobyran/gamelauncher/releases/tag/mustyou-rust-ui-v1.3.26) 可分别设置主导航和顶层页面动画，恢复打包来源选择与浏览器侧栏，修复取消收藏可能误删相似网址的问题。查看[逐页验收说明](verification/mustyou-ui-20261226/release-notes-v1.3.26.md)。
 - [Must You 1.3.24 Windows x64 和 Android ARM64](https://github.com/nekobyran/gamelauncher/releases/tag/mustyou-rust-ui-v1.3.24) 主导航和独立页面使用 FlutterDesign 页面栈，恢复渐隐和位移。查看[逐页验收说明](verification/mustyou-ui-20261226/release-notes-v1.3.24.md)。
 - [Must You 1.3.22 Windows x64](https://github.com/nekobyran/gamelauncher/releases/tag/mustyou-rust-ui-v1.3.22) 修正打包编辑页的阴影、圆角、遮罩和下载页图标。查看[逐页验收说明](verification/mustyou-ui-20261226/release-notes-v1.3.22.md)。

@@ -2050,6 +2050,13 @@ fn virtual_key_for_name(raw: &str) -> Option<i32> {
         "printscreen" => 0x2C,
         "scrolllock" => 0x91,
         "pause" => 0x13,
+        "numpad1" | "kp1" => 0x61,
+        "numpad2" | "kp2" => 0x62,
+        "numpad3" | "kp3" => 0x63,
+        "numpad4" | "kp4" => 0x64,
+        "numpad5" | "kp5" => 0x65,
+        "numpad6" | "kp6" => 0x66,
+        "numpad7" | "kp7" => 0x67,
         _ => {
             if normalized.len() == 1 {
                 let unit = normalized.chars().next()?.to_ascii_uppercase();

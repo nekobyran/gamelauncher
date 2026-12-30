@@ -761,6 +761,15 @@ pub fn logical_key_from_virtual_key(vk: i32) -> i32 {
         0x09 => 0x09,
         0x08 => 0x08,
         0x2E => 0x7F,
+        0x2D => 0x407,
+        0x23 => 0x305,
+        0x24 => 0x306,
+        0x22 => 0x307,
+        0x21 => 0x308,
+        0x2C => 0x608,
+        0x91 => 0x10C,
+        0x13 => 0x509,
+        0x61..=0x67 => 0x231 + (vk - 0x61),
         0x25 => 0x302,
         0x26 => 0x304,
         0x27 => 0x303,
@@ -801,6 +810,17 @@ pub fn logical_key_from_physical_name(name: &str) -> i32 {
         "Backspace" => 0x08,
         "Tab" => 0x09,
         "Delete" => 0x7F,
+        "Insert" => logical_key_from_virtual_key(0x2D),
+        "End" => logical_key_from_virtual_key(0x23),
+        "Home" => logical_key_from_virtual_key(0x24),
+        "PageDown" => logical_key_from_virtual_key(0x22),
+        "PageUp" => logical_key_from_virtual_key(0x21),
+        "PrintScreen" => logical_key_from_virtual_key(0x2C),
+        "ScrollLock" => logical_key_from_virtual_key(0x91),
+        "Pause" => logical_key_from_virtual_key(0x13),
+        "Numpad1" | "Numpad2" | "Numpad3" | "Numpad4" | "Numpad5" | "Numpad6" | "Numpad7" => {
+            logical_key_from_virtual_key(0x60 + i32::from(inner.as_bytes()[6] - b'0'))
+        }
         "ArrowLeft" => 0x302,
         "ArrowUp" => 0x304,
         "ArrowRight" => 0x303,
@@ -919,6 +939,21 @@ mod tests {
 
     #[test]
     fn maps_virtual_and_physical_keys_to_flutter_logical_ids() {
+        for (vk, name, logical) in [
+            (0x2D, "Insert", 0x407),
+            (0x23, "End", 0x305),
+            (0x24, "Home", 0x306),
+            (0x22, "PageDown", 0x307),
+            (0x21, "PageUp", 0x308),
+            (0x2C, "PrintScreen", 0x608),
+            (0x91, "ScrollLock", 0x10C),
+            (0x13, "Pause", 0x509),
+            (0x61, "Numpad1", 0x231),
+            (0x67, "Numpad7", 0x237),
+        ] {
+            assert_eq!(logical_key_from_virtual_key(vk), logical);
+            assert_eq!(logical_key_from_physical_name(name), logical);
+        }
         assert_eq!(logical_key_from_virtual_key(0x41), 0x61);
         assert_eq!(logical_key_from_virtual_key(0x1B), 0x1B);
         assert_eq!(logical_key_from_physical_name("Code(KeyZ)"), 0x7A);

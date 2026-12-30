@@ -157,7 +157,7 @@ fn all_eleven_source_categories_map_to_real_shared_controls() {
             "settings.wine.config",
         ],
         [
-            "settings.pc-engine.open.open",
+            "settings.pc-engine.open",
             "settings.pc-engine.manifest-note",
         ],
     ];

@@ -97,6 +97,8 @@ public final class TranslationBridge {
                         .put("text", region.text)
                         .put("confidence", region.confidence));
             }
+            result.put("engine", output.engine);
+            result.put("language", output.script);
             result.put("regions", regions);
         } catch (ScreenTranslationLocalOcr.LocalOcrException error) {
             result.put("error", error.code);

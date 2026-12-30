@@ -200,16 +200,15 @@ def record_pages(hwnd, app, stage, secondary=False, selected=()):
                 raise RuntimeError("The isolated download list did not finish loading")
             record(hwnd, stem, True)
     if secondary:
-        activate(app, "设置", "完整设置", navigation=True)
+        activate(app, "设置", "跟随系统主题", navigation=True)
         missing = [item for item in CATEGORIES if (not selected or item[2] in selected) and not
                    (ROOT / "test/longterm" / f"mustyou-{item[2]}-{stage}.json").is_file()]
-        if missing:
-            activate(app, "完整设置", "恢复默认")
-            for label, expected, page in missing:
-                activate(app, label, expected)
-                save(page)
-            activate(app, "返回", "完整设置")
+        for label, expected, page in missing:
+            activate(app, label, expected)
+            save(page)
         for label, expected, page in SUBPAGES:
+            if expected == "完整设置":
+                expected = "资源搜索"
             activate(app, label, expected, navigation=label in ("主页", "工程", "资源"), hwnd=hwnd)
             if page:
                 save(page)
@@ -229,11 +228,11 @@ def record_pages(hwnd, app, stage, secondary=False, selected=()):
         activate(app, "资源", "重新读取资源库", navigation=True)
         save("resources")
     if not selected or {"settings", "settings-full"}.intersection(selected):
-        activate(app, "设置", "完整设置", navigation=True)
+        activate(app, "设置", "跟随系统主题", navigation=True)
         save("settings")
-        activate(app, "完整设置", "恢复默认")
-        save("settings-full")
-        activate(app, "返回", "完整设置")
+        if not selected or "settings-full" in selected:
+            activate(app, "画面", "自动横屏")
+            save("settings-full")
     activate(app, "主页", "打包游戏", navigation=True)
 
 

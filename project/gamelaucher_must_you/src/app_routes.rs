@@ -119,7 +119,7 @@ impl PageRoutes {
                 self.history.truncate(index + 1);
             } else {
                 let page = AppIndependentPageRoute::new(key);
-                if matches!(key, "pc-engine" | "controls" | "files" | "detail") {
+                if matches!(key, "pc-engine" | "controls" | "files" | "detail" | "local-ocr-preview" | "runtime-components") {
                     self.stack.push_route(page);
                 } else {
                     self.stack.push_overlay(page, TOP_MOTION);
@@ -201,7 +201,8 @@ impl LauncherApp {
         }
         if self.state.section == Section::Settings {
             match self.settings_route {
-                SettingsRoute::Full => return "settings",
+                SettingsRoute::Root if self.settings_ui.preview_visible() => return "local-ocr-preview",
+                SettingsRoute::Runtime => return "runtime-components",
                 SettingsRoute::PcEngine => return "pc-engine",
                 SettingsRoute::ResourceSearch => return "resource-settings",
                 SettingsRoute::VirtualControls => return "controls",

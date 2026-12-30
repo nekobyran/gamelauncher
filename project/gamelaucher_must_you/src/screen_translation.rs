@@ -108,7 +108,8 @@ pub fn translate_prepared(
     prepared: &PreparedScreenImage,
 ) -> Result<RuntimeTranslationResult, String> {
     if profile.ocr_mode == "on-device" {
-        return translate_with_local_ocr(profile, api_key, prepared);
+        let ocr = local_ocr::recognize(&prepared.jpeg_bytes, &profile.source_language)?;
+        return translate_with_local_ocr(profile, api_key, prepared, &ocr);
     }
     if profile.provider == "luna-http" {
         return translate_with_luna(profile, prepared);
@@ -211,12 +212,53 @@ fn translate_with_luna(
     })
 }
 
+pub(crate) struct LocalImagePreview {
+    pub rgba: std::sync::Arc<[u8]>,
+    pub width: u32,
+    pub height: u32,
+    pub engine: String,
+    pub language: String,
+    pub result: RuntimeTranslationResult,
+}
+
+pub(crate) fn preview_local_image(
+    profile: &ScreenTranslationProfile,
+    api_key: Option<&str>,
+    path: &std::path::Path,
+) -> Result<LocalImagePreview, String> {
+    if profile.ocr_mode != "on-device" {
+        return Err("图片实测仅支持本机 OCR。".into());
+    }
+    let bytes = std::fs::read(path).map_err(|error| format!("读取图片失败，{error}"))?;
+    if bytes.is_empty() {
+        return Err("图片文件为空。".into());
+    }
+    let image = image::load_from_memory(&bytes)
+        .map_err(|_| "图片已损坏或格式不受支持。".to_owned())?
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    let prepared = prepare_screen_rgba(image.into_raw(), width, height)?;
+    let preview = image::load_from_memory(&prepared.jpeg_bytes)
+        .map_err(|_| "无法解码本机 OCR 预览图。".to_owned())?
+        .into_rgba8();
+    let ocr = local_ocr::recognize(&prepared.jpeg_bytes, &profile.source_language)?;
+    let result = translate_with_local_ocr(profile, api_key, &prepared, &ocr)?;
+    Ok(LocalImagePreview {
+        rgba: preview.into_raw().into(),
+        width: prepared.width,
+        height: prepared.height,
+        engine: ocr.engine,
+        language: ocr.language,
+        result,
+    })
+}
+
 fn translate_with_local_ocr(
     profile: &ScreenTranslationProfile,
     api_key: Option<&str>,
     prepared: &PreparedScreenImage,
+    ocr: &LocalOcrResult,
 ) -> Result<RuntimeTranslationResult, String> {
-    let ocr = local_ocr::recognize(&prepared.jpeg_bytes, &profile.source_language)?;
     if ocr.regions.is_empty() {
         return Err("本机 OCR 未识别到带坐标的文字。".into());
     }
@@ -761,6 +803,8 @@ fn base64_encode(bytes: &[u8]) -> String {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(target_os = "android", derive(serde::Deserialize))]
 struct LocalOcrResult {
+    engine: String,
+    language: String,
     regions: Vec<LocalOcrRegion>,
 }
 
@@ -931,7 +975,16 @@ mod local_ocr {
         if regions.is_empty() {
             return Err("本机 OCR 未识别到带坐标的文字。".into());
         }
-        Ok(LocalOcrResult { regions })
+        let language = engine
+            .RecognizerLanguage()
+            .and_then(|language| language.LanguageTag())
+            .map_err(|_| "无法读取本机 OCR 识别语言。".to_owned())?
+            .to_string_lossy();
+        Ok(LocalOcrResult {
+            engine: "Windows.Media.Ocr".into(),
+            language,
+            regions,
+        })
     }
 
     fn create_engine(source_language: &str) -> Result<OcrEngine, String> {

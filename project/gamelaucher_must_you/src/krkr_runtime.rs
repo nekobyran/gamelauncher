@@ -822,23 +822,16 @@ impl KrkrRuntimeUi {
             }
             RuntimeOverlayAction::ToggleFullscreen => KrkrUiOutcome::Fullscreen,
             RuntimeOverlayAction::SendKeys(keys) => {
-                if keys.is_empty() {
-                    self.overlay.set_error("当前虚拟控制动作尚未映射到目标按键");
-                } else {
-                    let mut sent = false;
-                    for code in keys {
-                        let logical = krkr_engine::logical_key_from_virtual_key(code);
-                        if logical != 0 {
-                            self.send_logical_key(logical, true);
-                            self.send_logical_key(logical, false);
-                            sent = true;
-                        }
-                    }
-                    if sent {
-                        self.overlay.set_feedback("已发送虚拟按键");
-                    } else {
-                        self.overlay.set_error("当前虚拟控制动作尚未映射到目标按键");
-                    }
+                let result = dispatch_virtual_chord(&keys, |code, pressed| {
+                    let session = self.session.as_ref().ok_or("游戏会话未启动")?;
+                    let kind = if pressed { INPUT_KEY_DOWN } else { INPUT_KEY_UP };
+                    session
+                        .send_input(key_input(kind, code, 0))
+                        .map_err(|error| error.message)
+                });
+                match result {
+                    Ok(()) => self.overlay.set_feedback("已发送虚拟按键"),
+                    Err(message) => self.overlay.set_error(message),
                 }
                 KrkrUiOutcome::Changed
             }
@@ -2220,6 +2213,35 @@ fn normalized_choice(value: &str, allowed: &[&str], fallback: &str) -> String {
     }
 }
 
+fn dispatch_virtual_chord(
+    keys: &[i32],
+    mut send: impl FnMut(i32, bool) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut logical = Vec::with_capacity(keys.len());
+    for &vk in keys {
+        let code = krkr_engine::logical_key_from_virtual_key(vk);
+        if code != 0 && !logical.contains(&code) {
+            logical.push(code);
+        }
+    }
+    if logical.is_empty() {
+        return Err("当前虚拟控制动作尚未映射到目标按键".into());
+    }
+    let mut pressed = 0;
+    let mut result = Ok(());
+    for &code in &logical {
+        result = send(code, true);
+        if result.is_err() {
+            break;
+        }
+        pressed += 1;
+    }
+    for &code in logical[..pressed].iter().rev() {
+        result = result.and(send(code, false));
+    }
+    result
+}
+
 fn key_code_for_event(key: &Key, physical_key: &str, text: Option<&str>) -> i32 {
     let code = krkr_engine::logical_key_from_physical_name(physical_key);
     if code != 0 {
@@ -2446,6 +2468,34 @@ mod tests {
     use super::*;
     use rustui::core::{Size, UiTree};
     use rustui::{material::ThemeConfig, render::CpuRenderer};
+
+    #[test]
+    fn virtual_chord_releases_in_reverse_order() {
+        let mut events = Vec::new();
+        dispatch_virtual_chord(&[0x11, 0x43, 0x43], |code, pressed| {
+            events.push((code, pressed));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            events,
+            [(0x100, true), (0x63, true), (0x63, false), (0x100, false)]
+        );
+    }
+
+    #[test]
+    fn virtual_chord_releases_pressed_keys_after_failure() {
+        let mut events = Vec::new();
+        let result = dispatch_virtual_chord(&[0x11, 0x43], |code, pressed| {
+            events.push((code, pressed));
+            if code == 0x63 {
+                return Err("发送失败".into());
+            }
+            Ok(())
+        });
+        assert_eq!(result.unwrap_err(), "发送失败");
+        assert_eq!(events, [(0x100, true), (0x63, true), (0x100, false)]);
+    }
 
     fn settings() -> AppSettings {
         AppSettings::default()

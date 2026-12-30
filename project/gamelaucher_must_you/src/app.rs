@@ -48,7 +48,7 @@ enum SettingsRoute {
     #[default]
     Root,
     ResourceSearch,
-    Full,
+    Runtime,
     PcEngine,
     VirtualControls,
 }
@@ -100,7 +100,6 @@ pub struct LauncherApp {
     ai_workbench: Option<AiWorkbenchUi>,
     engine_status: Option<EngineStatusUi>,
     runtime_ui: RuntimeComponentsUi,
-    runtime_refresh_pending: bool,
     dialog_motion: AppMaterialDialogMotion,
 }
 
@@ -165,7 +164,6 @@ impl LauncherApp {
             ai_workbench: None,
             engine_status: None,
             runtime_ui: RuntimeComponentsUi::new(),
-            runtime_refresh_pending: true,
             dialog_motion: AppMaterialDialogMotion::FlutterDesign,
         }
     }
@@ -368,8 +366,8 @@ impl WindowApp for LauncherApp {
             return InputHook::Pass;
         } else {
             match self.settings_route {
-                SettingsRoute::Root => self.runtime_ui.intercept_source_input(input),
-                SettingsRoute::Full | SettingsRoute::PcEngine if !self.settings_ui.has_dialog() => {
+                SettingsRoute::Runtime => self.runtime_ui.intercept_source_input(input),
+                SettingsRoute::Root | SettingsRoute::PcEngine if !self.settings_ui.has_dialog() => {
                     self.settings_ui.intercept_input(input)
                 }
                 _ => return InputHook::Pass,
@@ -869,7 +867,7 @@ impl WindowApp for LauncherApp {
             match outcome {
                 VirtualControlsOutcome::Back => {
                     self.virtual_controls = None;
-                    self.settings_route = SettingsRoute::Full;
+                    self.settings_route = SettingsRoute::Root;
                     return Ok(Some(self.render()));
                 }
                 VirtualControlsOutcome::Changed => return Ok(Some(self.render())),
@@ -877,20 +875,22 @@ impl WindowApp for LauncherApp {
             }
         }
         if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
-            let reduce_motion = self.theme_config().reduce_motion;
-            let dialog_motion = self.dialog_motion;
-            if matches!(
-                &command,
-                Command::Click { key } if key == "settings.full.open"
-            ) {
-                self.settings_route = SettingsRoute::Full;
+            if matches!(&command, Command::Click { key } if key == "settings.runtime.open") {
+                self.runtime_ui.refresh_installs();
+                self.settings_route = SettingsRoute::Runtime;
                 return Ok(Some(self.render()));
             }
-            if matches!(
-                &command,
-                Command::Click { key } if key == "settings.engine-status.open"
-            ) {
-                self.engine_status = Some(EngineStatusUi::new(reduce_motion, dialog_motion));
+            if matches!(&command, Command::Click { key } if key == "settings.engine-status.open") {
+                self.engine_status = Some(EngineStatusUi::new(self.theme_config().reduce_motion, self.dialog_motion));
+                return Ok(Some(self.render()));
+            }
+        }
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime {
+            let reduce_motion = self.theme_config().reduce_motion;
+            let dialog_motion = self.dialog_motion;
+            if !self.runtime_ui.has_dialog() && (matches!(&command, Command::Back)
+                || matches!(&command,Command::Click{key} if key == "runtime-page-header.back")) {
+                self.settings_route = SettingsRoute::Root;
                 return Ok(Some(self.render()));
             }
             match self
@@ -905,7 +905,7 @@ impl WindowApp for LauncherApp {
                 }
             }
         }
-        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Full {
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
             let reduce_motion = self.theme_config().reduce_motion;
             let dialog_motion = self.dialog_motion;
             let outcome = self.settings_ui.update(
@@ -922,11 +922,11 @@ impl WindowApp for LauncherApp {
             }
             match outcome {
                 SettingsUiOutcome::Unchanged => {}
-                SettingsUiOutcome::Back | SettingsUiOutcome::Save => {
-                    self.settings_route = SettingsRoute::Root;
+                SettingsUiOutcome::Back => {
+                    self.state.section = Section::Home;
                     return Ok(Some(self.render()));
                 }
-                SettingsUiOutcome::Changed => return Ok(Some(self.render())),
+                SettingsUiOutcome::Save | SettingsUiOutcome::Changed | SettingsUiOutcome::Redraw => return Ok(Some(self.render())),
                 SettingsUiOutcome::OpenPcEngine => {
                     self.settings_route = SettingsRoute::PcEngine;
                     self.settings_ui.refresh_pc_engine();
@@ -965,7 +965,7 @@ impl WindowApp for LauncherApp {
             }
             match outcome {
                 SettingsUiOutcome::Back | SettingsUiOutcome::Save => {
-                    self.settings_route = SettingsRoute::Full;
+                    self.settings_route = SettingsRoute::Root;
                     return Ok(Some(self.render()));
                 }
                 SettingsUiOutcome::Changed => return Ok(Some(self.render())),
@@ -1055,11 +1055,11 @@ impl WindowApp for LauncherApp {
                 AppNavigationEvent::DestinationSelected(index) => {
                     let section = index_to_section(index);
                     if section != self.state.section {
+                        if self.state.section == Section::Settings {
+                            self.settings_ui.leave_settings();
+                        }
                         self.state.section = section;
                         self.settings_route = SettingsRoute::Root;
-                        if section == Section::Settings {
-                            self.runtime_refresh_pending = true;
-                        }
                         if section == Section::Resources {
                             self.resources.activate();
                         }
@@ -1084,11 +1084,7 @@ impl WindowApp for LauncherApp {
                 | AppNavigationEvent::SidebarResizeEnd => {}
             }
         }
-        let previous_section = self.state.section;
         changed |= self.state.apply(command);
-        if self.state.section == Section::Settings && previous_section != Section::Settings {
-            self.runtime_refresh_pending = true;
-        }
         Ok(changed.then(|| self.render()))
     }
 
@@ -1222,7 +1218,6 @@ impl WindowApp for LauncherApp {
                 Some(self.render())
             }
             AppEvent::Resumed => {
-                self.runtime_refresh_pending = true;
                 #[cfg(target_os = "android")]
                 {
                     crate::android_host::refresh_appearance();
@@ -1336,13 +1331,13 @@ impl WindowApp for LauncherApp {
         {
             overlay.ctx.request_redraw(window);
         }
-        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root {
+        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime {
             self.runtime_ui.sync_source_snapshot(overlay.snapshot);
         }
         if self.state.section == Section::Settings
             && matches!(
                 self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
+                SettingsRoute::Root | SettingsRoute::PcEngine
             )
             && self.settings_ui.sync_overlay_snapshot(overlay.snapshot)
         {
@@ -1714,7 +1709,7 @@ impl LauncherApp {
         let resource_animating =
             resource_visible && self.resource_ui.advance(elapsed, reduce_motion);
         let runtime_visible =
-            self.state.section == Section::Settings && self.settings_route == SettingsRoute::Root;
+            self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime;
         let runtime_was_animating = runtime_visible && self.runtime_ui.is_animating();
         let runtime_changed = runtime_visible && self.runtime_ui.poll();
         let runtime_animating = runtime_visible && self.runtime_ui.advance(elapsed, reduce_motion);
@@ -1722,9 +1717,10 @@ impl LauncherApp {
         let settings_visible = self.state.section == Section::Settings
             && matches!(
                 self.settings_route,
-                SettingsRoute::Full | SettingsRoute::PcEngine
+                SettingsRoute::Root | SettingsRoute::PcEngine
             );
         let settings_was_animating = settings_visible && self.settings_ui.is_animating();
+        let translation_changed = settings_visible && self.settings_ui.poll_translation();
         let settings_polled = settings_visible && self.settings_ui.poll(&mut self.state.settings);
         if settings_polled {
             self.state.settings.save();
@@ -1778,6 +1774,7 @@ impl LauncherApp {
             || settings_was_animating
             || settings_animating
             || settings_polled
+            || translation_changed
             || (settings_visible && reduce_motion && self.settings_ui.has_dialog());
         let active = active || virtual_controls_was_animating || virtual_controls_animating;
         let active = active
@@ -1968,49 +1965,25 @@ mod tests {
     }
 
     #[test]
-    fn full_settings_entry_opens_shared_settings_pc_engine_and_back_restores_parent() {
+    fn settings_master_opens_pc_engine_and_restores_the_selected_category() {
         let (mut app, root) = launcher(true);
         let mut ctx = AppContext::default();
         let window = WindowId(1);
-        let _ = app.view(window, &mut ctx);
         app.state.section = Section::Settings;
-        let full = app
-            .update(
-                window,
-                Command::Click {
-                    key: "settings.full.open".into(),
-                },
-                &mut ctx,
-            )
-            .expect("open full settings succeeds")
-            .expect("full settings renders");
-        assert!(find_view(&full, "settings.field.display.vsync/trigger").is_some());
-        assert!(find_view(&full, "display.screen_adaptive.switch").is_some());
-
-        let pc = app
-            .update(
-                window,
-                Command::Click {
-                    key: "settings.pc-engine.open.open".into(),
-                },
-                &mut ctx,
-            )
-            .expect("open PC engine succeeds")
-            .expect("PC engine renders");
+        let full = app.view(window, &mut ctx);
+        assert!(find_view(&full, "settings.master.navigation").is_some());
+        assert!(find_view(&full, "settings.runtime.open").is_some());
+        let detail = app.update(window, Command::Click {
+            key: "gamelauncher.settings-categories:category:pcEngine".into()
+        }, &mut ctx).expect("select PC engine").expect("category detail");
+        assert!(find_view(&detail, "settings.pc-engine.open").is_some());
+        let pc = app.update(window, Command::Click { key: "settings.pc-engine.open".into() }, &mut ctx)
+            .expect("open PC engine succeeds").expect("PC engine renders");
         assert!(find_view(&pc, "pc.field.launch_path").is_some());
-        assert!(find_view(&pc, "pc.general.soft-keyboard").is_some());
-
-        let parent = app
-            .update(window, Command::Back, &mut ctx)
-            .expect("PC engine back succeeds")
-            .expect("full settings restored");
-        assert!(find_view(&parent, "settings.field.display.vsync/trigger").is_some());
-
-        let root_view = app
-            .update(window, Command::Back, &mut ctx)
-            .expect("full settings back succeeds")
-            .expect("runtime settings root restored");
-        assert!(find_view(&root_view, "settings.full.open").is_some());
+        let parent = app.update(window, Command::Back, &mut ctx)
+            .expect("PC engine back succeeds").expect("settings restored");
+        assert!(find_view(&parent, "settings.master.navigation").is_some());
+        assert!(find_view(&parent, "settings.pc-engine.open").is_some());
         cleanup(&root);
     }
 
@@ -2049,7 +2022,7 @@ mod tests {
         let mut ctx = AppContext::default();
         let window = WindowId(1);
         app.state.section = Section::Settings;
-        app.settings_route = SettingsRoute::Full;
+        app.settings_route = SettingsRoute::Root;
         app.virtual_controls = Some(VirtualControlsUi::with_store(VirtualControlStore::at(
             root.join("virtual-controls"),
         )));
@@ -2064,9 +2037,9 @@ mod tests {
             .update(window, Command::Back, &mut ctx)
             .expect("virtual controls back succeeds")
             .expect("full settings restored");
-        assert_eq!(app.settings_route, SettingsRoute::Full);
+        assert_eq!(app.settings_route, SettingsRoute::Root);
         assert!(app.virtual_controls.is_none());
-        assert!(find_view(&restored, "settings.field.display.vsync/trigger").is_some());
+        assert!(find_view(&restored, "settings.master.navigation").is_some());
         cleanup(&root);
     }
 

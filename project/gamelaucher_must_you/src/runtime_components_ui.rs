@@ -30,7 +30,7 @@ use rustui::{
         },
         layouts::{AppResponsiveGrid, AppResponsiveGridConfig, GridPadding},
         settings::{
-            AppHeaderEnvironment, AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition,
+            AppHeaderEnvironment,
             AppPageHeader,
         },
         theme::AppDesktopDensity,
@@ -803,10 +803,10 @@ impl RuntimeComponentsUi {
         let horizontal = adaptive_horizontal_padding(width);
         let inner_width = (page_width - horizontal * 2.0).max(1.0);
         let top = adaptive_vertical_padding(width);
-        let entries = settings_entries(inner_width);
         let header = AppPageHeader::new("引擎、模型与打包壳").view_with_options(
             "runtime-page-header",
             AppHeaderEnvironment {
+                route_can_dismiss: true,
                 desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
@@ -903,8 +903,6 @@ impl RuntimeComponentsUi {
         let content = View::group(
             "runtime-components.content",
             [
-                entries,
-                vertical_spacer("runtime-components.page-header-gap-top", 24.0),
                 page_header,
                 vertical_spacer("runtime-components.page-header-gap-bottom", 24.0),
                 body,
@@ -1054,87 +1052,6 @@ impl RuntimeComponentsUi {
         );
         modal.mount_at_width(base, host, child, viewport, intrinsic, f64::from(width))
     }
-}
-
-fn settings_entries(width: f32) -> View {
-    let card_width = (width - 32.0).max(1.0);
-    let cards = [
-        (
-            "settings.full",
-            "完整设置",
-            "外观、显示、性能、翻译与虚拟按键",
-            MaterialIcon::DisplaySettings,
-        ),
-        (
-            "settings.resource-search",
-            "资源搜索",
-            "搜索并发、TouchGal 令牌与 Charlotte 站点配置",
-            MaterialIcon::ManageSearch,
-        ),
-        (
-            "settings.engine-status",
-            "引擎与外置应用状态",
-            "检查已安装引擎、运行库与外置应用的可用性",
-            MaterialIcon::ExtensionOutlined,
-        ),
-    ]
-    .map(|(key, title, subtitle, symbol)| {
-        let icon = |name: &str, icon| {
-            View::new(
-                format!("{key}.{name}"),
-                Widget::Icon {
-                    icon,
-                    size: 24.0,
-                    color: ColorRole::OnSurfaceVariant,
-                },
-            )
-            .with_layout(Layout {
-                width: Some(24.0),
-                height: Some(24.0),
-                ..Default::default()
-            })
-        };
-        let row = AppMasterDetailSelectionTile::new(title)
-            .subtitle(subtitle)
-            .leading(icon("leading", symbol))
-            .trailing(icon("chevron", MaterialIcon::ChevronRight))
-            .min_tile_height(if DESKTOP_LAYOUT { 46.0 } else { 72.0 })
-            .view(
-                &format!("{key}.open"),
-                &AppMasterDetailSelectionTransition::new(false, true),
-                DESKTOP_LAYOUT,
-            );
-        View::new(
-            format!("{key}.card"),
-            Widget::Surface {
-                color: ColorRole::SurfaceContainerLow,
-                radius: 24.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(card_width),
-            stretch_children: true,
-            ..Default::default()
-        })
-        .with_children([row])
-    });
-    let entries = View::group("runtime-settings-cards", cards).with_layout(Layout {
-        width: Some(card_width),
-        gap: 12.0,
-        stretch_children: true,
-        ..Default::default()
-    });
-    View::group(
-        "runtime-settings-entries",
-        [
-            vertical_spacer("runtime-settings-top", 16.0),
-            centered_row("runtime-settings-inset", entries, width),
-        ],
-    )
-    .with_layout(Layout {
-        width: Some(width),
-        ..Default::default()
-    })
 }
 
 fn section_selector(selected: RuntimeCatalogSection) -> View {
@@ -2672,9 +2589,7 @@ mod tests {
         .unwrap();
         let snapshot = tree.snapshot(1);
         for key in [
-            "settings.full.open",
-            "settings.resource-search.open",
-            "settings.engine-status.open",
+            "runtime-page-header.back",
             "runtime-source.project",
             "runtime-section.engines",
             "runtime-engine-card-kr2",

@@ -47,6 +47,9 @@ use crate::{
 };
 
 mod appearance;
+mod image_picker;
+mod standard;
+mod translation_preview;
 mod category_rows;
 use category_rows::{
     category_toggle, info_tile, metrics_strip, slider_row, trailing_tile, translation_help,
@@ -123,6 +126,7 @@ const PC_RUNTIME_COMPONENTS: [(&str, &str, &str); 12] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsUiOutcome {
     Unchanged,
+    Redraw,
     Changed,
     Back,
     Save,
@@ -235,6 +239,7 @@ pub(crate) mod windows_acrylic;
 pub struct SettingsUi {
     #[cfg(windows)]
     pub(crate) acrylic: windows_acrylic::Acrylic,
+    standard: standard::StandardSettings,
     page: AppSettingsPage,
     pc_page: AppSettingsPage,
     category_page: SettingsCategoryPage,
@@ -249,6 +254,7 @@ pub struct SettingsUi {
     viewport: Rect,
     secret_store: crate::translation_secret_store::TranslationSecretStore,
     message: Option<String>,
+    image_picker: Option<Box<image_picker::ImagePicker>>,
     translation_tests: crate::translation_connection_controller::TranslationConnectionController,
     pc_message: Option<String>,
     pc_maintenance_busy: bool,
@@ -318,10 +324,8 @@ impl SettingsUi {
                 )
             })
             .collect();
-        let mut page = AppSettingsPage::new_keyed(PAGE, categories, 1);
-        page.use_flutter_design_content();
+        let mut page = AppSettingsPage::new_keyed(PAGE, categories, 0);
         page.title = "设置".into();
-        page.subtitle = Some("运行与外观参数即时应用；保存后返回。".into());
         let pc_categories = PC_CATEGORIES
             .iter()
             .map(|(key, label)| {
@@ -341,6 +345,7 @@ impl SettingsUi {
         Self {
             #[cfg(windows)]
             acrylic: windows_acrylic::Acrylic::new(),
+            standard: standard::StandardSettings::new(),
             page,
             pc_page,
             category_page: SettingsCategoryPage::Full,
@@ -355,6 +360,7 @@ impl SettingsUi {
             viewport: Rect::new(0.0, 0.0, 1280.0, 820.0),
             secret_store: crate::translation_secret_store::TranslationSecretStore::default_store(),
             message: None,
+            image_picker: None,
             translation_tests:
                 crate::translation_connection_controller::TranslationConnectionController::new(),
             pc_message: None,
@@ -380,15 +386,32 @@ impl SettingsUi {
         reduce_motion: bool,
         dialog_motion: AppMaterialDialogMotion,
     ) -> SettingsUiOutcome {
+        if let Some(picker) = &mut self.image_picker {
+            picker.command(command);
+            return SettingsUiOutcome::Redraw;
+        }
+        if self.preview_visible() {
+            if matches!(command, Command::Back)
+                || matches!(command, Command::Click { key } if key == "local-ocr-preview-header.back")
+            {
+                self.translation_tests.preview = None;
+                return SettingsUiOutcome::Redraw;
+            }
+            return SettingsUiOutcome::Unchanged;
+        }
         if self.dialog.is_some() {
             return self.update_dialog(command, settings);
         }
         if self.dispatch_dropdown(command, settings, reduce_motion) {
             return SettingsUiOutcome::Changed;
         }
+        if self.standard.command(command, &mut self.page, reduce_motion) {
+            return SettingsUiOutcome::Redraw;
+        }
         if matches!(command, Command::Back)
             || matches!(command, Command::Click { key } if key == &self.page.header_back_key())
         {
+            self.translation_tests.leave();
             return SettingsUiOutcome::Back;
         }
         match self.page.handle_controlled(command) {
@@ -398,7 +421,11 @@ impl SettingsUi {
                 }
                 SettingsUiOutcome::Changed
             }
-            Some(AppSettingsEvent::Save) => SettingsUiOutcome::Save,
+            Some(AppSettingsEvent::Save) => {
+                self.translation_tests.leave();
+                self.standard.pop();
+                SettingsUiOutcome::Save
+            }
             Some(AppSettingsEvent::RequestRestoreConfirmation) => {
                 let mut modal = show_app_material_dialog_with_motion(
                     crate::game_launcher_layout::DIALOG_PRESENTATION,
@@ -453,17 +480,20 @@ impl SettingsUi {
                             return SettingsUiOutcome::Changed;
                         }
                     }
-                    if let Some(id) = key.strip_prefix("translation.profile.test.") {
-                        if let Some(profile) = settings
-                            .screen_translation
-                            .profiles
-                            .iter()
-                            .find(|profile| profile.id == id)
-                            .cloned()
-                        {
-                            self.translation_tests.start(profile, &self.secret_store);
-                            return SettingsUiOutcome::Changed;
+                    let image = key.strip_prefix("screen-translation-image-test-");
+                    if let Some(id) = image.or_else(|| key.strip_prefix("translation.profile.test."))
+                        && !self.translation_tests.is_busy()
+                        && let Some(profile) = settings.screen_translation.profiles.iter()
+                            .find(|profile| profile.id == id && (image.is_none() || profile.ocr_mode == "on-device"))
+                    {
+                        if image.is_some() {
+                            self.image_picker = Some(Box::new(image_picker::ImagePicker::new(
+                                profile.clone(), reduce_motion, dialog_motion,
+                            )));
+                        } else {
+                            self.translation_tests.start(profile.clone(), &self.secret_store);
                         }
+                        return SettingsUiOutcome::Redraw;
                     }
                     if let Some(id) = key
                         .strip_prefix("translation.profile.select.")
@@ -937,7 +967,7 @@ impl SettingsUi {
     }
 
     pub fn poll(&mut self, settings: &mut AppSettings) -> bool {
-        let mut changed = self.translation_tests.poll();
+        let mut changed = false;
         if self.restore_picker_pending {
             match poll_container_restore_picker() {
                 Ok(None) => {}
@@ -1096,6 +1126,7 @@ impl SettingsUi {
     pub fn is_busy(&self) -> bool {
         self.is_animating()
             || self.translation_tests.is_busy()
+            || self.image_picker.as_ref().is_some_and(|picker| picker.pending())
             || self.pc_maintenance_busy
             || self.restore_picker_pending
             || self.pc_components_loading
@@ -1108,6 +1139,10 @@ impl SettingsUi {
         } else {
             elapsed
         };
+        if let Some(picker) = &mut self.image_picker {
+            picker.advance(elapsed, reduce_motion);
+        }
+        self.standard.advance(elapsed, reduce_motion);
         let page_animating = self.page.advance(elapsed, reduce_motion);
         let pc_animating = self.pc_page.advance(elapsed, reduce_motion);
         self.page_animating = page_animating || pc_animating;
@@ -1130,6 +1165,8 @@ impl SettingsUi {
 
     pub fn is_animating(&self) -> bool {
         self.page_animating
+            || self.standard.busy()
+            || self.image_picker.as_ref().is_some_and(|picker| picker.animating())
             || self
                 .dialog
                 .as_ref()
@@ -1142,6 +1179,10 @@ impl SettingsUi {
 
     pub fn has_dialog(&self) -> bool {
         self.dialog.is_some()
+    }
+
+    pub(crate) fn leave_settings(&mut self) {
+        self.translation_tests.leave();
     }
 
     pub fn reset_category_input(&mut self) {
@@ -1179,6 +1220,22 @@ impl SettingsUi {
     }
 
     pub fn intercept_input(&mut self, input: &Input) -> SettingsCategoryInput {
+        if let Some(picker) = &mut self.image_picker {
+            if let Input::Key { key, .. } = input && picker.key(*key) {
+                return SettingsCategoryInput::Rebuild;
+            }
+            return SettingsCategoryInput::Pass;
+        }
+        if self.preview_visible() {
+            return SettingsCategoryInput::Pass;
+        }
+        if self.category_page == SettingsCategoryPage::Full {
+            return if self.page.selected_key() == "appearance" {
+                self.palette.input(input)
+            } else {
+                SettingsCategoryInput::Pass
+            };
+        }
         let handled = self.palette.input(input);
         if handled != SettingsCategoryInput::Pass {
             return handled;
@@ -1272,100 +1329,17 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> View {
         self.viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        if let Some(preview) = &self.translation_tests.preview {
+            return translation_preview::page(preview, width, height, theme, font);
+        }
         if self.category_page != SettingsCategoryPage::Full {
             self.category_drag = None;
         }
         self.category_page = SettingsCategoryPage::Full;
         self.category_reduce_motion = reduce_motion;
-        let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
-        let row_width = settings_row_width(width);
         self.page.save_enabled = true;
         self.page.restore_defaults_enabled = true;
-        let categories = self.categories(settings, row_width, theme, font, reduce_motion);
-        self.page.set_categories(categories);
-        if reduce_motion {
-            self.page.advance(Duration::ZERO, true);
-            self.page_animating = false;
-        }
-        let (widths, label_height) =
-            crate::game_launcher_layout::measure_category_labels(
-                self.page.category_bar_mut(),
-                font,
-                theme,
-            );
-        let title_format = TextFormat {
-            weight: 700.0,
-            line_height: Some(36.0 / 28.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        // AppPageHeader reserves 24 + 16 dp padding, the back slot and a 12 dp gap.
-        let back_width = if desktop { 32.0 } else { 48.0 };
-        let title_width = (width - 52.0 - back_width).max(0.0);
-        let title = measure_styled(
-            font,
-            theme,
-            &self.page.title,
-            28.0,
-            Some(title_width),
-            Some(title_format),
-        );
-        let subtitle_format = TextFormat {
-            line_height: Some(20.0 / 14.0),
-            platform_even_leading: true,
-            ..TextFormat::default()
-        };
-        let subtitle = measure_styled(
-            font,
-            theme,
-            self.page.subtitle.as_deref().unwrap_or_default(),
-            14.0,
-            Some(title_width),
-            Some(subtitle_format),
-        );
-        let header_height = if desktop {
-            56.0
-        } else {
-            16.0 + f64::from(title.height.max(36.0))
-                + 4.0
-                + f64::from(subtitle.height.max(20.0))
-                + 18.0
-        };
-        let bar_height = f64::from(AppSettingsPage::category_bar_height(
-            desktop,
-            f64::from(label_height),
-        ));
-        self.category_bar_bounds =
-            Self::category_bar_bounds(width, header_height, bar_height, desktop);
-        let body_height = (f64::from(height) - header_height - bar_height).max(0.0) as f32;
-        let mut options = AppSettingsPageViewOptions::new(Size::new(width, body_height), &widths);
-        #[cfg(windows)]
-        if self.acrylic.active() {
-            options.window_fill_opacity = Some(0.0);
-        }
-        options.header.desktop = desktop;
-        options.header.route_can_dismiss = true;
-        options.header.max_height = None;
-        options.max_label_height = f64::from(label_height);
-        options.reduce_motion = reduce_motion;
-        let page = self.page.view_measured_with_logical_width(
-            &options,
-            Default::default(),
-            f64::from(width),
-        );
-        View::new(
-            "settings.surface",
-            Widget::Surface {
-                color: ColorRole::Surface,
-                radius: 0.0,
-            },
-        )
-        .with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            ..Layout::default()
-        })
-        .with_children([page])
+        self.standard_view(Size::new(width, height), theme, font, settings, reduce_motion)
     }
 
     pub fn mount_overlay(
@@ -1378,6 +1352,9 @@ impl SettingsUi {
         reduce_motion: bool,
     ) -> View {
         let viewport = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        if let Some(picker) = &self.image_picker {
+            return picker.mount(host, Size::new(width, height));
+        }
         let mut overlays = Vec::new();
         for state in self.dropdowns.values_mut() {
             if !state.menu.overlay_visible() {
@@ -2316,46 +2293,7 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
         if has_profiles {
             for profile in &translation.profiles {
                 let selected = translation.active_profile_id.as_deref() == Some(&profile.id);
-                rows.push(
-                    AppSettingsTile::new(profile.display_name())
-                        .subtitle(format!(
-                            "{} · {} · {}",
-                            profile.provider_label(),
-                            profile.ocr_mode_label(),
-                            profile.endpoint_label(),
-                        ))
-                        .icon(if profile.provider == "luna-http" {
-                            MaterialIcon::ComputerOutlined
-                        } else {
-                            MaterialIcon::CloudOutlined
-                        })
-                        .radio(
-                            &format!("translation.profile.select.{}", profile.id),
-                            selected,
-                        ),
-                );
-                rows.push(
-                    View::group(
-                        format!("translation.profile.actions.{}", profile.id),
-                        [
-                            AppExpressiveButton::new("测试", ButtonStyle::Text)
-                                .icon(MaterialIcon::WifiTethering)
-                                .view(&format!("translation.profile.test.{}", profile.id)),
-                            AppExpressiveButton::new("编辑", ButtonStyle::Text)
-                                .icon(MaterialIcon::EditOutlined)
-                                .view(&format!("translation.profile.edit.{}", profile.id)),
-                            AppExpressiveButton::new("删除", ButtonStyle::Text)
-                                .icon(MaterialIcon::DeleteOutline)
-                                .view(&format!("translation.profile.delete.{}", profile.id)),
-                        ],
-                    )
-                    .with_layout(Layout {
-                        direction: Direction::Wrap,
-                        padding: 6.0,
-                        gap: 8.0,
-                        ..Layout::default()
-                    }),
-                );
+                rows.extend(self.profile_rows(profile, selected, row_width, theme, font));
                 if let Some(status) = self.translation_tests.message(&profile.id) {
                     rows.push(supporting(
                         &format!("translation.profile.test-status.{}", profile.id),

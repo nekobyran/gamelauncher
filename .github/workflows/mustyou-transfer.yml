@@ -1,0 +1,32 @@
+name: Transfer verified Must You release files
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Must You version
+        type: choice
+        required: true
+        options:
+          - '1.3.27'
+          - '1.3.26'
+permissions:
+  contents: write
+concurrency:
+  group: mustyou-transfer-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.repository == 'nekobyran/gamelauncher' && github.actor == 'nekobyran' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Restore signed archives and upload to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          source_api="repos/$GITHUB_REPOSITORY/contents/command/longterm"
+          gh api -H 'Accept: application/vnd.github.raw+json' "$source_api/Restore-MustYouReleaseFiles.py?ref=$GITHUB_SHA" > restore.py
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.github/MustYouReleaseTransfer.json?ref=$GITHUB_SHA" > transfer.json
+          python3 -B restore.py "$VERSION"

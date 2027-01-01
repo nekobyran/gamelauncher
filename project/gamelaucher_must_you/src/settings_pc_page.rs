@@ -649,12 +649,11 @@ impl SettingsUi {
                         ));
                     }
                     if let Some(error) = self.pc_component_error.as_deref() {
-                        controls.push(action_row_label(
+                        controls.push(action_row(
                             "pc.components.retry",
                             "组件校验失败",
                             error,
                             MaterialIcon::ErrorOutline,
-                            "重试",
                             !self.pc_components_loading,
                             "",
                             false,
@@ -743,16 +742,12 @@ impl SettingsUi {
                         ("performance", "性能优先", "降低队列延迟并提高帧率上限"),
                         ("battery_saver", "省电", "限制帧率与 CPU 核心数"),
                     ] {
-                        controls.push(
-                            AppSettingsTile::new(title)
-                                .subtitle(description)
-                                .icon(if pc.preset == id {
-                                    MaterialIcon::RadioButtonChecked
-                                } else {
-                                    MaterialIcon::RadioButtonUnchecked
-                                })
-                                .radio(&format!("pc.preset.{id}"), pc.preset == id),
-                        );
+                        let label = SettingsLabel::new(title).subtitle(description);
+                        let mut layout = AppSettingsRowLayout::new(row_width);
+                        layout.text_scale = theme.text_dp(1.0);
+                        controls.push(AppSettingsControl::Radio(pc.preset == id).view_measured(
+                            &format!("pc.preset.{id}"), &label, layout, font,
+                        ));
                     }
                     controls.push(unsupported_row(
                         "pc.recommended.note",
@@ -768,12 +763,11 @@ impl SettingsUi {
                                 .pc_catalog_error
                                 .as_deref()
                                 .unwrap_or("正在读取 PC 引擎清单");
-                            controls.push(action_row_label(
+                            controls.push(action_row(
                                 "pc.assets.catalog",
                                 "无法读取 PC 引擎清单",
                                 reason,
                                 MaterialIcon::ErrorOutline,
-                                "重试",
                                 !self.pc_components_loading,
                                 "",
                                 false,

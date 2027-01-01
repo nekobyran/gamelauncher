@@ -61,6 +61,9 @@ const DESTINATIONS: [(&str, &str); 4] = [
 ];
 
 pub struct LauncherApp {
+    pending_setup: bool,
+    #[cfg(windows)]
+    desktop_shell: Option<desktop::DesktopShell>,
     state: AppState,
     navigation: AppNavigationView,
     routes: routes::PageRoutes,
@@ -111,8 +114,26 @@ struct AppNavigationView {
 mod render;
 #[path = "app_routes.rs"]
 mod routes;
+#[cfg(windows)]
+#[path = "app_desktop.rs"]
+mod desktop;
 
 impl LauncherApp {
+    pub fn startup(state: AppState) -> Self {
+        let mut app = Self::new(state);
+        #[cfg(windows)]
+        {
+            app.desktop_shell = Some(desktop::DesktopShell::new());
+        }
+        app.pending_setup = !crate::state::runtime_setup_complete();
+        app
+    }
+
+    fn runtime_visible(&self) -> bool {
+        self.runtime_ui.setting_up()
+            || (self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime)
+    }
+
     pub fn new(state: AppState) -> Self {
         let selected = section_index(state.section);
         let mut navigation = AppAdaptiveNavigationView::new(
@@ -125,6 +146,9 @@ impl LauncherApp {
         );
         navigation.spatial_motion = AppNavigationSpatialMotion::FlutterDesignReference;
         Self {
+            pending_setup: false,
+            #[cfg(windows)]
+            desktop_shell: None,
             state,
             navigation: AppNavigationView { view: navigation },
             routes: Default::default(),
@@ -362,6 +386,8 @@ impl WindowApp for LauncherApp {
         }
         let response = if let Some(ai) = self.ai_workbench.as_mut() {
             ai.intercept_input(input)
+        } else if self.runtime_ui.setting_up() {
+            self.runtime_ui.intercept_source_input(input)
         } else if self.state.section != Section::Settings {
             return InputHook::Pass;
         } else {
@@ -390,6 +416,17 @@ impl WindowApp for LauncherApp {
         command: Command,
         ctx: &mut AppContext,
     ) -> Result<Option<View>, rustui::core::UiError> {
+        #[cfg(windows)]
+        if let Some(shell) = &self.desktop_shell
+            && shell.handle(window, &command, ctx)
+        {
+            return Ok(None);
+        }
+        if self.runtime_ui.setting_up() {
+            let reduced = self.theme_config().reduce_motion;
+            let result = self.runtime_ui.handle_command(&command, reduced, self.dialog_motion);
+            return Ok(matches!(result, RuntimeComponentsOutcome::Changed).then(|| self.render()));
+        }
         if self.game_launch.is_some() {
             let outcome = self
                 .game_launch
@@ -1089,6 +1126,22 @@ impl WindowApp for LauncherApp {
     }
 
     fn event(&mut self, window: WindowId, event: AppEvent, ctx: &mut AppContext) -> Option<View> {
+        #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
+        if matches!(&event, AppEvent::FirstFramePresented)
+            && std::mem::take(&mut self.pending_setup)
+            && self.game_launch.is_none()
+        {
+            self.runtime_ui.begin_setup();
+            return Some(self.render());
+        }
+        #[cfg(windows)]
+        if let AppEvent::WindowChromeState(state) = &event
+            && let Some(shell) = &mut self.desktop_shell
+        {
+            let changed = shell.sync(*state);
+            ctx.request_redraw(window);
+            return changed.then(|| self.render());
+        }
         if self.game_launch.is_some() {
             let event_scale = match &event {
                 AppEvent::Opened { scale_factor, .. } => *scale_factor,
@@ -1133,6 +1186,7 @@ impl WindowApp for LauncherApp {
         }
         if self.game_launch.is_none()
             && self.package_editor.is_none()
+            && !self.runtime_ui.setting_up()
             && self.state.section == Section::Home
         {
             let reduce_motion = self.theme_config().reduce_motion;
@@ -1259,20 +1313,43 @@ impl WindowApp for LauncherApp {
     ) -> FrameStep {
         let moving = self.routes.advance(&timing);
         let interval = timing.interval;
+        // A finished transfer starts the next one even while another route is on top.
+        let background_runtime = !self.runtime_visible() && self.runtime_ui.is_busy();
+        if background_runtime {
+            self.runtime_ui.poll();
+        }
         let mut step = self.advance_content(_window, timing, _ctx);
         if moving && step.view.is_none() {
             step.view = Some(self.render());
         }
-        if self.routes.moving() {
+        #[cfg(windows)]
+        let caption_moving = !self.fullscreen && self.desktop_shell.as_ref().is_some_and(desktop::DesktopShell::moving);
+        #[cfg(not(windows))]
+        let caption_moving = false;
+        if self.routes.moving() || caption_moving {
             step.next_frame = FrameRequest::After(interval);
+        } else if background_runtime && self.runtime_ui.is_busy()
+            && matches!(step.next_frame, FrameRequest::Wait)
+        {
+            step.next_frame = FrameRequest::After(std::time::Duration::from_millis(100));
         }
         step
     }
 
-    fn paint_overlay(&mut self, window: WindowId, overlay: FrameOverlay<'_>) {
+    fn paint_overlay_with_resources(
+        &mut self,
+        window: WindowId,
+        overlay: FrameOverlay<'_>,
+        _theme: &Theme,
+        _measure: &mut dyn FnMut(&str, rustui::render::TextStyle) -> rustui::render::Size,
+    ) {
         #[cfg(windows)]
         if self.settings_ui.acrylic.active() && self.game_launch.is_none() {
             overlay.scene.clear_window_underlay();
+        }
+        #[cfg(windows)]
+        if !self.fullscreen && let Some(shell) = &mut self.desktop_shell {
+            shell.paint(window, overlay.scene, overlay.viewport, overlay.timing, _theme, overlay.ctx);
         }
         #[cfg(target_os = "android")]
         {
@@ -1331,7 +1408,7 @@ impl WindowApp for LauncherApp {
         {
             overlay.ctx.request_redraw(window);
         }
-        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime {
+        if self.runtime_visible() {
             self.runtime_ui.sync_source_snapshot(overlay.snapshot);
         }
         if self.state.section == Section::Settings
@@ -1708,8 +1785,7 @@ impl LauncherApp {
         let resource_was_animating = resource_visible && self.resource_ui.is_animating();
         let resource_animating =
             resource_visible && self.resource_ui.advance(elapsed, reduce_motion);
-        let runtime_visible =
-            self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime;
+        let runtime_visible = self.runtime_visible();
         let runtime_was_animating = runtime_visible && self.runtime_ui.is_animating();
         let runtime_changed = runtime_visible && self.runtime_ui.poll();
         let runtime_animating = runtime_visible && self.runtime_ui.advance(elapsed, reduce_motion);

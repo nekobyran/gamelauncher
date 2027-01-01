@@ -431,12 +431,15 @@ pub(crate) fn centered_wrapped_body(
         );
         rows.push(centered_row(format!("{key}.row-{index}"), view, width));
     }
-    View::group(key.to_owned(), rows).with_layout(Layout {
-        width: Some(width),
-        direction: Direction::Column,
-        gap: 0.0,
-        ..Layout::default()
-    })
+    View::group(key, rows.into_iter().map(View::with_semantics_excluded))
+        .with_semantic_role(rustui::core::Role::Region)
+        .with_semantic_value(text)
+        .with_layout(Layout {
+            width: Some(width),
+            direction: Direction::Column,
+            gap: 0.0,
+            ..Layout::default()
+        })
 }
 
 /// Icon-bearing Material dialogs center every text line at the available width.
@@ -702,12 +705,20 @@ impl MaterialIconButton {
     }
 }
 
+pub(crate) fn settings_action(key: &str, label: &str) -> View {
+    View::button(format!("{key}.open"), label, ButtonStyle::Text).with_layout(Layout {
+        height: Some(if DESKTOP_LAYOUT { 32.0 } else { 40.0 }),
+        ..Layout::default()
+    })
+}
+
 /// Shared `GameLauncherStateView` for empty, error and offline states.
 pub struct GameLauncherStateView {
     key: String,
     icon: MaterialIcon,
     title: String,
     description: String,
+    semantic_label: Option<String>,
     action: Option<View>,
 }
 
@@ -723,8 +734,14 @@ impl GameLauncherStateView {
             icon,
             title: title.into(),
             description: description.into(),
+            semantic_label: None,
             action: None,
         }
+    }
+
+    pub fn semantic_label(mut self, label: impl Into<String>) -> Self {
+        self.semantic_label = Some(label.into());
+        self
     }
 
     pub fn action(mut self, action: View) -> Self {
@@ -759,6 +776,9 @@ impl GameLauncherStateView {
             platform_even_leading: true,
             ..TextFormat::default()
         };
+        let label = self
+            .semantic_label
+            .unwrap_or_else(|| format!("{}。{}", self.title, self.description));
         let measured_title = measure_styled(
             font,
             theme,
@@ -851,7 +871,13 @@ impl GameLauncherStateView {
                 (body_size, body_line),
             ),
         ];
+        // Speak the full message once, even when its visual text wraps.
+        // Keep actions outside the excluded subtree so they remain operable.
+        let has_action = self.action.is_some();
         if let Some(action) = self.action {
+            for child in &mut children {
+                child.semantics_excluded = true;
+            }
             children.push(vertical_spacer(
                 format!("{}.gap-action", self.key),
                 SPACING_LG,
@@ -866,17 +892,21 @@ impl GameLauncherStateView {
             width: Some(content_width),
             ..Layout::default()
         });
-        let centered = centered_content(
+        let mut centered = centered_content(
             format!("{}.center", self.key),
             (width - 2.0 * SPACING_LG).max(1.0),
             content,
         );
-        View::group(self.key, [centered]).with_layout(Layout {
-            width: Some(width),
-            height: Some(height),
-            padding: SPACING_LG,
-            ..Layout::default()
-        })
+        centered.semantics_excluded = !has_action;
+        View::group(self.key, [centered])
+            .with_semantic_role(rustui::core::Role::Region)
+            .with_semantic_value(label)
+            .with_layout(Layout {
+                width: Some(width),
+                height: Some(height),
+                padding: SPACING_LG,
+                ..Layout::default()
+            })
     }
 }
 

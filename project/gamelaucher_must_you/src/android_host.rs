@@ -12,7 +12,7 @@ use std::{
 use crate::engine_status::AndroidPackageProbe;
 use jni::{
     JNIEnv, JavaVM,
-    objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue},
+    objects::{GlobalRef, JByteArray, JClass, JIntArray, JObject, JString, JValue},
     sys::{jint, jobject},
 };
 
@@ -22,7 +22,8 @@ struct ActivityState {
 }
 
 static ACTIVITY: OnceLock<Mutex<Option<ActivityState>>> = OnceLock::new();
-static WALLPAPER_ACCENT: AtomicU32 = AtomicU32::new(0);
+type AndroidPalette = [[u32; 13]; 5];
+static WALLPAPER: Mutex<Option<AndroidPalette>> = Mutex::new(None);
 static UI_MODE: AtomicU32 = AtomicU32::new(0);
 static SYSTEM_API: AtomicU32 = AtomicU32::new(0);
 
@@ -85,23 +86,28 @@ pub fn refresh_appearance() {
         let sdk = env
             .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
             .i()?;
-        let accent = if sdk >= 31 {
-            let id = env
-                .get_static_field("android/R$color", "system_accent1_600", "I")?
-                .i()?;
-            env.call_method(activity, "getColor", "(I)I", &[JValue::Int(id)])?
-                .i()?
+        UI_MODE.store(mode as u32, Ordering::Relaxed);
+        SYSTEM_API.store(sdk as u32, Ordering::Relaxed);
+        if sdk >= 31 {
+            let class = activity_class(env, activity, "org.gamelauncher.mustyou.DirectApkBridge")?;
+            let colors = env.call_static_method(
+                class,
+                "wallpaperPalette",
+                "(Landroid/app/Activity;)[I",
+                &[JValue::Object(activity)],
+            )?
+            .l()?;
+            let mut raw = [0; 65];
+            env.get_int_array_region(JIntArray::from(colors), 0, &mut raw)?;
+            Ok(Some(std::array::from_fn(|i| {
+                std::array::from_fn(|j| raw[i * 13 + j] as u32)
+            })))
         } else {
-            0
-        };
-        Ok((mode as u32, accent as u32, sdk as u32))
+            Ok(None)
+        }
     });
     match result {
-        Ok((mode, accent, sdk)) => {
-            UI_MODE.store(mode, Ordering::Relaxed);
-            SYSTEM_API.store(sdk, Ordering::Relaxed);
-            WALLPAPER_ACCENT.store(accent, Ordering::Relaxed);
-        }
+        Ok(colors) => *WALLPAPER.lock().expect("wallpaper palette") = colors,
         Err(error) => eprintln!("Android appearance unavailable: {error}"),
     }
 }
@@ -111,7 +117,16 @@ pub fn legacy_status_bar() -> bool {
 }
 
 pub fn wallpaper_accent() -> Option<[u8; 3]> {
-    let [a, r, g, b] = WALLPAPER_ACCENT.load(Ordering::Relaxed).to_be_bytes();
+    wallpaper_accent_for(prefers_dark())
+}
+
+pub fn wallpaper_palette() -> Option<AndroidPalette> {
+    *WALLPAPER.lock().expect("wallpaper palette")
+}
+
+pub fn wallpaper_accent_for(dark: bool) -> Option<[u8; 3]> {
+    let argb = wallpaper_palette()?[0][if dark { 8 } else { 4 }];
+    let [a, r, g, b] = argb.to_be_bytes();
     (a != 0).then_some([r, g, b])
 }
 
@@ -691,6 +706,11 @@ pub fn package_operation(
     data.get_mut("value")
         .map(serde_json::Value::take)
         .ok_or_else(|| "Android 打包服务没有返回结果".into())
+}
+
+pub fn request_background_download_permissions() -> Result<(), String> {
+    package_operation("requestBackgroundDownloadPermissions", &serde_json::json!({}))?;
+    Ok(())
 }
 
 pub fn package_downloads() -> Result<PathBuf, String> {

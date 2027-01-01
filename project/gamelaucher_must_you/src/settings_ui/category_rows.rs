@@ -234,6 +234,21 @@ pub(super) fn slider_row(
     max: f32,
     display: String,
 ) -> View {
+    slider_row_with_divisions(width, theme, font, title, key, value, min, max, display, None)
+}
+
+pub(crate) fn slider_row_with_divisions(
+    width: f32,
+    theme: &Theme,
+    font: &mut CpuRenderer,
+    title: &str,
+    key: &str,
+    value: f32,
+    min: f32,
+    max: f32,
+    display: String,
+    divisions: Option<u32>,
+) -> View {
     let (start, end, gap) = if DESKTOP_LAYOUT {
         (10.0, 10.0, 6.0)
     } else {
@@ -266,6 +281,7 @@ pub(super) fn slider_row(
     slider.configure_flutter_design(DESKTOP_LAYOUT, theme.config.text_scale);
     slider.min = f64::from(min);
     slider.max = f64::from(max);
+    slider.divisions = divisions;
     slider.semantic_label = Some(title.into());
     slider.semantic_value_override = Some(display.clone());
     let mut track = slider.view_with_display(format!("{key}.slider"), &display);
@@ -509,11 +525,12 @@ pub(super) fn translation_toggle(
     theme: &Theme,
     font: &mut CpuRenderer,
 ) -> View {
-    let mut row = AppSettingsTile::new(title)
+    let tile = SettingsLabel::new(title)
         .subtitle(description)
         .icon(icon)
-        .disabled(!enabled)
-        .measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
+        .disabled(!enabled);
+    let mut row = AppSettingsSwitchListTile::new(tile, checked)
+        .view_measured(key, Default::default(), width, theme.text_dp(1.0), font);
     if !DESKTOP_LAYOUT {
         return row;
     }
@@ -619,14 +636,15 @@ pub(super) fn category_toggle(
 ) -> View {
     let subtitle = subtitle.into();
     let single = subtitle.is_empty();
-    let mut tile = AppSettingsTile::new(title);
+    let mut tile = SettingsLabel::new(title);
     if !single {
         tile = tile.subtitle(subtitle);
     }
+    let switch = AppSettingsSwitchListTile::new(tile, checked);
     if !DESKTOP_LAYOUT {
-        return tile.measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
+        return switch.view_measured(key, Default::default(), width, theme.text_dp(1.0), font);
     }
-    let mut row = tile.switch_list_tile(key, checked);
+    let mut row = switch.view(key);
     let (padding, start, end) = (4.0, 10.0, 68.0);
     let inner = (width - start - end).max(1.0);
     let [left, labels, right] = row.children.as_mut_slice() else {

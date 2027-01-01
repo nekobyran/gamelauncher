@@ -461,14 +461,13 @@ impl HomeUi {
                     .iter()
                     .enumerate()
                     .map(|(index, candidate)| {
-                        let mut tile = AppSettingsTile::new(candidate.title.clone())
-                            .subtitle(candidate.path.to_string_lossy().into_owned())
-                            .checkbox(
-                                &format!("scan-candidate-{index}"),
-                                selected.get(index).copied().unwrap_or(false),
-                            );
-                        tile.layout.width = Some(inner_width);
-                        tile
+                        let label = SettingsLabel::new(candidate.title.clone())
+                            .subtitle(candidate.path.to_string_lossy().into_owned());
+                        let mut layout = AppSettingsRowLayout::new(inner_width);
+                        layout.text_scale = theme.text_dp(1.0);
+                        AppSettingsControl::Checkbox(selected[index]).view_measured(
+                            &format!("scan-candidate-{index}"), &label, layout, font,
+                        )
                     })
                     .collect();
                 let list = View::new("scan-candidates-scroll", Widget::Scroll)

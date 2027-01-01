@@ -290,10 +290,18 @@ impl AppSettings {
         normalize(self);
     }
 
+    fn effective_dark(&self) -> bool {
+        if self.follow_system_theme {
+            system_prefers_dark()
+        } else {
+            self.dark
+        }
+    }
+
     pub fn color_seed(&self) -> [u8; 3] {
         #[cfg(target_os = "android")]
         if self.android_material_you_enabled
-            && let Some(color) = crate::android_host::wallpaper_accent()
+            && let Some(color) = crate::android_host::wallpaper_accent_for(self.effective_dark())
         {
             return color;
         }
@@ -305,12 +313,14 @@ impl AppSettings {
 
     pub fn theme_config(&self) -> ThemeConfig {
         ThemeConfig {
-            seed: self.color_seed(),
-            dark: if self.follow_system_theme {
-                system_prefers_dark()
+            #[cfg(target_os = "android")]
+            android_palette: if self.android_material_you_enabled {
+                crate::android_host::wallpaper_palette()
             } else {
-                self.dark
+                None
             },
+            seed: self.color_seed(),
+            dark: self.effective_dark(),
             text_scale: if cfg!(target_os = "android") {
                 1.0
             } else {

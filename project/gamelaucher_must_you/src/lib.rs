@@ -74,6 +74,7 @@ mod state;
 mod translation_connection_controller;
 mod translation_secret_store;
 mod ui;
+mod virtual_control_icons;
 mod virtual_control_macro_editor_ui;
 mod virtual_control_macro_runtime;
 mod virtual_controls;
@@ -89,6 +90,8 @@ use crate::state::{AppSettings, AppState};
 
 fn launcher_options() -> RunOptions {
     let options = RunOptions::new("Game Launcher", 1280.0, 820.0);
+    #[cfg(windows)]
+    let options = options.with_window_chrome();
     #[cfg(feature = "flutter-skia")]
     let options = RunOptions {
         renderer: rustui::platform::RendererKind::Skia,
@@ -111,7 +114,7 @@ pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let state = AppState::new(AppSettings::load());
-    LauncherApp::new(state).run(launcher_options())?;
+    LauncherApp::startup(state).run(launcher_options())?;
     Ok(())
 }
 
@@ -123,7 +126,7 @@ pub fn android_main(android_app: rustui::platform::AndroidApp) {
         return;
     }
     let state = AppState::new(AppSettings::load());
-    if let Err(error) = LauncherApp::new(state).run_android(android_app, launcher_options()) {
+    if let Err(error) = LauncherApp::startup(state).run_android(android_app, launcher_options()) {
         eprintln!("Must You Android host: {error}");
     }
 }

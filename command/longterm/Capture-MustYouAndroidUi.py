@@ -1,12 +1,16 @@
 """Capture original Android frames and navigate by current accessibility labels."""
 import argparse
+import io
+import json
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from MustYouUiRoutes import CATEGORIES, SUBPAGES
+from PIL import Image
+import numpy as np
+from MustYouUiRoutes import CATEGORIES, EMPTY_DOWNLOADS, EMPTY_HISTORY, SUBPAGES
 
 ROOT = Path(__file__).resolve().parents[2]
 ADB = Path("D:/vibecoding/sdk/android/platform-tools/adb.exe")
@@ -46,8 +50,17 @@ def snapshot(expect="", *, selected=False):
     stop = time.monotonic() + 18
     while True:
         destination = "/data/local/tmp/mustyou-qa-hierarchy.xml"
-        result = subprocess.run([str(ADB), "-s", options.serial, "shell", "uiautomator",
-                                 "dump", destination], capture_output=True, timeout=40)
+        command = ["uiautomator", "dump", destination]
+        if options.uiautomator32:
+            # MuMu Android 15's 64-bit dump process crashes during shutdown.
+            # Use the system's other launcher for the same UI Automator JAR.
+            command = [
+                "CLASSPATH=/system/framework/android.test.runner.jar:/system/framework/uiautomator.jar",
+                "app_process32", "/system/bin", "com.android.commands.uiautomator.Launcher",
+                "dump", destination,
+            ]
+        result = subprocess.run([str(ADB), "-s", options.serial, "shell", *command],
+                                capture_output=True, timeout=40)
         status = result.stdout + result.stderr
         if (not status.strip() or b"null root node" in status.lower()
                 or b"could not get idle state" in status.lower()) and time.monotonic() < stop:
@@ -58,8 +71,11 @@ def snapshot(expect="", *, selected=False):
         raw = invoke("exec-out", "cat", destination)
         if b"</hierarchy>" in raw:
             tree = ET.fromstring(raw[raw.index(b"<hierarchy"):raw.index(b"</hierarchy>")+12])
+            nodes = [n for n in tree.iter("node") if n.get("package") == APP]
+            if not nodes:
+                raise RuntimeError(f"{APP} is not the foreground application")
             if not expect or any(matches(n, expect) and (not selected or n.get("selected") == "true")
-                                 for n in tree.iter("node")):
+                                 for n in nodes):
                 return tree
         if time.monotonic() >= stop:
             detail = describe(tree)[:25] if b"</hierarchy>" in raw else raw[:130]
@@ -82,6 +98,9 @@ def tap(tree, name):
             targets.append(node)
     if len(targets) > 1 and options.index is not None:
         targets = [targets[options.index]]
+    if len(targets) > 1 and name == "关闭" and options.flutter:
+        # The Flutter dialog and its full-screen barrier share the dismiss label.
+        targets = [node for node in targets if node.get("class") == "android.widget.Button"]
     if len(targets) != 1:
         raise RuntimeError(f"Expected one enabled {name!r} control, got {len(targets)}. {describe(tree)[:32]}")
     coords = re.findall(r"-?\d+", targets[0].get("bounds"))
@@ -103,7 +122,7 @@ def save(tree, page):
 
 def capture_stem(page):
     if APP == "org.github.gamelauncher.app":
-        return f"flutter-device-{page}-android"
+        return f"flutter-device-{page}-android-{options.stage}"
     return f"mustyou-android-{page}-{options.stage}"
 
 
@@ -159,6 +178,86 @@ def reveal_settings_entry(tree, name):
         tree = snapshot()
 
 
+def first_run():
+    tree = snapshot("首次开始设置")
+    save(tree, "setup")
+    def reveal(current, target):
+        while not any(matches(n, target) and n.get("clickable") == "true"
+                      for n in current.iter("node") if n.get("package") == APP):
+            areas = [list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+                     for n in current.iter("node") if n.get("package") == APP
+                     and n.get("scrollable") == "true"]
+            left, top, right, bottom = max(areas, key=lambda rect: rect[3]-rect[1])
+            x = str((left+right)//2)
+            invoke("shell", "input", "swipe", x, str(bottom-36), x, str(top+46), "420")
+            updated = snapshot()
+            if describe(updated) == describe(current):
+                raise RuntimeError(f"Could not reveal {target}: {describe(current)}")
+            current = updated
+        return current
+    tree = reveal(tree, "清空")
+    if not any(matches(n, "已选择 3 / 3") for n in tree.iter("node")):
+        raise RuntimeError("Unexpected initial ARM64 selection: " + str(describe(tree)))
+    tap(tree, "清空")
+    tree = snapshot("已选择 0 / 3")
+    tap(tree, "全选")
+    tree = snapshot("已选择 3 / 3")
+    tree = reveal(tree, "暂不下载")
+    save(tree, "setup-selection")
+    tap(tree, "暂不下载")
+    snapshot("打包游戏")
+    print("First-run selection, clear, select all and skip passed", flush=True)
+
+
+def measure_transition(tree, label_text, destination, route):
+    # Record from the same device clock as the trigger. A new adb process
+    # per frame misses transitions shorter than one shell round trip.
+    nodes = [n for n in tree.iter("node") if n.get("package") == APP and
+             n.get("clickable") == "true" and n.get("enabled") == "true"
+             and matches(n, label_text)]
+    bounds = {n.get("bounds") for n in nodes}
+    if len(bounds) != 1:
+        raise RuntimeError(f"Ambiguous motion target {label_text}: {describe(tree)}")
+    l, t, r, b = map(int, re.findall(r"-?\d+", bounds.pop()))
+    x, y = (l+r)//2, (t+b)//2
+    script = (
+        "date +%s%3N; screencap -p; "
+        f"date +%s%3N; input tap {x} {y} & "
+        "for i in $(seq 1 18); do date +%s%3N; screencap -p; done; "
+        "wait; sleep 0.5; date +%s%3N; screencap -p"
+    )
+    data = invoke("exec-out", script)
+    current = snapshot(destination)
+    frames = []
+    end = b"IEND\xaeB`\x82"
+    for block in data.split(end)[:-1]:
+        pos = block.index(b"\x89PNG")
+        times = list(map(int, block[:pos].split()))
+        if len(times) == 2:
+            trigger = times[0]
+        raw = block[pos:] + end
+        with Image.open(io.BytesIO(raw)) as image:
+            rgb = np.array(image.convert("RGB"), dtype=np.int16)
+        frames.append((times[-1], raw, rgb))
+    old, new = frames[0][2], frames[-1][2]
+    def distance(a, b):
+        return int(np.abs(a-b).sum())
+    whole = distance(old, new)
+    points = [[when-trigger, distance(rgb, old), distance(rgb, new)] for when, _, rgb in frames]
+    active = [i for i, (_, a, b) in enumerate(points) if min(a, b) > whole * .02]
+    if not active:
+        raise RuntimeError(f"No transition frame for {route}: {points}")
+    middle = min(active, key=lambda i: abs(points[i][1]-points[i][2]))
+    stem = capture_stem("motion-" + route)
+    for part, index in (("before",0), ("middle",middle), ("end",-1)):
+        evidence(stem + "-" + part + ".png", frames[index][1])
+    evidence(stem+".json", json.dumps(dict(target=destination, frames=points, middle=middle,
+             columns=["msFromTapCommand","rgbDistanceFromStart","rgbDistanceFromEnd"]),
+             ensure_ascii=False, indent=2).encode("utf-8"))
+    print(stem, "samples", len(points), "selected", points[middle], flush=True)
+    return current
+
+
 def walk():
     def record_page(tree, page):
         stem = ROOT / "test/longterm" / capture_stem(page)
@@ -177,13 +276,20 @@ def walk():
                     tree = snapshot("加载更多")
                 print("Catalog", cards, "visible cards,", images, "images", flush=True)
             if page == "downloads" and APP == "org.gamelauncher.mustyou":
-                tree = snapshot("还没有下载")
+                tree = snapshot(EMPTY_DOWNLOADS)
             save(tree, page)
-    current = snapshot("打包游戏")
+    current = snapshot() if options.secondary else snapshot("打包游戏")
     if options.secondary:
-        tap(current, "工程")
-        tap(snapshot("可打包游戏"), "设置")
-        if options.flutter:
+        def has(title):
+            return any(matches(node, title) for node in current.iter("node") if node.get("package") == APP)
+        if not options.flutter and has("保存") and has("恢复默认"):
+            tap(current, "返回")
+            current = snapshot("返回主页")
+        if options.flutter or not has("返回主页"):
+            tap(current, "工程")
+            tap(snapshot("可打包游戏"), "设置")
+            current = snapshot()
+        if options.flutter and not options.shared_pages_only:
             tap(snapshot("完整设置"), "完整设置")
             current = snapshot("恢复默认")
             for name, _, page in CATEGORIES:
@@ -193,16 +299,25 @@ def walk():
                 record_page(current, page)
             tap(current, "返回")
             current = snapshot("完整设置")
-        else:
-            current = snapshot("外观")
+        elif not options.flutter:
+            if has("保存") and has("恢复默认"):
+                tap(current, "返回")
+                current = snapshot("返回主页")
             for name, _, page in CATEGORIES:
+                stem = ROOT / "test/longterm" / capture_stem(page)
+                if stem.with_suffix(".xml").is_file() and stem.with_suffix(".png").is_file():
+                    continue
                 tap(reveal_settings_entry(current, name), name)
                 current = snapshot("保存")
+                if not has(name):
+                    raise RuntimeError(f"Expected the {name} detail header")
                 record_page(current, page)
                 tap(current, "返回")
-                current = snapshot()
+                current = snapshot("返回主页")
             current = reveal_settings_entry(current, "资源搜索")
         for name, expected, page in SUBPAGES:
+            if not options.flutter and name in ("资源搜索", "引擎与外置应用状态"):
+                current = reveal_settings_entry(current, name)
             tap(current, name)
             current = snapshot("资源搜索" if expected == "完整设置" and not options.flutter else expected)
             if page:
@@ -215,12 +330,14 @@ def walk():
         ("打包游戏", "打包游戏编辑", "package"),
         ("取消", "打包游戏", ""),
         ("工程", "可打包游戏", "projects"),
-        ("打包记录", "打包记录为空" if APP == "org.github.gamelauncher.app" else "暂无打包记录", "history"),
+        ("打包记录", EMPTY_HISTORY, "history"),
         ("返回", "可打包游戏", ""),
         ("资源", "重新读取资源库", "resources"),
         ("设置", "完整设置" if options.flutter else "外观", "settings"),
         ("完整设置" if options.flutter else "画面", "恢复默认", "settings-full"),
     ]:
+        if options.shared_pages_only and page == "settings":
+            return
         tap(current, action)
         current = snapshot(expected)
         if page:
@@ -230,22 +347,31 @@ def walk():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--uiautomator32", action="store_true")
     parser.add_argument("--stage", required=True)
     parser.add_argument("--pages", action="store_true")
+    parser.add_argument("--first-run", action="store_true")
+    parser.add_argument("--motion", action="store_true")
     parser.add_argument("--secondary", action="store_true")
     parser.add_argument("--flutter", action="store_true")
+    parser.add_argument("--shared-pages-only", action="store_true")
     parser.add_argument("--tap")
     parser.add_argument("--index", type=int)
     parser.add_argument("--expect", default="")
     parser.add_argument("--save")
     options = parser.parse_args()
-    if not re.fullmatch(r"emulator-\d+", options.serial):
-        sys.exit("Use a dedicated emulator for the launcher capture.")
+    if invoke("get-state").strip() != b"device":
+        sys.exit("The selected Android device is not ready.")
     if not re.fullmatch("[a-z0-9-]+", options.stage + (options.save or "")):
         sys.exit("Invalid capture name")
     if options.flutter:
         APP = "org.github.gamelauncher.app"
-    if options.pages or options.secondary:
+    if options.motion:
+        projects = measure_transition(snapshot("打包游戏"), "工程", "可打包游戏", "navigation")
+        measure_transition(projects, "打包记录", EMPTY_HISTORY, "history")
+    elif options.first_run:
+        first_run()
+    elif options.pages or options.secondary:
         walk()
     else:
         if options.tap:

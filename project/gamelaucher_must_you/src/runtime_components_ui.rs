@@ -57,6 +57,7 @@ use crate::runtime_components::{
 
 mod local_import;
 mod model_output;
+mod onboarding;
 #[path = "runtime_components_ui/source_selector.rs"]
 mod source_selector;
 mod transfers;
@@ -208,6 +209,7 @@ pub enum RuntimeComponentsOutcome {
 }
 
 pub struct RuntimeComponentsUi {
+    setup: Option<onboarding::Selection>,
     source: RuntimeComponentSource,
     source_selector: SourceSelector,
     section: RuntimeCatalogSection,
@@ -251,6 +253,7 @@ impl RuntimeComponentsUi {
         grid.config.max_columns = 3;
         let (worker_tx, worker_rx) = mpsc::channel();
         Self {
+            setup: None,
             source: RuntimeComponentSource::Project,
             source_selector: SourceSelector::new(),
             section: RuntimeCatalogSection::Engines,
@@ -513,6 +516,9 @@ impl RuntimeComponentsUi {
             return self.handle_dialog_command(command, reduce_motion, dialog_motion);
         }
         if self.source_selector.command(command, reduce_motion) {
+            return RuntimeComponentsOutcome::Changed;
+        }
+        if self.setting_up() && self.setup_command(command) {
             return RuntimeComponentsOutcome::Changed;
         }
         match command {
@@ -803,32 +809,36 @@ impl RuntimeComponentsUi {
         let horizontal = adaptive_horizontal_padding(width);
         let inner_width = (page_width - horizontal * 2.0).max(1.0);
         let top = adaptive_vertical_padding(width);
-        let header = AppPageHeader::new("引擎、模型与打包壳").view_with_options(
+        let (title, heading, description) = if self.setting_up() {
+            ("首次开始设置", "准备运行环境", "确认权限并选择首批组件，下载可在进入主界面后继续。")
+        } else {
+            ("引擎、模型与打包壳", "运行组件", "统一管理游戏引擎、本地视觉模型与打包壳的下载、导入和校验。")
+        };
+        let header = AppPageHeader::new(title).view_with_options(
             "runtime-page-header",
             AppHeaderEnvironment {
-                route_can_dismiss: true,
+                route_can_dismiss: !self.setting_up(),
                 desktop: crate::game_launcher_layout::DESKTOP_LAYOUT,
                 ..AppHeaderEnvironment::default()
             },
         );
-        let page_header = GameLauncherPageHeader::new("运行组件")
-            .description("统一管理游戏引擎、本地视觉模型与打包壳的下载、导入和校验。")
+        let page_header = GameLauncherPageHeader::new(heading)
+            .description(description)
             .icon(MaterialIcon::ExtensionOutlined)
             .top_aligned_view("runtime-components.page-header");
 
-        let mut body = vec![
-            catalog_body(
+        let mut body = Vec::new();
+        if self.setting_up() {
+            body.push(self.permission_explanation(inner_width, font, theme));
+        } else {
+            #[cfg(target_os = "android")]
+            body.push(all_files_access_card(self.all_files_access, self.all_files_error.as_deref()));
+            body.push(catalog_body(
                 "runtime-background-note",
                 "下载任务在后台继续运行，可随时返回查看状态或重试。",
-            ),
-            self.source_selector
-                .view(self.source, inner_width, theme, font),
-        ];
-        #[cfg(target_os = "android")]
-        body.insert(
-            0,
-            all_files_access_card(self.all_files_access, self.all_files_error.as_deref()),
-        );
+            ));
+        }
+        body.push(self.source_selector.view(self.source, inner_width, theme, font));
         if self.source != RuntimeComponentSource::Project {
             let label = if self.source == RuntimeComponentSource::Official {
                 "官方 runtime-component-manifest.json"
@@ -857,6 +867,22 @@ impl RuntimeComponentsUi {
                 false,
             ));
         }
+        if let Some(setup) = &self.setup {
+            body.push(setup.view(inner_width, font, theme));
+        } else {
+            self.catalog(&mut body, inner_width, width > height, theme, reduce_motion);
+        }
+        let body = View::group("runtime-components.body", body).with_layout(Layout {
+            width: Some(inner_width),
+            gap: 12.0,
+            stretch_children: true,
+            ..Layout::default()
+        });
+        self.page_surface(header, page_header, body, width, height, top, inner_width)
+    }
+
+    fn catalog(&mut self, body: &mut Vec<View>, inner_width: f32, landscape: bool,
+               theme: &Theme, reduce_motion: bool) {
         body.push(
             View::group(
                 "runtime-section-with-spacing",
@@ -877,7 +903,7 @@ impl RuntimeComponentsUi {
                     "游戏引擎",
                     "直接点击引擎卡片查看项目仓库当前版本、本地版本、更新状态与兼容信息。共享后端只下载一次。",
                 ));
-                body.push(self.engine_grid(inner_width, width > height, theme, reduce_motion));
+                body.push(self.engine_grid(inner_width, landscape, theme, reduce_motion));
             }
             RuntimeCatalogSection::Software => {
                 body.push(section_heading(
@@ -894,12 +920,10 @@ impl RuntimeComponentsUi {
                 }
             }
         }
-        let body = View::group("runtime-components.body", body).with_layout(Layout {
-            width: Some(inner_width),
-            gap: 12.0,
-            stretch_children: true,
-            ..Layout::default()
-        });
+    }
+
+    fn page_surface(&self, header: View, page_header: View, body: View, width: f32,
+                    height: f32, top: f32, inner_width: f32) -> View {
         let content = View::group(
             "runtime-components.content",
             [

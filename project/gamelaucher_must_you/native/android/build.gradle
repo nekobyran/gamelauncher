@@ -33,7 +33,7 @@ android {
         manifest.srcFile new File(stage, 'AndroidManifest.xml')
         java.srcDirs = [new File(stage, 'java')]
         assets.srcDirs = [new File(stage, 'assets')]
-        res.srcDirs = [new File(stage, 'res')]
+        res.srcDirs = [file('res'), new File(stage, 'res')]
     }
     packaging {
         jniLibs.useLegacyPackaging = true

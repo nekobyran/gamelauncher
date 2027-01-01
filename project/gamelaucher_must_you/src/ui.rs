@@ -5,7 +5,7 @@ use rustui::{
     },
     flutterdesign::{
         settings::{AppHeaderEnvironment, AppPageHeader},
-        settings_tiles::{AppSettingsTile, settings_group},
+        settings_tiles::{SettingsLabel, settings_group},
         theme::AppDesktopDensity,
     },
     material::{
@@ -883,11 +883,11 @@ fn settings_entry_card(
     action: &str,
     disabled: bool,
 ) -> View {
-    let tile = AppSettingsTile::new(title)
+    let tile = SettingsLabel::new(title)
         .subtitle(subtitle)
         .icon(icon)
         .disabled(disabled)
-        .open(key, action);
+        .row(key, crate::game_launcher_layout::settings_action(key, action));
     settings_group(&format!("{key}.group"), None, vec![tile])
 }
 

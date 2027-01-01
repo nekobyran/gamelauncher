@@ -4,7 +4,7 @@ use rustui::{
     flutterdesign::{
         consistent_size::AppConsistentSize,
         settings::settings_info_row,
-        settings_tiles::{AppSettingsButtonGroup, AppSettingsTile},
+        settings_tiles::AppSettingsButtonGroup,
     },
     material::Theme,
     render::CpuRenderer,
@@ -128,37 +128,14 @@ pub(super) fn action_row(
     disabled_reason: &str,
     destructive: bool,
 ) -> View {
-    action_row_label(
-        key,
-        title,
-        subtitle,
-        icon,
-        "打开",
-        enabled,
-        disabled_reason,
-        destructive,
-    )
-}
-
-pub(super) fn action_row_label(
-    key: &str,
-    title: &str,
-    subtitle: &str,
-    icon: MaterialIcon,
-    action_label: &str,
-    enabled: bool,
-    disabled_reason: &str,
-    destructive: bool,
-) -> View {
     if !enabled {
         return unsupported_row(key, title, disabled_reason);
     }
-    let mut row = AppSettingsTile::new(title)
+    let mut row = SettingsLabel::new(title)
         .subtitle(subtitle)
         .icon(icon)
         .error(destructive)
-        .open(key, action_label);
-    let _ = row.children.pop();
+        .row(key, None);
     row.widget = Widget::HitTarget {
         label: title.into(),
     };
@@ -191,11 +168,10 @@ pub(super) fn component_action_row(
             Some(icon),
         );
     }
-    let mut row = AppSettingsTile::new(title)
+    let mut row = SettingsLabel::new(title)
         .subtitle(subtitle)
         .icon(icon)
-        .open(key, action_label);
-    let _ = row.children.pop();
+        .row(key, None);
     row.widget = Widget::HitTarget {
         label: title.into(),
     };
@@ -233,7 +209,7 @@ pub(super) fn chip_choice(
         "文字识别方式"
     };
     let mut group = AppSettingsButtonGroup {
-        tile: AppSettingsTile::new(label),
+        tile: SettingsLabel::new(label),
         options,
         selected: Some(selected),
     }
@@ -363,13 +339,13 @@ pub(super) fn toggle(
     icon: Option<MaterialIcon>,
     checked: bool,
 ) -> View {
-    let mut tile = AppSettingsTile::new(title).subtitle(subtitle);
+    let mut tile = SettingsLabel::new(title).subtitle(subtitle);
     if let Some(icon) = icon {
         tile = tile.icon(icon);
     }
     let desktop = crate::game_launcher_layout::DESKTOP_LAYOUT;
     if !desktop {
-        return rustui::flutterdesign::settings_tiles::AppSettingsSwitchListTile::new(tile, checked)
+        return AppSettingsSwitchListTile::new(tile, checked)
             .view_measured_with_subtitle(
                 key,
                 Default::default(),
@@ -379,7 +355,8 @@ pub(super) fn toggle(
                 Some((body_small_format(), ColorRole::OnSurface)),
             );
     }
-    let mut row = tile.measured_switch_list_tile(key, checked, width, theme.text_dp(1.0), font);
+    let mut row = AppSettingsSwitchListTile::new(tile, checked)
+        .view_measured(key, Default::default(), width, theme.text_dp(1.0), font);
     // The source uses Material SwitchListTile with a standard secondary icon.
     if let [_, glyph, gap, _, _] = row.children.as_mut_slice()
         && let Widget::Icon { size, .. } = &mut glyph.widget

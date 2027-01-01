@@ -1,8 +1,7 @@
-//! Must You composition for Flutter `SettingsPage` on desktop.
+//! Standard settings page 1 for the RustUI launcher.
 //!
-//! Page chrome, category tabs, section cards, switches, sliders, choice chips,
-//! anchored dropdowns and the restore dialog are the shared RustUI components.
-//! This module maps the source controls to `AppSettings` and persists them.
+//! The shared master-detail controller owns navigation. AppSettingsPage and
+//! its tiles own category state and controls. The launcher persists AppSettings.
 
 use std::{
     collections::HashMap,
@@ -27,7 +26,7 @@ use rustui::{
             AppSettingsCategory, AppSettingsEvent, AppSettingsKeyedCategory, AppSettingsPage,
             AppSettingsPageViewOptions, AppSettingsSection,
         },
-        settings_tiles::AppSettingsTile,
+        settings_tiles::{AppSettingsControl, AppSettingsRowLayout, AppSettingsSwitchListTile, SettingsLabel},
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     render::{CpuRenderer, Rect, Size as DrawSize, TextStyle},
@@ -52,12 +51,14 @@ mod standard;
 mod translation_preview;
 mod category_rows;
 use category_rows::{
-    category_toggle, info_tile, metrics_strip, slider_row, trailing_tile, translation_help,
+    category_toggle, info_tile, metrics_strip, trailing_tile, translation_help,
     translation_toggle,
 };
 #[path = "settings_ui_helpers.rs"]
 mod helpers;
 use helpers::*;
+use category_rows::slider_row;
+pub(crate) use category_rows::slider_row_with_divisions;
 #[path = "settings_dialogs.rs"]
 mod dialogs;
 #[path = "settings_pc_page.rs"]
@@ -2456,10 +2457,12 @@ Windows 使用 D3D11 着色器；Android Wine 使用 PixelCopy，高级方案在
                 font,
                 reduce_motion,
             ),
-            AppSettingsTile::new("导入 / 导出配置")
+            SettingsLabel::new("导入 / 导出配置")
                 .subtitle("gamelaucher.virtual-controls.v1 · 导出到剪贴板或从剪贴板导入")
                 .icon(MaterialIcon::SyncAlt)
-                .open("settings.virtual-controls.export", "导出"),
+                .row("settings.virtual-controls.export", crate::game_launcher_layout::settings_action(
+                    "settings.virtual-controls.export", "导出",
+                )),
             View::group(
                 "settings.virtual-controls.actions",
                 [View::button(

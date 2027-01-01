@@ -1528,6 +1528,7 @@ impl RuntimeOverlayState {
                             virtual_action_button(
                                 &format!("custom-{index}"),
                                 &element.label,
+                                element.icon_id.as_deref(),
                                 &keys,
                                 button_size,
                                 element.corner_radius_ratio as f32,

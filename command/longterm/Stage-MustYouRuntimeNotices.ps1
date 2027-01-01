@@ -3,16 +3,18 @@
 param([Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$runtime=Join-Path $root 'support/mustyou/rustui'
+$runtime=(Resolve-Path -LiteralPath (Join-Path $root '../material-design/project/rustui-rust')).Path
 $licenses=@(
-    (Get-Item -LiteralPath "$runtime/NOTICE.txt"),
     (Get-Item -LiteralPath "$runtime/LICENSE"),
-    (Get-Item -LiteralPath "$root/resource/code/krkr/KrKr2-Next/LICENSE")
+    (Get-Item -LiteralPath "$root/resource/code/krkr/KrKr2-Next/LICENSE"),
+    (Get-Item -LiteralPath "$runtime/crates/ui-flutterdesign/assets/toast/MaterialIcons-NOTICE.txt")
 )
-$licenses+=@(Get-ChildItem -LiteralPath "$runtime/crates" -Recurse -File -Filter '*.txt' |
-    Where-Object Name -Match '(NOTICE|LICENSE)[.]txt$' | Sort-Object FullName)
+foreach ($crate in 'ui-flutterdesign','ui-material3','ui-render') {
+    $licenses+=@(Get-ChildItem -LiteralPath "$runtime/crates/$crate/assets" -File -Filter '*.txt' |
+        Where-Object Name -Match '(NOTICE|LICENSE)[.]txt$' | Sort-Object FullName)
+}
 $sections=foreach($item in $licenses) {
-    $relative=[IO.Path]::GetRelativePath($root,$item.FullName).Replace('\','/')
+    $relative=[IO.Path]::GetRelativePath((Split-Path -Parent $root),$item.FullName).Replace('\','/')
     "=== $relative ==="
     [IO.File]::ReadAllText($item.FullName, [Text.Encoding]::UTF8)
 }

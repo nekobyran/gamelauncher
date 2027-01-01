@@ -829,6 +829,7 @@ pub(crate) fn virtual_key_button(
 pub(crate) fn virtual_action_button(
     slot: &str,
     label: &str,
+    icon_id: Option<&str>,
     keys: &[i32],
     size: f32,
     corner_radius_ratio: f32,
@@ -850,11 +851,13 @@ pub(crate) fn virtual_action_button(
     let content = if running {
         vec![media_loading_indicator(&format!("{key_name}.progress"))]
     } else {
-        let icon = if macro_present {
+        let fallback = if macro_present {
             MaterialIcon::PlaylistPlayRounded
         } else {
             MaterialIcon::RadioButtonChecked
         };
+        let icon = crate::virtual_control_icons::lookup(icon_id)
+            .map_or(fallback, |(_, icon)| icon);
         let icon = View::new(
             format!("{key_name}.icon"),
             Widget::Icon {

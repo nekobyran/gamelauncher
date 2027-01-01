@@ -126,6 +126,7 @@ impl PackageHistoryUi {
                 "暂无打包记录",
                 "打包任务开始后，会在这里持续显示进度、结果与失败原因。",
             )
+            .semantic_label("打包记录为空")
             .view(inner_width, remaining, theme, font)
         } else {
             task_list(&self.tasks, inner_width, theme, font)
@@ -196,14 +197,12 @@ fn task_list(tasks: &[PackageTask], width: f32, theme: &Theme, font: &mut CpuRen
         }
         children.push(task_row(task, width, theme, font));
     }
-    View::group("package-history-list", children)
-        .with_layout(Layout {
-            width: Some(width),
-            gap: 0.0,
-            stretch_children: true,
-            ..Layout::default()
-        })
-        .with_semantic_value(task_list_semantics(tasks))
+    View::group("package-history-list", children).with_layout(Layout {
+        width: Some(width),
+        gap: 0.0,
+        stretch_children: true,
+        ..Layout::default()
+    })
 }
 
 fn task_row(task: &PackageTask, width: f32, theme: &Theme, font: &mut CpuRenderer) -> View {
@@ -296,7 +295,13 @@ fn task_row(task: &PackageTask, width: f32, theme: &Theme, font: &mut CpuRendere
         width,
         12.0,
     ));
-    View::group(format!("package-history-row-{}", task.id), children).with_layout(Layout {
+    View::group(
+        format!("package-history-row-{}", task.id),
+        children.into_iter().map(View::with_semantics_excluded),
+    )
+    .with_semantic_role(rustui::core::Role::Status)
+    .with_semantic_value(task_semantics(task))
+    .with_layout(Layout {
         width: Some(width),
         gap: 0.0,
         stretch_children: true,
@@ -404,24 +409,13 @@ fn task_status(task: &PackageTask, width: f32) -> View {
     })
 }
 
-fn task_list_semantics(tasks: &[PackageTask]) -> String {
-    tasks
-        .iter()
-        .map(|task| {
-            let progress = task
-                .progress
-                .map(|value| format!("，进度 {}%", (value.clamp(0.0, 1.0) * 100.0).round()))
-                .unwrap_or_default();
-            format!(
-                "{}，{}，{}{}",
-                task.title,
-                task.status.label(),
-                task.detail,
-                progress
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("；")
+fn task_semantics(task: &PackageTask) -> String {
+    let mut label = format!("{}，{}，{}", task.title, task.status.label(), task.detail);
+    if let Some(value) = task.progress {
+        let percent = (value.clamp(0.0, 1.0) * 100.0).round();
+        label.push_str(&format!("，进度 {percent}%"));
+    }
+    label
 }
 
 fn spacer(key: &str, width: f32, height: f32) -> View {
@@ -460,6 +454,12 @@ mod tests {
     fn empty_page_uses_shared_page_header_and_empty_state() {
         let ui = PackageHistoryUi::new();
         let snapshot = snapshot(page_view(&ui, 960.0, 700.0), 960.0, 700.0);
+        let labels: Vec<_> = snapshot
+            .semantic_nodes()
+            .filter(|node| node.key.starts_with("package-history-empty"))
+            .map(|node| (node.role, node.semantic_value.as_deref()))
+            .collect();
+        assert_eq!(labels, [(rustui::core::Role::Region, Some("打包记录为空"))]);
         for key in [
             "package-history.header.title",
             "package-history.header.back",
@@ -490,6 +490,20 @@ mod tests {
         ];
         let ui = PackageHistoryUi::with_tasks(tasks);
         let wide = snapshot(page_view(&ui, 960.0, 700.0), 960.0, 700.0);
+        let native = rustui::native::semantics(&wide).unwrap();
+        let announcements: Vec<_> = native
+            .nodes
+            .iter()
+            .filter(|node| node.role == rustui::platform::SemanticRole::Status)
+            .map(|node| node.name.as_str())
+            .collect();
+        assert_eq!(
+            announcements,
+            [
+                "KRKR 直装包，进行中，正在复制游戏资源，进度 42%",
+                "失败任务，失败，打包器返回错误",
+            ]
+        );
         assert!(
             wide.nodes
                 .iter()

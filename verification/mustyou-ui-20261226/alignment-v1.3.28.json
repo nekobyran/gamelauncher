@@ -1,0 +1,965 @@
+{
+  "version": "1.3.28",
+  "method": "整张原生截图按 RGBA8 比较。每个像素的四个通道都相同才计入相同像素。未排除时钟、动态内容或联网封面。",
+  "bounds": "可配对的控件按左、上、宽、高四项严格比较。保留平台返回的小数像素差，控件数不代表未配对的元素。",
+  "roundedBounds": "另列两端的左、上、宽、高分别取最近整数后相同的数量。恰为半像素时取偶数。取整结果不计入严格相同数量。",
+  "scope": "使用 Flutter 原生窗口与设备截图逐页比较。标准设置页面 1 另行记录，不沿用原版标签页作为基准。引擎状态弹窗比较整张图，背景包含设置页改动。Windows 11 页使用接入标题栏前的内容区，最终整窗在 standardSettings.windows 单列。",
+  "platforms": {
+    "android": {
+      "pages": 11,
+      "matchedPages": 0,
+      "exactPercent": 94.92414,
+      "pixels": 2252800,
+      "exactPixels": 2138451,
+      "differentBytes": 224781,
+      "equalControls": 67,
+      "roundedControls": 67,
+      "maxControlDeviationPx": 1,
+      "pairedControls": 68,
+      "results": [
+        {
+          "id": "package",
+          "name": "打包游戏编辑",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-package-android-guest35.png",
+          "actual": "mustyou-android-package-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 8878,
+            "differentBytes": 13428,
+            "exactPixels": 195922,
+            "exactPercent": 95.66504,
+            "maxChannelDifference": 132,
+            "meanAbsoluteChannelDifference": 0.07445
+          },
+          "controls": {
+            "paired": 7,
+            "equal": 7,
+            "rounded": 7,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "home",
+          "name": "主页",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-home-android-guest35.png",
+          "actual": "mustyou-android-home-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 7110,
+            "differentBytes": 10157,
+            "exactPixels": 197690,
+            "exactPercent": 96.52832,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.2209
+          },
+          "controls": {
+            "paired": 10,
+            "equal": 10,
+            "rounded": 10,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "projects",
+          "name": "工程",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-projects-android-guest35.png",
+          "actual": "mustyou-android-projects-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 13377,
+            "differentBytes": 21614,
+            "exactPixels": 191423,
+            "exactPercent": 93.46826,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.06837
+          },
+          "controls": {
+            "paired": 9,
+            "equal": 9,
+            "rounded": 9,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "history",
+          "name": "打包记录",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-history-android-guest35.png",
+          "actual": "mustyou-android-history-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 3118,
+            "differentBytes": 4987,
+            "exactPixels": 201682,
+            "exactPercent": 98.47754,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.06716
+          },
+          "controls": {
+            "paired": 1,
+            "equal": 1,
+            "rounded": 1,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "resources",
+          "name": "资源",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-resources-android-guest35.png",
+          "actual": "mustyou-android-resources-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 41720,
+            "differentBytes": 103909,
+            "exactPixels": 163080,
+            "exactPercent": 79.62891,
+            "maxChannelDifference": 177,
+            "meanAbsoluteChannelDifference": 0.88901
+          },
+          "controls": {
+            "paired": 13,
+            "equal": 12,
+            "rounded": 12,
+            "maxDeviationPx": 1
+          }
+        },
+        {
+          "id": "resource-settings",
+          "name": "资源搜索设置",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-resource-settings-android-guest35.png",
+          "actual": "mustyou-android-resource-settings-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 4339,
+            "differentBytes": 6544,
+            "exactPixels": 200461,
+            "exactPercent": 97.88135,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.04979
+          },
+          "controls": {
+            "paired": 6,
+            "equal": 6,
+            "rounded": 6,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "engine-status",
+          "name": "引擎与外置应用",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-engine-status-android-guest35.png",
+          "actual": "mustyou-android-engine-status-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 11803,
+            "differentBytes": 25864,
+            "exactPixels": 192997,
+            "exactPercent": 94.23682,
+            "maxChannelDifference": 164,
+            "meanAbsoluteChannelDifference": 0.42353
+          },
+          "controls": {
+            "paired": 2,
+            "equal": 2,
+            "rounded": 2,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "compatibility",
+          "name": "兼容性测试中心",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-compatibility-android-guest35.png",
+          "actual": "mustyou-android-compatibility-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 3666,
+            "differentBytes": 4458,
+            "exactPixels": 201134,
+            "exactPercent": 98.20996,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.03285
+          },
+          "controls": {
+            "paired": 4,
+            "equal": 4,
+            "rounded": 4,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "downloads",
+          "name": "下载管理",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-downloads-android-guest35.png",
+          "actual": "mustyou-android-downloads-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 3290,
+            "differentBytes": 4957,
+            "exactPixels": 201510,
+            "exactPercent": 98.39355,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.06712
+          },
+          "controls": {
+            "paired": 3,
+            "equal": 3,
+            "rounded": 3,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "ai-workbench",
+          "name": "AI 工作台",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-ai-workbench-android-guest35.png",
+          "actual": "mustyou-android-ai-workbench-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 8436,
+            "differentBytes": 15005,
+            "exactPixels": 196364,
+            "exactPercent": 95.88086,
+            "maxChannelDifference": 153,
+            "meanAbsoluteChannelDifference": 0.12447
+          },
+          "controls": {
+            "paired": 7,
+            "equal": 7,
+            "rounded": 7,
+            "maxDeviationPx": 0
+          }
+        },
+        {
+          "id": "ai-config",
+          "name": "配置 AI API",
+          "capture": "arm1328s",
+          "dimensions": [
+            320,
+            640
+          ],
+          "reference": "flutter-device-ai-config-android-guest35.png",
+          "actual": "mustyou-android-ai-config-arm1328s.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 8612,
+            "differentBytes": 13858,
+            "exactPixels": 196188,
+            "exactPercent": 95.79492,
+            "maxChannelDifference": 114,
+            "meanAbsoluteChannelDifference": 0.1129
+          },
+          "controls": {
+            "paired": 6,
+            "equal": 6,
+            "rounded": 6,
+            "maxDeviationPx": 0
+          }
+        }
+      ]
+    },
+    "windows": {
+      "pages": 11,
+      "matchedPages": 2,
+      "exactPercent": 96.12267,
+      "pixels": 11545600,
+      "exactPixels": 11097939,
+      "differentBytes": 1331147,
+      "equalControls": 46,
+      "roundedControls": 49,
+      "maxControlDeviationPx": 0.4,
+      "pairedControls": 49,
+      "results": [
+        {
+          "id": "package",
+          "name": "打包游戏编辑",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-package-windows.png",
+          "actual": "mustyou-package-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 30,
+            "differentBytes": 66,
+            "exactPixels": 1049570,
+            "exactPercent": 99.99714,
+            "maxChannelDifference": 1,
+            "meanAbsoluteChannelDifference": 2e-05
+          },
+          "controls": {
+            "paired": 13,
+            "equal": 13,
+            "rounded": 13,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "home",
+          "name": "主页",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-home-windows.png",
+          "actual": "mustyou-home-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 0,
+            "differentBytes": 0,
+            "exactPixels": 1049600,
+            "exactPercent": 100.0,
+            "maxChannelDifference": 0,
+            "meanAbsoluteChannelDifference": 0.0
+          },
+          "controls": {
+            "paired": 6,
+            "equal": 6,
+            "rounded": 6,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "projects",
+          "name": "工程",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-projects-windows.png",
+          "actual": "mustyou-projects-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 12,
+            "differentBytes": 28,
+            "exactPixels": 1049588,
+            "exactPercent": 99.99886,
+            "maxChannelDifference": 1,
+            "meanAbsoluteChannelDifference": 1e-05
+          },
+          "controls": {
+            "paired": 5,
+            "equal": 5,
+            "rounded": 5,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "history",
+          "name": "打包记录",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-history-windows.png",
+          "actual": "mustyou-history-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 2,
+            "differentBytes": 4,
+            "exactPixels": 1049598,
+            "exactPercent": 99.99981,
+            "maxChannelDifference": 1,
+            "meanAbsoluteChannelDifference": 0.0
+          },
+          "controls": {
+            "paired": 1,
+            "equal": 1,
+            "rounded": 1,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "resources",
+          "name": "资源",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-live-resources-windows.png",
+          "actual": "mustyou-resources-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 241850,
+            "differentBytes": 716129,
+            "exactPixels": 807750,
+            "exactPercent": 76.95789,
+            "maxChannelDifference": 250,
+            "meanAbsoluteChannelDifference": 15.69613
+          },
+          "controls": {
+            "paired": 3,
+            "equal": 3,
+            "rounded": 3,
+            "maxDeviationPx": 0.0
+          },
+          "loadedCatalog": {
+            "platform": "windows",
+            "stage": "win1328g",
+            "page": "resources",
+            "label": "资源",
+            "device": true,
+            "file": "mustyou-resources-win1328g-loaded-diff.json",
+            "controls": {
+              "count": 3,
+              "identical": 3,
+              "deltaXYWH": {
+                "resources-downloads": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "resources-refresh": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "resources-search-field": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              },
+              "rounded": 3,
+              "maxDeviation": 0.0
+            },
+            "reference": "flutter-catalog149-resources-windows.png",
+            "actual": "mustyou-resources-win1328g.png",
+            "width": 1280,
+            "height": 820,
+            "wholeClient": {
+              "pixels": 1049600,
+              "differentPixels": 36767,
+              "differentBytes": 96055,
+              "exactPixels": 1012833,
+              "exactPercent": 96.49705,
+              "maxChannelDifference": 252,
+              "meanAbsoluteChannelDifference": 2.48346
+            }
+          }
+        },
+        {
+          "id": "resource-settings",
+          "name": "资源搜索设置",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-resource-settings-windows.png",
+          "actual": "mustyou-resource-settings-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 0,
+            "differentBytes": 0,
+            "exactPixels": 1049600,
+            "exactPercent": 100.0,
+            "maxChannelDifference": 0,
+            "meanAbsoluteChannelDifference": 0.0
+          },
+          "controls": {
+            "paired": 4,
+            "equal": 4,
+            "rounded": 4,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "engine-status",
+          "name": "引擎与外置应用",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-live-engine-status-windows.png",
+          "actual": "mustyou-engine-status-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 204795,
+            "differentBytes": 613655,
+            "exactPixels": 844805,
+            "exactPercent": 80.48828,
+            "maxChannelDifference": 103,
+            "meanAbsoluteChannelDifference": 0.63907
+          },
+          "controls": {
+            "paired": 2,
+            "equal": 0,
+            "rounded": 2,
+            "maxDeviationPx": 0.4
+          }
+        },
+        {
+          "id": "compatibility",
+          "name": "兼容性测试中心",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-compatibility-windows.png",
+          "actual": "mustyou-compatibility-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 27,
+            "differentBytes": 31,
+            "exactPixels": 1049573,
+            "exactPercent": 99.99743,
+            "maxChannelDifference": 21,
+            "meanAbsoluteChannelDifference": 2e-05
+          },
+          "controls": {
+            "paired": 3,
+            "equal": 3,
+            "rounded": 3,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "downloads",
+          "name": "下载管理",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-live-downloads-windows.png",
+          "actual": "mustyou-downloads-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 2,
+            "differentBytes": 4,
+            "exactPixels": 1049598,
+            "exactPercent": 99.99981,
+            "maxChannelDifference": 1,
+            "meanAbsoluteChannelDifference": 0.0
+          },
+          "controls": {
+            "paired": 1,
+            "equal": 1,
+            "rounded": 1,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "ai-workbench",
+          "name": "AI 工作台",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-device-ai-workbench-windows.png",
+          "actual": "mustyou-ai-workbench-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 552,
+            "differentBytes": 710,
+            "exactPixels": 1049048,
+            "exactPercent": 99.94741,
+            "maxChannelDifference": 113,
+            "meanAbsoluteChannelDifference": 0.00142
+          },
+          "controls": {
+            "paired": 5,
+            "equal": 5,
+            "rounded": 5,
+            "maxDeviationPx": 0.0
+          }
+        },
+        {
+          "id": "ai-config",
+          "name": "配置 AI API",
+          "capture": "win1328g",
+          "dimensions": [
+            1280,
+            820
+          ],
+          "reference": "flutter-live-ai-config-windows.png",
+          "actual": "mustyou-ai-config-win1328g.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 391,
+            "differentBytes": 520,
+            "exactPixels": 1049209,
+            "exactPercent": 99.96275,
+            "maxChannelDifference": 52,
+            "meanAbsoluteChannelDifference": 0.00069
+          },
+          "controls": {
+            "paired": 6,
+            "equal": 5,
+            "rounded": 6,
+            "maxDeviationPx": 0.166
+          }
+        }
+      ]
+    }
+  },
+  "standardSettings": {
+    "screens": [
+      {
+        "title": "设置入口",
+        "captures": {
+          "windows": {
+            "image": "mustyou-settings-win1328h.png",
+            "tree": "mustyou-settings-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-settings-arm1328s.png",
+            "tree": "mustyou-android-settings-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "画面",
+        "captures": {
+          "windows": {
+            "image": "mustyou-settings-full-win1328h.png",
+            "tree": "mustyou-settings-full-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-settings-full-arm1328s.png",
+            "tree": "mustyou-android-settings-full-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "外观",
+        "captures": {
+          "windows": {
+            "image": "mustyou-appearance-win1328h.png",
+            "tree": "mustyou-appearance-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-appearance-arm1328s.png",
+            "tree": "mustyou-android-appearance-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "性能",
+        "captures": {
+          "windows": {
+            "image": "mustyou-performance-win1328h.png",
+            "tree": "mustyou-performance-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-performance-arm1328s.png",
+            "tree": "mustyou-android-performance-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "超分",
+        "captures": {
+          "windows": {
+            "image": "mustyou-upscaling-win1328h.png",
+            "tree": "mustyou-upscaling-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-upscaling-arm1328s.png",
+            "tree": "mustyou-android-upscaling-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "多方案插帧",
+        "captures": {
+          "windows": {
+            "image": "mustyou-interpolation-win1328h.png",
+            "tree": "mustyou-interpolation-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-interpolation-arm1328s.png",
+            "tree": "mustyou-android-interpolation-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "悬浮球",
+        "captures": {
+          "windows": {
+            "image": "mustyou-floating-win1328h.png",
+            "tree": "mustyou-floating-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-floating-arm1328s.png",
+            "tree": "mustyou-android-floating-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "屏幕翻译",
+        "captures": {
+          "windows": {
+            "image": "mustyou-translation-win1328h.png",
+            "tree": "mustyou-translation-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-translation-arm1328s.png",
+            "tree": "mustyou-android-translation-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "虚拟按键",
+        "captures": {
+          "windows": {
+            "image": "mustyou-virtual-controls-win1328h.png",
+            "tree": "mustyou-virtual-controls-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-virtual-controls-arm1328s.png",
+            "tree": "mustyou-android-virtual-controls-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "触屏",
+        "captures": {
+          "windows": {
+            "image": "mustyou-touch-win1328h.png",
+            "tree": "mustyou-touch-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-touch-arm1328s.png",
+            "tree": "mustyou-android-touch-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "Wine",
+        "captures": {
+          "windows": {
+            "image": "mustyou-wine-win1328h.png",
+            "tree": "mustyou-wine-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-wine-arm1328s.png",
+            "tree": "mustyou-android-wine-arm1328s.xml"
+          }
+        }
+      },
+      {
+        "title": "PC 引擎",
+        "captures": {
+          "windows": {
+            "image": "mustyou-pc-engine-win1328h.png",
+            "tree": "mustyou-pc-engine-win1328h.json"
+          },
+          "android": {
+            "image": "mustyou-android-pc-engine-arm1328s.png",
+            "tree": "mustyou-android-pc-engine-arm1328s.xml"
+          }
+        }
+      }
+    ],
+    "motion": {
+      "navigation": {
+        "stem": "mustyou-navigation-fade-win1328h",
+        "frame": [
+          55,
+          0.4119,
+          0.3871
+        ]
+      },
+      "settings": {
+        "stem": "mustyou-settings-fade-win1328h",
+        "frame": [
+          148,
+          0.1238,
+          0.8991
+        ]
+      }
+    },
+    "setup": {
+      "setup": {
+        "windows": {
+          "image": "mustyou-setup-win1328h.png",
+          "tree": "mustyou-setup-win1328h.json",
+          "reference": "flutter-device-setup-windows-flutter111.png",
+          "pixels": {
+            "pixels": 1049600,
+            "differentPixels": 12327,
+            "differentBytes": 36953,
+            "exactPixels": 1037273,
+            "exactPercent": 98.82555,
+            "maxChannelDifference": 230,
+            "meanAbsoluteChannelDifference": 0.2512
+          }
+        },
+        "android": {
+          "image": "mustyou-android-setup-arm1328h.png",
+          "tree": "mustyou-android-setup-arm1328h.xml",
+          "reference": "flutter-device-setup-android-guest35.png",
+          "pixels": {
+            "pixels": 204800,
+            "differentPixels": 22094,
+            "differentBytes": 58773,
+            "exactPixels": 182706,
+            "exactPercent": 89.21191,
+            "maxChannelDifference": 228,
+            "meanAbsoluteChannelDifference": 5.06769
+          }
+        }
+      },
+      "setup-selection": {
+        "windows": {
+          "image": "mustyou-setup-selection-win1328h.png",
+          "tree": "mustyou-setup-selection-win1328h.json"
+        },
+        "android": {
+          "image": "mustyou-android-setup-selection-arm1328h.png",
+          "tree": "mustyou-android-setup-selection-arm1328h.xml"
+        }
+      }
+    },
+    "windows": [
+      {
+        "title": "打包游戏编辑",
+        "image": "mustyou-package-win1328h.png",
+        "tree": "mustyou-package-win1328h.json"
+      },
+      {
+        "title": "主页",
+        "image": "mustyou-home-win1328h.png",
+        "tree": "mustyou-home-win1328h.json"
+      },
+      {
+        "title": "工程",
+        "image": "mustyou-projects-win1328h.png",
+        "tree": "mustyou-projects-win1328h.json"
+      },
+      {
+        "title": "打包记录",
+        "image": "mustyou-history-win1328h.png",
+        "tree": "mustyou-history-win1328h.json"
+      },
+      {
+        "title": "资源",
+        "image": "mustyou-resources-win1328h.png",
+        "tree": "mustyou-resources-win1328h.json"
+      },
+      {
+        "title": "资源搜索设置",
+        "image": "mustyou-resource-settings-win1328h.png",
+        "tree": "mustyou-resource-settings-win1328h.json"
+      },
+      {
+        "title": "引擎与外置应用",
+        "image": "mustyou-engine-status-win1328h.png",
+        "tree": "mustyou-engine-status-win1328h.json"
+      },
+      {
+        "title": "兼容性测试中心",
+        "image": "mustyou-compatibility-win1328h.png",
+        "tree": "mustyou-compatibility-win1328h.json"
+      },
+      {
+        "title": "下载管理",
+        "image": "mustyou-downloads-win1328h.png",
+        "tree": "mustyou-downloads-win1328h.json"
+      },
+      {
+        "title": "AI 工作台",
+        "image": "mustyou-ai-workbench-win1328h.png",
+        "tree": "mustyou-ai-workbench-win1328h.json"
+      },
+      {
+        "title": "配置 AI API",
+        "image": "mustyou-ai-config-win1328h.png",
+        "tree": "mustyou-ai-config-win1328h.json"
+      }
+    ],
+    "androidMotion": [
+      {
+        "title": "主页到工程",
+        "steps": {
+          "Flutter": {
+            "stem": "flutter-device-motion-navigation-android-guest35",
+            "count": 20,
+            "ms": 372
+          },
+          "Must You": {
+            "stem": "mustyou-android-motion-navigation-arm1328h",
+            "count": 20,
+            "ms": 989
+          }
+        }
+      },
+      {
+        "title": "工程到打包记录",
+        "steps": {
+          "Flutter": {
+            "stem": "flutter-device-motion-history-android-guest35",
+            "count": 20,
+            "ms": 119
+          },
+          "Must You": {
+            "stem": "mustyou-android-motion-history-arm1328h",
+            "count": 20,
+            "ms": 257
+          }
+        }
+      }
+    ]
+  }
+}

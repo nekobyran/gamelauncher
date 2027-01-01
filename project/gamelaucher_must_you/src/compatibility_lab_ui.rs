@@ -26,7 +26,7 @@ use rustui::{
             AppMasterDetailPaneHeader, AppMasterDetailSelectionTile,
             AppMasterDetailSelectionTransition, AppPageHeader, AppSettingsSectionCard,
         },
-        settings_tiles::AppSettingsTile,
+        settings_tiles::{AppSettingsSwitchListTile, SettingsLabel},
         sidebar::AppSidebarMasterDetailLayout,
     },
     material::{AppExpressiveButton, Theme},
@@ -369,7 +369,7 @@ impl CompatibilityLabUi {
             return CompatibilityLabOutcome::Close;
         }
         match command {
-            Command::ChangeBool { key, value } if key == "compatibility-lab-audio-heard" => {
+            Command::ChangeBool { key, value } if key == "compatibility-lab-audio-heard.switch" => {
                 self.audio_heard = *value;
                 CompatibilityLabOutcome::Changed
             }
@@ -2047,10 +2047,12 @@ impl AppSettingsSwitchTile {
     }
 
     fn view(self, key: &str) -> View {
-        AppSettingsTile::new(self.title)
-            .disabled(!self.enabled)
-            .switch_list_tile(key, self.checked)
-            .disabled(!self.enabled)
+        AppSettingsSwitchListTile::new(
+            SettingsLabel::new(self.title).disabled(!self.enabled),
+            self.checked,
+        )
+        .view(key)
+        .disabled(!self.enabled)
     }
 }
 

@@ -1,4 +1,7 @@
 """Paired routes from an empty, Chinese Game Launcher profile."""
+EMPTY_DOWNLOADS = "还没有下载。页面触发的下载会出现在这里，完成后再导入启动器库。"
+EMPTY_HISTORY = "打包记录为空"
+
 CATEGORIES = (
     ("外观", "跟随系统主题", "appearance"),
     ("性能", "帧率限制", "performance"),

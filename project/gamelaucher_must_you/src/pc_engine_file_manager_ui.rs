@@ -24,7 +24,7 @@ use rustui::{
             show_app_material_dialog_with_motion,
         },
         settings::AppPageHeader,
-        settings_tiles::AppSettingsTile,
+        settings_tiles::SettingsLabel,
     },
     material::{
         AppButtonSize, AppExpressiveButton, AppFabSize, AppFabVariant, AppFloatingActionButton,
@@ -581,16 +581,14 @@ impl PcEngineFileManagerUi {
         };
         let row_key = format!("pc-files-row-{index}");
         let menu_key = format!("pc-files-menu-{index}");
-        let mut row = AppSettingsTile::new(entry.name.clone())
+        let mut row = SettingsLabel::new(entry.name.clone())
             .subtitle(subtitle)
             .icon(if entry.is_directory {
                 MaterialIcon::FolderOutlined
             } else {
                 MaterialIcon::InsertDriveFileOutlined
             })
-            .open(&row_key, "文件操作");
-        let _ = row.children.pop();
-        row.children.push(more_action(&menu_key, "文件操作", busy));
+            .row(&row_key, more_action(&menu_key, "文件操作", busy));
         row.layout.width = Some(width);
         if entry.is_directory && !busy {
             row.widget = Widget::HitTarget {
@@ -1381,10 +1379,9 @@ fn more_action(key: &str, tooltip: &str, disabled: bool) -> View {
 }
 
 fn picker_row(key: &str, name: &str) -> View {
-    let mut row = AppSettingsTile::new(name.to_owned())
+    let mut row = SettingsLabel::new(name.to_owned())
         .icon(MaterialIcon::FolderOutlined)
-        .open(key, "进入");
-    let _ = row.children.pop();
+        .row(key, None);
     row.widget = Widget::HitTarget {
         label: format!("进入 {name}"),
     };

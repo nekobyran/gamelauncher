@@ -911,6 +911,18 @@ pub(crate) fn settings_path() -> PathBuf {
     app_data_dir().join("appearance.json")
 }
 
+const RUNTIME_ONBOARDING: &str = "gamelaucher_runtime_download_onboarding_v1";
+
+pub(crate) fn runtime_setup_complete() -> bool {
+    read_json(&app_data_dir().join(RUNTIME_ONBOARDING))
+        .or_else(|| legacy_bool(legacy_shared_preferences().as_ref(), RUNTIME_ONBOARDING))
+        .unwrap_or(false)
+}
+
+pub(crate) fn complete_runtime_setup() -> std::io::Result<()> {
+    write_json(&app_data_dir().join(RUNTIME_ONBOARDING), &true)
+}
+
 fn legacy_shared_preferences() -> Option<serde_json::Value> {
     let root = std::env::var_os("APPDATA")?;
     let path = Path::new(&root)

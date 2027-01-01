@@ -1,9 +1,9 @@
 """Subset Flutter's bundled Material Icons font to the icons used by RustUI.
 
 Example with fonttools 4.66.1 installed:
-    python command/longterm/Subset-MustYouMaterialIcons.py --flutter-root <SDK> --output support/mustyou/rustui/crates/ui-material3/assets/MaterialIcons-Subset.otf --metadata <metadata.json>
+    python command/longterm/Subset-MustYouMaterialIcons.py --flutter-root <SDK> --output <font-output> --metadata <metadata.json>
 
-Adapted from RustUI command/longterm/subset_material_icons.py for the bundled crates.
+Adapted from RustUI command/longterm/subset_material_icons.py for the shared runtime.
 """
 
 import argparse
@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--metadata", required=True, type=Path)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2] / "support/mustyou/rustui"
+    root = Path(__file__).resolve().parents[3] / "material-design/project/rustui-rust"
     source = root / "crates/ui-material3/src/icons.rs"
     mapping = re.findall(
         r"MaterialIcon::(\w+)\s*=>\s*'\\u\{([0-9a-f]+)\}',\s*//\s*([a-z0-9_]+)",

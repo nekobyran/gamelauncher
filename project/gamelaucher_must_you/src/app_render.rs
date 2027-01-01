@@ -15,17 +15,32 @@ impl LauncherApp {
         // controls in logical pixels; only the engine surface uses raw pixels.
         let width = (f64::from(self.viewport.width) / self.scale).max(1.0);
         let height = (f64::from(self.viewport.height) / self.scale).max(1.0);
+        #[cfg(windows)]
+        let height = if !self.fullscreen && let Some(shell) = &self.desktop_shell {
+            (height - shell.inset()).max(1.0)
+        } else {
+            height
+        };
+        let view = self.window_content(width, height, &theme, reduce_motion);
+        #[cfg(windows)]
+        if !self.fullscreen && let Some(shell) = &self.desktop_shell {
+            return shell.wrap(view, width, height);
+        }
+        view
+    }
+
+    fn window_content(&mut self, width: f64, height: f64, theme: &Theme, reduce_motion: bool) -> View {
         if let Some(launch) = self.game_launch.as_mut() {
             return launch.view(
                 width as f32,
                 height as f32,
-                &theme,
+                theme,
                 &mut self.font,
                 reduce_motion,
             );
         }
         let route = self.route_key();
-        let view = self.render_content(width, height, &theme, reduce_motion);
+        let view = self.render_content(width, height, theme, reduce_motion);
         let surface = Some(theme.color(ColorRole::Surface).to_rgba8());
         #[cfg(windows)]
         let surface = surface.filter(|_| !self.settings_ui.acrylic.active());
@@ -356,7 +371,7 @@ impl LauncherApp {
                 return Some(ui.mount_overlays(view, width, height, theme, &mut self.font));
             }
         }
-        if self.state.section == Section::Settings && self.settings_route == SettingsRoute::Runtime {
+        if self.runtime_visible() {
             let host = self.runtime_ui.view_page(size.width, size.height, theme, &mut self.font, reduce_motion);
             return Some(self.runtime_ui.mount_dialog(host, size.width, size.height, theme, &mut self.font));
         }

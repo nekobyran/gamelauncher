@@ -79,8 +79,9 @@ def geometry(path, width, height):
         key = name if occurrences[name] == 1 else f"{name} #{occurrences[name]}"
         fields[key] = [left, top, right-left, bottom-top]
     record = {"width":width, "height":height, "pixelRatio":1, "fields":fields, "nodes":nodes}
-    if path.name.startswith("flutter-device-") and path.name.endswith("-android.xml"):
-        page = path.name[len("flutter-device-"):-len("-android.xml")]
+    mobile = re.fullmatch(r"flutter-device-(.+)-android(?:-[a-z0-9-]+)?\.xml", path.name)
+    if mobile:
+        page = mobile[1]
         record["page"] = page
         fields.update(control_keys(page,record))
     return record

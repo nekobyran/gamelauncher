@@ -1,5 +1,6 @@
 package org.gamelauncher.mustyou;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -29,6 +30,81 @@ import org.json.JSONObject;
 public final class DirectApkBridge {
     private static final String ALIAS = "gamelaucher_on_device_apk_packager";
 
+    public static int[] wallpaperPalette(Activity host) {
+        android.content.res.Resources resources = host.getResources();
+        int[] palette = {
+            android.R.color.system_accent1_1000,
+            android.R.color.system_accent1_900,
+            android.R.color.system_accent1_800,
+            android.R.color.system_accent1_700,
+            android.R.color.system_accent1_600,
+            android.R.color.system_accent1_500,
+            android.R.color.system_accent1_400,
+            android.R.color.system_accent1_300,
+            android.R.color.system_accent1_200,
+            android.R.color.system_accent1_100,
+            android.R.color.system_accent1_50,
+            android.R.color.system_accent1_10,
+            android.R.color.system_accent1_0,
+            android.R.color.system_accent2_1000,
+            android.R.color.system_accent2_900,
+            android.R.color.system_accent2_800,
+            android.R.color.system_accent2_700,
+            android.R.color.system_accent2_600,
+            android.R.color.system_accent2_500,
+            android.R.color.system_accent2_400,
+            android.R.color.system_accent2_300,
+            android.R.color.system_accent2_200,
+            android.R.color.system_accent2_100,
+            android.R.color.system_accent2_50,
+            android.R.color.system_accent2_10,
+            android.R.color.system_accent2_0,
+            android.R.color.system_accent3_1000,
+            android.R.color.system_accent3_900,
+            android.R.color.system_accent3_800,
+            android.R.color.system_accent3_700,
+            android.R.color.system_accent3_600,
+            android.R.color.system_accent3_500,
+            android.R.color.system_accent3_400,
+            android.R.color.system_accent3_300,
+            android.R.color.system_accent3_200,
+            android.R.color.system_accent3_100,
+            android.R.color.system_accent3_50,
+            android.R.color.system_accent3_10,
+            android.R.color.system_accent3_0,
+            android.R.color.system_neutral1_1000,
+            android.R.color.system_neutral1_900,
+            android.R.color.system_neutral1_800,
+            android.R.color.system_neutral1_700,
+            android.R.color.system_neutral1_600,
+            android.R.color.system_neutral1_500,
+            android.R.color.system_neutral1_400,
+            android.R.color.system_neutral1_300,
+            android.R.color.system_neutral1_200,
+            android.R.color.system_neutral1_100,
+            android.R.color.system_neutral1_50,
+            android.R.color.system_neutral1_10,
+            android.R.color.system_neutral1_0,
+            android.R.color.system_neutral2_1000,
+            android.R.color.system_neutral2_900,
+            android.R.color.system_neutral2_800,
+            android.R.color.system_neutral2_700,
+            android.R.color.system_neutral2_600,
+            android.R.color.system_neutral2_500,
+            android.R.color.system_neutral2_400,
+            android.R.color.system_neutral2_300,
+            android.R.color.system_neutral2_200,
+            android.R.color.system_neutral2_100,
+            android.R.color.system_neutral2_50,
+            android.R.color.system_neutral2_10,
+            android.R.color.system_neutral2_0,
+        };
+        for (int i = 0; i < palette.length; i++) {
+            palette[i] = resources.getColor(palette[i], null);
+        }
+        return palette;
+    }
+
     public static String perform(Activity host, String operation, String payload) {
         try {
             JSONObject request = new JSONObject(payload);
@@ -39,6 +115,22 @@ public final class DirectApkBridge {
                     break;
                 case "downloads":
                     value = downloads().getPath();
+                    break;
+                case "requestBackgroundDownloadPermissions":
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                            && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                                    != PackageManager.PERMISSION_GRANTED) {
+                          host.runOnUiThread(() -> {
+                              try {
+                                  host.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7319);
+                              } catch (IllegalStateException | SecurityException error) {
+                                  android.util.Log.w("GameLauncher", "Cannot request download notifications", error);
+                                  android.widget.Toast.makeText(host, "通知权限未开启，下载仍会在应用内继续。",
+                                          android.widget.Toast.LENGTH_LONG).show();
+                              }
+                          });
+                    }
+                    value = true;
                     break;
                 case "sign":
                     sign(host, request);

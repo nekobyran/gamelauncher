@@ -1,18 +1,22 @@
 use super::*;
 use rustui::{
-    core::UiTree,
+    core::{KeyInput, UiTree},
     flutterdesign::controls::AppMaterialDialogMotion,
     material::{Density, ThemeConfig},
 };
 
 fn snapshot(view: View, width: f32, height: f32) -> Snapshot {
+    mounted_tree(view, width, height).snapshot(1)
+}
+
+fn mounted_tree(view: View, width: f32, height: f32) -> UiTree {
     let mut tree = UiTree::default();
     tree.reconcile(View::group("test-root", [view])).unwrap();
     tree.layout(Size::new(width, height), |_, size, _| {
         Size::new(size, if size >= 48.0 { 48.0 } else { 20.0 })
     })
     .unwrap();
-    tree.snapshot(1)
+    tree
 }
 
 fn assert_has(snapshot: &Snapshot, key: &str) {
@@ -299,15 +303,11 @@ fn shared_switch_slider_color_chip_and_restore_dialog_update_settings() {
 
 #[test]
 fn translation_profile_dialog_validates_persists_profile_and_protects_secret() {
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!(
-        "must-you-translation-ui-{}-{nonce}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&root).unwrap();
+    let directory = tempfile::Builder::new()
+        .prefix("must-you-translation-ui-")
+        .tempdir()
+        .unwrap();
+    let root = directory.path();
     let mut ui = SettingsUi::new();
     ui.secret_store =
         crate::translation_secret_store::TranslationSecretStore::at(root.join("secrets.json"));
@@ -346,7 +346,36 @@ fn translation_profile_dialog_validates_persists_profile_and_protects_secret() {
     let theme = Theme::new(ThemeConfig::default());
     let mut font = CpuRenderer::new().with_windows_ui_fonts();
     let mounted = ui.mount_dialog(View::group("host", []), 1280.0, 900.0, &theme, &mut font);
-    let snap = snapshot(mounted, 1280.0, 900.0);
+    assert!(
+        !serde_json::to_string(&mounted)
+            .unwrap()
+            .contains("sk-ui-test-not-real")
+    );
+    let mut tree = mounted_tree(mounted, 1280.0, 900.0);
+    let snap = tree.snapshot(1);
+    let credential = snap
+        .nodes
+        .iter()
+        .find(|node| node.key.ends_with("translation.profile.credential"))
+        .expect("credential input");
+    assert!(credential.obscured_input);
+    assert!(matches!(&credential.widget, Widget::Input { value, .. }
+        if value == &"•".repeat("sk-ui-test-not-real".len())));
+    tree.focus(&credential.key).unwrap();
+    for key in [KeyInput::A, KeyInput::C, KeyInput::X] {
+        assert!(
+            tree.input(Input::Key {
+                key,
+                shift: false,
+                shortcut: true
+            })
+            .is_none()
+        );
+    }
+    assert!(matches!(
+        tree.input(Input::Text("替换".into())),
+        Some(Command::ChangeText { value, .. }) if value == "替换"
+    ));
     for key in [
         "translation.profile.dialog/dialog",
         "translation.profile.name",
@@ -415,7 +444,6 @@ fn translation_profile_dialog_validates_persists_profile_and_protects_secret() {
     );
     assert!(settings.screen_translation.profiles.is_empty());
     assert_eq!(ui.secret_store.read_api_key(&profile_id).unwrap(), None);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

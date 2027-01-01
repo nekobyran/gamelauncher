@@ -2,6 +2,18 @@
 
 本目录包含 RustUI 应用。启动器和直装包是两个独立的 Android 应用。导出时保留打包壳的可执行代码和离线运行环境，按用户选择替换游戏、应用标识、图标及运行参数。
 
+## 第一次打开
+
+「首次开始设置」会勾选当前设备支持的可下载引擎。选择「暂不下载」会记住决定，之后可从设置中的「运行组件」安装。用系统返回键离开不会记住决定，下次启动仍会询问。选择「进入主界面并后台下载」后，启动器会在运行期间依次处理所选任务。打包壳按打包目标选择，不参与全选。
+
+Android 的「去授权」打开系统文件访问设置。跳过下载无需授权。Android 13 及以上在确认下载时可请求通知权限，拒绝不影响应用内下载。「外观」中的 Material You 使用系统动态配色，关闭后可选预设配色。
+
+## 导航与设置
+
+主导航使用 `AppAdaptiveNavigationView` 的页面栈。切换时旧页和新页一起绘制，只有新页接收操作。在「设置」的「外观」中，可以分别选择主导航与顶层页面的动画。切换后没有渐隐时，先确认「减少动画」已关闭。
+
+标准设置页面 1 用 `AppAdaptiveMasterDetailController` 管理分类和详情。Windows 宽屏可拖动分隔条，右侧内容通过 `AppLocalPageSwitcher` 渐隐。窄屏先显示分类，选中后进入详情。返回时保留列表位置。设置行、开关和滑块来自共享 FlutterDesign 组件。
+
 ## 选择打包壳
 
 Windows 读取程序旁的 `packaging-shell` 目录。Android 从启动器的同名资源目录提取模板到应用私有目录。两端均可读取已安装的组件。按目标 ABI 选择模板，不能把 x86_64 模拟器的引擎库放入 ARM64 直装包。
@@ -34,7 +46,15 @@ Windows 使用 Android SDK 构建工具完成对齐与签名。正式导出使�
 
 ## 构建和核验
 
-同版源码附件包含 `gamelaucher` 和 `Gamelauncher-engine-box64`。本版使用的 RustUI 源文件固定在 [support/mustyou/rustui](../../support/mustyou/rustui)，无需检出私有框架仓库。只编译启动器时，可直接复用 Windows 发行压缩包里的 `packaging-shell` 目录。签名文件和游戏需要自行提供。
+源码附件中的 `gamelaucher`、`material-design` 和 `Gamelauncher-engine-box64` 位于同一目录。请完整解压，保留这一层级。启动器通过 Cargo 和 Android 构建入口直接使用共享工作区 `material-design/project/rustui-rust`，本机构建不复制框架。源码附件只收录实际依赖的框架模块及其资源和许可。
+
+从 GitHub 下载时，请选同版发行页的 `corresponding-source.zip` 附件。仓库自动生成的 Source code 压缩包不含共享工作区。
+
+本应用开启 `flutter-reference`，以保留原版打包弹窗、导航、输入框、字体和图片采样行为。共享框架的其他应用默认不启用这个选项。
+
+只编译启动器时，可直接复用 Windows 发行压缩包里的 `packaging-shell` 目录。签名文件和游戏需要自行提供。
+
+Android 构建入口支持用 `-JavaHome` 指定 JDK 21 的根目录，用 `-GradleExecutable` 指定 Gradle 8.14 的 `bin/gradle.bat`。省略时使用工程的 JDK 21 路径和 Gradle Wrapper 缓存。Rust 构建使用离线模式，首次构建前需先按锁文件获取依赖。
 
 Android 使用独立的 Gradle 8.14 和 Android Gradle Plugin 8.11.1 模块构建 NativeActivity。启动器与 Flutter 共用 `ScreenTranslationLocalOcr.java`，使用 [ML Kit 文字识别](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) 的四组随包模型。识别在设备执行，翻译服务收到的内容由所选模式决定。Android 通过 [Android Keystore](https://developer.android.com/privacy-and-security/keystore) 保存加密密钥，各翻译配置的凭据只以密文写入应用私有目录。Windows 仍使用 DPAPI。
 
@@ -52,7 +72,7 @@ Android 使用独立的 Gradle 8.14 和 Android Gradle Plugin 8.11.1 模块构�
 
 | 环境 | 编译输入 |
 | --- | --- |
-| Windows x64 | [rust-skia 0.153.2](https://github.com/rust-skia/rust-skia/tree/b0260d93e48425b4b39f701c33a9a1b373e7dbcd)，[Skia m153](https://github.com/rust-skia/skia/tree/c9c3c5a91e9d74181a2ca34de81d78fef9b4d2b6)，MSVC x64，启用 Ganesh、JPEG 和 PDF |
+| Windows x64 | [rust-skia 0.153.2 官方预编译归档](https://github.com/rust-skia/skia-binaries/releases/tag/0.153.2)，架构为 `x86_64-pc-windows-msvc`，功能后缀为 `ganesh-gl-jpegd-jpege-pdf` |
 | Android | [rust-skia 的预编译归档](https://github.com/rust-skia/skia-binaries/releases/tag/0.153.2)，文件名中架构为 `aarch64-linux-android` 或 `x86_64-linux-android`，功能后缀为 `ganesh-gl-jpegd-jpege-pdf` |
 
 Windows 正式版的 Skia 和 C++ 图形桥统一使用 MSVC 动态运行库。系统如缺少 MSVCP140 或 VCRUNTIME140，请安装微软提供的 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist?view=msvc-170)。不使用 Skia 的构建仍可选择原有的静态链接配置。
@@ -74,6 +94,8 @@ Android 的 KRKR 会话使用单独的非导出运行窗口。原生引擎结束
 屏幕翻译与 AI 工作台分别使用独立的系统密钥库条目。Windows 使用 DPAPI。
 
 ## 组件来源
+
+本地构建直接引用相邻的 `material-design/project/rustui-rust`。从发布页下载对应源码并解压后保留同级目录结构。首次设置沿用原版 `RuntimeComponentsPage` 的选项和下载规则。Android 动态色参考 [dynamic_color 1.9.0](https://pub.dev/packages/dynamic_color/versions/1.9.0) 和 [Material Color Utilities](https://github.com/material-foundation/material-color-utilities) 的色调映射，使用系统色板设置主色、容器、文字和轮廓。
 
 本版链接 `gamelaucher_core`，按仓库的 [AGPL-3.0-only](../../LICENSE) 分发。[共享核心的第三方声明](../../resource/code/launcher-core-rust/THIRD_PARTY_NOTICES.md) 记录了 SearchGal 移植的来源。Windows 构建目录和 Android 应用资源中均提供许可全文及归属声明。
 

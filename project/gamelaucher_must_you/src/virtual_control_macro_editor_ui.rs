@@ -17,7 +17,7 @@ use rustui::{
             DropdownUiOptions,
         },
         settings::{AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition},
-        settings_tiles::AppSettingsTile,
+        settings_tiles::{AppSettingsSwitchListTile, SettingsLabel},
     },
     material::{AppExpressiveButton, Theme, measure_styled},
     render::{CpuRenderer, Rect as DrawRect, Size as DrawSize, TextStyle},
@@ -174,7 +174,7 @@ impl VirtualControlMacroEditorUi {
         }
         match command {
             Command::Click { key } => self.handle_click(key),
-            Command::ChangeBool { key, value } if key == LOOP_SWITCH_KEY => {
+            Command::ChangeBool { key, value } if key.strip_suffix(".switch") == Some(LOOP_SWITCH_KEY) => {
                 self.macro_.infinite_loop = *value;
                 MacroEditorOutcome::Changed
             }
@@ -548,9 +548,11 @@ impl VirtualControlMacroEditorUi {
             gap: 8.0,
             ..Layout::default()
         });
-        let mut loop_switch = AppSettingsTile::new("无限循环")
-            .subtitle("再次触发按键时停止")
-            .switch_list_tile(LOOP_SWITCH_KEY, self.macro_.infinite_loop);
+        let mut loop_switch = AppSettingsSwitchListTile::new(
+            SettingsLabel::new("无限循环").subtitle("再次触发按键时停止"),
+            self.macro_.infinite_loop,
+        )
+        .view(LOOP_SWITCH_KEY);
         loop_switch.layout.width = Some((inner - 160.0).max(160.0));
         let loop_width = 152.0;
         let loop_count = input(
@@ -1108,6 +1110,13 @@ mod tests {
             VirtualControlMacro::quick_tap("space"),
         );
         let initial = ui.macro_.steps[0].id.clone();
+        for value in [true, false] {
+            ui.update(
+                &Command::ChangeBool { key: "macro-infinite-loop.switch".into(), value },
+                true,
+            );
+            assert_eq!(ui.macro_.infinite_loop, value);
+        }
         assert!(matches!(
             ui.update(
                 &Command::ChangeText {

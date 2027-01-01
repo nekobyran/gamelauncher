@@ -186,6 +186,9 @@ impl PageRoutes {
 
 impl LauncherApp {
     pub(super) fn route_key(&self) -> &'static str {
+        if self.runtime_ui.setting_up() {
+            return "runtime-components";
+        }
         if let Some(route) = self
             .package_editor
             .as_deref()

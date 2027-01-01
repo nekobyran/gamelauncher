@@ -24,15 +24,16 @@ use rustui::{
             AppMasterDetailSelectionTile, AppMasterDetailSelectionTransition, AppPageHeader,
             AppSettingsSectionCard, settings_info_row,
         },
-        settings_tiles::AppSettingsTile,
+        settings_tiles::SettingsLabel,
     },
     material::{AppExpressiveButton, Theme, measure_styled},
-    platform::{AppEvent, ButtonState, MouseButton},
+    platform::{AppEvent, ButtonState, MouseButton, TouchPhase},
     render::{CpuRenderer, Rect, Size as DrawSize},
 };
 
 use crate::game_launcher_layout::{GameLauncherStateView, MaterialButton, MaterialIconButton};
 use crate::virtual_control_macro_editor_ui::{MacroEditorOutcome, VirtualControlMacroEditorUi};
+use crate::virtual_control_icons as icons;
 use crate::virtual_controls::{
     VirtualControlElement, VirtualControlElementType, VirtualControlMacro, VirtualControlProfile,
     VirtualControlStore,
@@ -53,6 +54,7 @@ pub enum VirtualControlsOutcome {
 enum DialogKind {
     Create { draft: String },
     Delete { id: String, name: String },
+    Icon { selected: Option<String> },
 }
 
 struct EditorState {
@@ -106,6 +108,13 @@ impl EditorState {
     }
 }
 
+struct CanvasDrag {
+    pointer: Option<u64>,
+    element: String,
+    offset: (f64, f64),
+    moved: bool,
+}
+
 pub struct VirtualControlsUi {
     store: VirtualControlStore,
     profiles: Vec<VirtualControlProfile>,
@@ -117,7 +126,7 @@ pub struct VirtualControlsUi {
     last_cursor: Option<(f64, f64)>,
     canvas_rect: Option<Rect>,
     element_rects: Vec<(String, Rect)>,
-    dragging: Option<(String, f64, f64)>,
+    dragging: Option<CanvasDrag>,
     selected_profile: Option<String>,
     profile_switch: crate::game_launcher_layout::ContentSwitcher,
 }
@@ -232,77 +241,82 @@ impl VirtualControlsUi {
     }
 
     pub fn handle_pointer_event(&mut self, event: &AppEvent) -> bool {
-        match event {
+        if self.dialog.is_some() || self.macro_editor.is_some() {
+            return false;
+        }
+        match *event {
             AppEvent::CursorMoved { x, y } => {
-                self.last_cursor = Some((*x, *y));
-                let Some((id, offset_x, offset_y)) = self.dragging.clone() else {
-                    return false;
-                };
-                let Some(canvas) = self.canvas_rect else {
-                    return false;
-                };
-                if canvas.width() <= 0.0 || canvas.height() <= 0.0 {
-                    return false;
-                }
-                let Screen::Editor(editor) = &mut self.screen else {
-                    return false;
-                };
-                let Some(element) = editor
-                    .profile
-                    .elements
-                    .iter_mut()
-                    .find(|element| element.id == id)
-                else {
-                    self.dragging = None;
-                    return false;
-                };
-                element.x = (*x - canvas.x0 - offset_x) / canvas.width();
-                element.y = (*y - canvas.y0 - offset_y) / canvas.height();
-                element.normalize();
-                true
+                self.last_cursor = Some((x, y));
+                self.drag_to(None, x, y)
             }
             AppEvent::CursorLeft => {
                 self.last_cursor = None;
-                self.dragging.take().is_some()
+                self.finish_drag(None)
             }
-            AppEvent::MouseInput {
-                button: MouseButton::Left,
-                state: ButtonState::Pressed,
-            } => {
-                let Some((x, y)) = self.last_cursor else {
-                    return false;
-                };
-                let hit = self
-                    .element_rects
-                    .iter()
-                    .rev()
-                    .find(|(_, rect)| x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1)
-                    .cloned();
-                let Some((id, rect)) = hit else {
-                    return false;
-                };
-                let Screen::Editor(editor) = &mut self.screen else {
-                    return false;
-                };
-                if !editor
-                    .profile
-                    .elements
-                    .iter()
-                    .any(|element| element.id == id)
-                {
-                    return false;
-                }
-                editor.selected = Some(id.clone());
-                editor.record(None);
-                self.dragging = Some((id, x - rect.x0, y - rect.y0));
-                true
+            AppEvent::MouseInput { button: MouseButton::Left, state: ButtonState::Pressed } => {
+                self.last_cursor.is_some_and(|(x, y)| self.begin_drag(None, x, y))
             }
-            AppEvent::MouseInput {
-                button: MouseButton::Left,
-                state: ButtonState::Released,
-            } => self.dragging.take().is_some(),
+            AppEvent::MouseInput { button: MouseButton::Left, state: ButtonState::Released } => {
+                self.finish_drag(None)
+            }
+            AppEvent::Touch { id, phase, x, y, .. } => match phase {
+                TouchPhase::Started => self.begin_drag(Some(id), x, y),
+                TouchPhase::Moved => self.drag_to(Some(id), x, y),
+                TouchPhase::Ended | TouchPhase::Cancelled => self.finish_drag(Some(id)),
+            },
             _ => false,
         }
+    }
+
+    fn begin_drag(&mut self, pointer: Option<u64>, x: f64, y: f64) -> bool {
+        if self.dragging.is_some() {
+            return false;
+        }
+        let Screen::Editor(editor) = &mut self.screen else {
+            return false;
+        };
+        let Some((id, rect)) = self.element_rects.iter().rev().find(|(_, rect)| {
+            x >= rect.x0 && x < rect.x1 && y >= rect.y0 && y < rect.y1
+        }) else {
+            return false;
+        };
+        editor.selected = Some(id.clone());
+        self.dragging = Some(CanvasDrag {
+            pointer,
+            element: id.clone(),
+            offset: (x - rect.x0, y - rect.y0),
+            moved: false,
+        });
+        true
+    }
+
+    fn drag_to(&mut self, pointer: Option<u64>, x: f64, y: f64) -> bool {
+        let Some(drag) = self.dragging.as_mut().filter(|drag| drag.pointer == pointer) else {
+            return false;
+        };
+        let Some(canvas) = self.canvas_rect.filter(|rect| rect.width() > 0.0 && rect.height() > 0.0) else {
+            return false;
+        };
+        let Screen::Editor(editor) = &mut self.screen else {
+            return false;
+        };
+        let Some(index) = editor.profile.elements.iter().position(|e| e.id == drag.element) else {
+            self.dragging = None;
+            return false;
+        };
+        if !drag.moved {
+            editor.record(None);
+            drag.moved = true;
+        }
+        let element = &mut editor.profile.elements[index];
+        element.x = (x - canvas.x0 - drag.offset.0) / canvas.width();
+        element.y = (y - canvas.y0 - drag.offset.1) / canvas.height();
+        element.normalize();
+        true
+    }
+
+    fn finish_drag(&mut self, pointer: Option<u64>) -> bool {
+        self.dragging.take_if(|drag| drag.pointer == pointer).is_some()
     }
 
     pub fn update(
@@ -346,6 +360,14 @@ impl VirtualControlsUi {
         }
         if self.dialog.is_some() {
             return self.update_dialog(command);
+        }
+        if matches!(command, Command::Click { key } if key == "virtual-controls.editor.icon")
+            && let Screen::Editor(editor) = &self.screen
+            && let Some(element) = editor.selected_element()
+        {
+            let selected = element.icon_id.clone();
+            self.open_dialog(DialogKind::Icon { selected }, reduce_motion, dialog_motion);
+            return VirtualControlsOutcome::Changed;
         }
         match &mut self.screen {
             Screen::Profiles => self.update_profiles(command, reduce_motion, dialog_motion),
@@ -520,6 +542,27 @@ impl VirtualControlsUi {
                 }
                 VirtualControlsOutcome::Unchanged
             }
+            DialogKind::Icon { selected } => {
+                if background || matches!(command, Command::Click { key } if key == "virtual-controls.icons.cancel") {
+                    self.dismiss_dialog(background);
+                    return VirtualControlsOutcome::Changed;
+                }
+                let Command::Click { key } = command else {
+                    return VirtualControlsOutcome::Unchanged;
+                };
+                let Some(id) = key.strip_prefix("virtual-controls.icons.pick.") else {
+                    return VirtualControlsOutcome::Unchanged;
+                };
+                let next = (id != "__none__").then(|| id.to_owned());
+                if selected != next && let Screen::Editor(editor) = &mut self.screen {
+                    editor.record(None);
+                    if let Some(element) = editor.selected_element_mut() {
+                        element.icon_id = next;
+                    }
+                }
+                self.dismiss_dialog(false);
+                VirtualControlsOutcome::Changed
+            }
             DialogKind::Delete { id, name: _ } => {
                 if background
                     || matches!(command, Command::Click { key } if key == "virtual-controls.delete.cancel")
@@ -554,6 +597,7 @@ impl VirtualControlsUi {
         let anchor = match &kind {
             DialogKind::Create { .. } => "virtual-controls.create",
             DialogKind::Delete { .. } => "virtual-controls.delete",
+            DialogKind::Icon { .. } => "virtual-controls.editor.icon",
         };
         let mut modal = show_app_material_dialog_with_motion(
             crate::game_launcher_layout::DIALOG_PRESENTATION,
@@ -807,8 +851,6 @@ impl VirtualControlsUi {
                 if let Some(element) = editor.selected_element_mut() {
                     let value = f64::from(*value);
                     match field.as_str() {
-                        "x" => element.x = value,
-                        "y" => element.y = value,
                         "width" => element.width = value,
                         "height" => element.height = value,
                         "opacity" => element.opacity = value,
@@ -865,7 +907,7 @@ impl VirtualControlsUi {
                     0.0,
                     true,
                 ),
-                self.editor_view(editor, width, height, font),
+                self.editor_view(editor, width, height, theme, font),
             ),
         };
         let scroll = View::new("virtual-controls.scroll", Widget::Scroll)
@@ -1123,9 +1165,9 @@ impl VirtualControlsUi {
         editor: &EditorState,
         width: f32,
         height: f32,
+        theme: &Theme,
         font: &mut CpuRenderer,
     ) -> View {
-        let _ = font;
         let horizontal = if width < 600.0 { 12.0 } else { 24.0 };
         let inner_width = (width - horizontal * 2.0).max(300.0);
         let wide = inner_width >= 960.0;
@@ -1197,7 +1239,9 @@ impl VirtualControlsUi {
                 inner_width
             },
         );
-        let properties = self.properties_view(editor, if wide { 344.0 } else { inner_width });
+        let properties = self.properties_view(
+            editor, if wide { 344.0 } else { inner_width }, theme, font,
+        );
         let workspace = if wide {
             View::group("virtual-controls.editor.workspace", [canvas, properties]).with_layout(
                 Layout {
@@ -1241,7 +1285,7 @@ impl VirtualControlsUi {
             View::new(
                 "virtual-controls.editor.canvas.hint",
                 Widget::Text {
-                    text: "拖动控件调整位置，也可使用数值坐标精确布局".into(),
+                    text: "拖动控件调整位置".into(),
                     size: 13.0,
                     color: ColorRole::OnSurfaceVariant,
                     heading: false,
@@ -1293,16 +1337,13 @@ impl VirtualControlsUi {
                 gap: 0.0,
                 ..Layout::default()
             })
-            .with_children([View::new(
-                format!("virtual-controls.editor.canvas.{}.text", element.id),
-                Widget::Text {
-                    text: element.label.clone(),
-                    size: 13.0,
-                    color: label_color,
-                    heading: false,
-                },
-            )
-            .with_semantics_excluded()]);
+            .with_children(icons::preview_content(
+                &format!("virtual-controls.editor.canvas.{}", element.id),
+                element,
+                element_width,
+                element_height,
+                label_color,
+            ));
             let surface = View::new(
                 format!("virtual-controls.editor.canvas.{}.surface", element.id),
                 Widget::Surface { color, radius },
@@ -1341,7 +1382,13 @@ impl VirtualControlsUi {
         .with_children(children)
     }
 
-    fn properties_view(&self, editor: &EditorState, width: f32) -> View {
+    fn properties_view(
+        &self,
+        editor: &EditorState,
+        width: f32,
+        theme: &Theme,
+        font: &mut CpuRenderer,
+    ) -> View {
         let mut rows = Vec::new();
         if editor.profile.elements.is_empty() {
             rows.push(
@@ -1356,26 +1403,32 @@ impl VirtualControlsUi {
             }
         }
         if let Some(element) = editor.selected_element() {
-            rows.push(text(
-                "virtual-controls.editor.kind",
-                &format!(
-                    "{} · {} · 层级 {}{}",
-                    element.r#type.label(),
-                    element.action,
-                    element.layer,
-                    if element.has_macro() {
-                        " · 一键宏"
-                    } else {
-                        ""
-                    }
-                ),
-                12.0,
-                ColorRole::OnSurfaceVariant,
-                false,
+            let option = icons::lookup(element.icon_id.as_deref());
+            let (kind, detail, fallback) = if let Some(macro_) = &element.r#macro {
+                ("一键宏", format!("{} 个动作", macro_.steps.len()), MaterialIcon::PlaylistPlayRounded)
+            } else {
+                (element.r#type.label(), element.action.clone(), element_icon(element.r#type))
+            };
+            rows.push(
+                SettingsLabel::new(kind)
+                    .subtitle(format!("层级 {} · {detail}", element.layer))
+                    .icon(option.map_or(fallback, |(_, icon)| icon))
+                    .row("virtual-controls.editor.kind", None),
+            );
+            rows.push(input(
+                "virtual-controls.editor.label",
+                "标签",
+                &element.label,
+                "请输入控件标签",
+            ));
+            rows.push(icon_choice(
+                "virtual-controls.editor.icon", "内置图标",
+                Some(option.map_or("使用控件类型图标", |(label, _)| label)),
+                MaterialIcon::AppsOutlined, false,
             ));
             if let Some(macro_) = &element.r#macro {
                 rows.push(
-                    AppSettingsTile::new("编辑一键宏")
+                    SettingsLabel::new("编辑一键宏")
                         .subtitle(format!(
                             "{} 个动作 · {}",
                             macro_.steps.len(),
@@ -1386,71 +1439,39 @@ impl VirtualControlsUi {
                             }
                         ))
                         .icon(MaterialIcon::PlaylistPlayRounded)
-                        .open("edit-one-key-macro", "编辑"),
+                        .row("edit-one-key-macro", crate::game_launcher_layout::settings_action(
+                            "edit-one-key-macro", "编辑",
+                        )),
                 );
+            } else {
+                rows.push(input(
+                    "virtual-controls.editor.action",
+                    "动作",
+                    &element.action,
+                    "enter / space / ctrl+c / mouse_relative",
+                ));
             }
-            rows.push(input(
-                "virtual-controls.editor.label",
-                "标签",
-                &element.label,
-                "请输入控件标签",
-            ));
-            rows.push(input(
-                "virtual-controls.editor.action",
-                "动作",
-                &element.action,
-                "enter / space / ctrl+c / mouse_relative",
-            ));
-            let max_x = (1.0 - element.width).max(0.0) as f32;
-            let max_y = (1.0 - element.height).max(0.0) as f32;
-            rows.push(AppSettingsTile::new("水平位置").slider_with_label(
-                "virtual-controls.editor.x",
-                element.x as f32,
-                0.0,
-                max_x,
-                0.01,
-                format!("{:.0}%", element.x * 100.0),
-            ));
-            rows.push(AppSettingsTile::new("垂直位置").slider_with_label(
-                "virtual-controls.editor.y",
-                element.y as f32,
-                0.0,
-                max_y,
-                0.01,
-                format!("{:.0}%", element.y * 100.0),
-            ));
-            rows.push(AppSettingsTile::new("宽度").slider_with_label(
-                "virtual-controls.editor.width",
-                element.width as f32,
-                0.06,
-                0.8,
-                0.01,
-                format!("{:.0}%", element.width * 100.0),
-            ));
-            rows.push(AppSettingsTile::new("高度").slider_with_label(
-                "virtual-controls.editor.height",
-                element.height as f32,
-                0.06,
-                0.8,
-                0.01,
-                format!("{:.0}%", element.height * 100.0),
-            ));
-            rows.push(AppSettingsTile::new("透明度").slider_with_label(
-                "virtual-controls.editor.opacity",
-                element.opacity as f32,
-                0.15,
-                1.0,
-                0.01,
-                format!("{:.0}%", element.opacity * 100.0),
-            ));
-            rows.push(AppSettingsTile::new("圆角").slider_with_label(
-                "virtual-controls.editor.corner_radius",
-                element.corner_radius_ratio as f32,
-                0.0,
-                1.0,
-                0.01,
-                format!("{:.0}%", element.corner_radius_ratio * 100.0),
-            ));
+            // The Flutter editor positions controls by dragging on the canvas.
+            let mut property = |title: &str, name: &str, value: f64, min: f64, max: f64, divisions| {
+                rows.push(crate::settings_ui::slider_row_with_divisions(
+                    width,
+                    theme,
+                    font,
+                    title,
+                    &format!("virtual-controls.editor.{name}"),
+                    value.clamp(min, max) as f32,
+                    min as f32,
+                    max as f32,
+                    format!("{}%", (value * 100.0).round()),
+                    divisions,
+                ));
+            };
+            property("宽度", "width", element.width, 0.06, 0.6, None);
+            property("高度", "height", element.height, 0.06, 0.6, None);
+            property("透明度", "opacity", element.opacity, 0.15, 1.0, None);
+            if element.r#type == VirtualControlElementType::Touchpad {
+                property("圆角", "corner_radius", element.corner_radius_ratio, 0.0, 1.0, Some(20));
+            }
             rows.push(
                 View::group(
                     "virtual-controls.editor.layer-actions",
@@ -1539,6 +1560,9 @@ impl VirtualControlsUi {
             }
             DialogKind::Delete { name, .. } => {
                 self.mount_delete_dialog(modal, host, width, height, theme, font, name)
+            }
+            DialogKind::Icon { selected } => {
+                mount_icon_picker(modal, host, width, height, selected.as_deref())
             }
         }
     }
@@ -1755,6 +1779,88 @@ impl VirtualControlsUi {
     }
 }
 
+fn icon_choice(
+    key: &str,
+    title: &str,
+    subtitle: Option<&str>,
+    icon: MaterialIcon,
+    selected: bool,
+) -> View {
+    let glyph = View::new(
+        format!("{key}.glyph"),
+        Widget::Icon {
+            icon,
+            size: 24.0,
+            color: if selected { ColorRole::Primary } else { ColorRole::OnSurfaceVariant },
+        },
+    )
+    .with_layout(Layout {
+        width: Some(24.0),
+        height: Some(24.0),
+        ..Layout::default()
+    })
+    .with_semantics_excluded();
+    let mut tile = AppMasterDetailSelectionTile::new(title).leading(glyph);
+    if let Some(subtitle) = subtitle {
+        tile = tile.subtitle(subtitle);
+    }
+    tile.min_tile_height(if subtitle.is_some() { 72.0 } else { 56.0 })
+        .view(key, &AppMasterDetailSelectionTransition::new(selected, true), false)
+}
+
+fn mount_icon_picker(
+    modal: &AppMaterialDialogModal,
+    host: View,
+    width: f32,
+    height: f32,
+    selected: Option<&str>,
+) -> View {
+    const KEY: &str = "virtual-controls.icons";
+    const TITLE: &str = "选择内置键位图标";
+    let viewport = AppDialogViewport::new(Size::new(width, height));
+    let mut rows = vec![
+        text("virtual-controls.icons.note", "使用 Material 图标，适配亮色与暗色主题。", 14.0,
+            ColorRole::OnSurfaceVariant, false),
+        icon_choice(
+            "virtual-controls.icons.pick.__none__", "使用控件类型图标", None,
+            MaterialIcon::HideImageOutlined, selected.is_none(),
+        ),
+    ];
+    for (id, label, icon) in icons::OPTIONS {
+        rows.push(icon_choice(
+            &format!("{KEY}.pick.{id}"), label, Some(id), icon, selected == Some(id),
+        ));
+    }
+    let actions = vec![AppDialogAction {
+        view: dialog_action("virtual-controls.icons.cancel", "取消", ColorRole::Primary, 76.0),
+        width: 76.0,
+    }];
+    let metrics = DialogChildMetrics {
+        icon_height: None,
+        title_height: 28.0,
+        content_height: 40.0 + 56.0 + 72.0 * icons::OPTIONS.len() as f64,
+        actions_height: 48.0,
+    };
+    let intrinsic = DrawSize::new(420.0, AppMaterialDialog::intrinsic_height(420.0, metrics, &actions));
+    let Some(frame) = modal.geometry_at_width(viewport, intrinsic, f64::from(width)) else {
+        return host;
+    };
+    let content = View::group("virtual-controls.icons.options", rows).with_layout(Layout {
+        stretch_children: true,
+        ..Layout::default()
+    });
+    let dialog = AppMaterialDialog {
+        semantic_title: TITLE.into(),
+        ..Default::default()
+    };
+    let child = dialog.view(
+        KEY, Size::new(frame.body.width() as f32, frame.body.height() as f32), metrics, None,
+        text("virtual-controls.icons.title", TITLE, 20.0, ColorRole::OnSurface, true),
+        content, actions,
+    );
+    modal.mount_at_width(KEY, host, child, viewport, intrinsic, f64::from(width))
+}
+
 fn profile_tile(profile: &VirtualControlProfile, selected: bool, reduce_motion: bool) -> View {
     let icon = if profile.is_applied {
         MaterialIcon::CheckCircle
@@ -1836,19 +1942,13 @@ fn profile_preview(profile: &VirtualControlProfile, width: f32) -> View {
             absolute: Some(AbsolutePosition { left, top }),
             ..Layout::default()
         })
-        .with_children([View::new(
-            format!(
-                "virtual-profile-preview-{}.{}.text",
-                profile.id, element.id
-            ),
-            Widget::Text {
-                text: element.label.clone(),
-                size: 12.0,
-                color: ColorRole::OnSecondaryContainer,
-                heading: false,
-            },
-        )
-        .with_semantics_excluded()])
+        .with_children(icons::preview_content(
+            &format!("virtual-profile-preview-{}.{}", profile.id, element.id),
+            element,
+            element_width,
+            element_height,
+            ColorRole::OnSecondaryContainer,
+        ))
         .with_opacity(element.opacity.clamp(0.0, 1.0) as f32);
         children.push(surface);
     }
@@ -2139,9 +2239,9 @@ fn dialog_action(key: &str, caption: &str, _color: ColorRole, width: f32) -> Vie
 fn element_icon(kind: VirtualControlElementType) -> MaterialIcon {
     match kind {
         VirtualControlElementType::Button => MaterialIcon::RadioButtonChecked,
-        VirtualControlElementType::Dpad => MaterialIcon::SportsEsportsOutlined,
-        VirtualControlElementType::Joystick => MaterialIcon::TouchAppOutlined,
-        VirtualControlElementType::Touchpad => MaterialIcon::ControlCameraOutlined,
+        VirtualControlElementType::Dpad => MaterialIcon::ControlCameraOutlined,
+        VirtualControlElementType::Joystick => MaterialIcon::SportsEsportsOutlined,
+        VirtualControlElementType::Touchpad => MaterialIcon::TouchAppOutlined,
         VirtualControlElementType::Group => MaterialIcon::JoinInner,
     }
 }
@@ -2211,6 +2311,45 @@ mod tests {
             reduce_motion: true,
             ..ThemeConfig::default()
         })
+    }
+
+    #[test]
+    fn touch_drag_and_icon_choice_update_only_the_selected_control() {
+        let temporary = tempfile::tempdir().unwrap();
+        let store = VirtualControlStore::at(temporary.path().to_owned());
+        let mut ui = VirtualControlsUi::with_store(store.clone());
+        ui.enter_editor(VirtualControlProfile::default_profile());
+        ui.canvas_rect = Some(Rect::new(0.0, 0.0, 1000.0, 500.0));
+        ui.element_rects.push(("confirm".into(), Rect::new(840.0, 330.0, 960.0, 390.0)));
+        let touch = |id, phase, x, y| AppEvent::Touch { id, phase, x, y, force: None };
+        assert!(ui.handle_pointer_event(&touch(1, TouchPhase::Started, 850.0, 340.0)));
+        assert!(!ui.handle_pointer_event(&touch(2, TouchPhase::Moved, 80.0, 60.0)));
+        assert!(ui.handle_pointer_event(&touch(1, TouchPhase::Moved, 510.0, 210.0)));
+        assert!(ui.handle_pointer_event(&touch(1, TouchPhase::Ended, 510.0, 210.0)));
+        let click = |ui: &mut VirtualControlsUi, key: &str| {
+            ui.update(&Command::Click { key: key.into() }, true, AppMaterialDialogMotion::default())
+        };
+        click(&mut ui, "virtual-controls.editor.icon");
+        let mut font = CpuRenderer::new().with_windows_ui_fonts();
+        let dialog = ui.mount_dialog(View::group("host", []), 320.0, 640.0, &theme(), &mut font);
+        for (id, _, _) in icons::OPTIONS {
+            assert!(has_key(&dialog, &format!("virtual-controls.icons.pick.{id}")));
+        }
+        click(&mut ui, "virtual-controls.icons.pick.fire");
+        assert!(!ui.has_dialog());
+        click(&mut ui, "virtual-controls.editor.undo");
+        let Screen::Editor(editor) = &ui.screen else { panic!("editor closed") };
+        assert!(editor.selected_element().unwrap().icon_id.is_none());
+        click(&mut ui, "virtual-controls.editor.redo");
+        click(&mut ui, "virtual-controls.editor.save");
+        let profiles = store.load().unwrap();
+        // Profiles are sorted by layer when saved. Identity survives sorting.
+        let elements = &profiles[0].elements;
+        let control = elements.iter().find(|element| element.id == "confirm").unwrap();
+        assert_eq!((control.x, control.y), (0.5, 0.4));
+        assert_eq!(control.icon_id.as_deref(), Some("fire"));
+        assert_eq!(icons::surface_icon(control), Some(MaterialIcon::LocalFireDepartmentOutlined));
+        assert!(elements.iter().filter(|e| e.id != "confirm").all(|e| e.icon_id.is_none()));
     }
 
     #[test]

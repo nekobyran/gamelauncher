@@ -2,12 +2,12 @@
 
 use std::env;
 
-#[path = "../../support/mustyou/rustui/src/cli/templates/windows_link.rs"]
+#[path = "../../../material-design/project/rustui-rust/src/cli/templates/windows_link.rs"]
 mod windows_link;
 
 fn main() {
     println!(
-        "cargo::rerun-if-changed=../../support/mustyou/rustui/src/cli/templates/windows_link.rs"
+        "cargo::rerun-if-changed=../../../material-design/project/rustui-rust/src/cli/templates/windows_link.rs"
     );
     // The official Win64 rust-skia archives use /MD. Keep the C++ bridge
     // and the executable on that runtime rather than mixing it with /MT.

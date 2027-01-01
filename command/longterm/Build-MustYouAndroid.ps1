@@ -5,12 +5,13 @@
 param(
     [ValidateSet('arm64-v8a','x86_64')][string]$Abi = 'arm64-v8a',
     [string]$TargetDirectory = 'H:/vibecoding/gamelaucher_must_youtarget',
-    [string]$RustUiRoot,
     [string]$SigningProperties,
     [string]$ShellDirectory,
     [string]$EngineDirectory,
     [string]$SkiaArchive,
     [string]$Artifact,
+    [string]$JavaHome = 'D:/vibecoding/sdk/gamelaucher-android-jdk21',
+    [string]$GradleExecutable,
     [switch]$Release,
     [switch]$PackageOnly,
     [switch]$ReuseDebugHost
@@ -19,10 +20,10 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($Release -and $ReuseDebugHost) { throw 'Release builds must compile the matching Android host.' }
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (!$RustUiRoot) { $RustUiRoot=Join-Path $root 'support/mustyou/rustui' }
+$RustUiRoot=(Resolve-Path -LiteralPath (Join-Path $root '../material-design/project/rustui-rust')).Path
 if (!$SigningProperties) { $SigningProperties=Join-Path $root 'project/gamelaucher_flutter/android/release.properties' }
 . "$root/command/Initialize-ProjectSdkEnvironment.ps1"
-$env:JAVA_HOME='D:/vibecoding/sdk/gamelaucher-android-jdk21'
+$env:JAVA_HOME=(Resolve-Path -LiteralPath $JavaHome).Path
 $env:PATH="$env:JAVA_HOME/bin;$env:PATH"
 $env:CARGO_TARGET_DIR=$TargetDirectory
 $target=if ($Abi -eq 'x86_64') {'x86_64-linux-android'} else {'aarch64-linux-android'}
@@ -67,7 +68,12 @@ if (!$Artifact) {
 }
 $hostRoot=Join-Path $RustUiRoot 'project/hosts/android/app/src/main'
 $tools="$env:ANDROID_SDK_ROOT/build-tools/36.0.0"
-$gradle=(Get-ChildItem -Path "$env:GRADLE_USER_HOME/wrapper/dists/gradle-8.14-all/*/gradle-8.14/bin/gradle.bat" -File | Select-Object -First 1).FullName
+$gradle=if ($GradleExecutable) {
+    (Resolve-Path -LiteralPath $GradleExecutable).Path
+} else {
+    (Get-ChildItem -Path "$env:GRADLE_USER_HOME/wrapper/dists/gradle-8.14-all/*/gradle-8.14/bin/gradle.bat" -File |
+        Select-Object -First 1).FullName
+}
 $stage=Join-Path $work ([guid]::NewGuid().ToString("N"))
 $assets="$stage/assets"
 $null=New-Item -ItemType Directory -Force -Path "$stage/java","$stage/res/drawable-nodpi",$assets
@@ -77,15 +83,16 @@ $doc=[xml](Get-Content -LiteralPath "$hostRoot/AndroidManifest.xml" -Raw -Encodi
 $manifest=$doc.manifest
 $manifest.RemoveAttribute('package')
 $manifest.application.SetAttribute('icon',$ns,'@drawable/launcher_icon') | Out-Null
+$manifest.application.SetAttribute('theme',$ns,'@style/GameLauncherTheme') | Out-Null
 $manifest.application.SetAttribute('allowBackup',$ns,'false') | Out-Null
 Copy-Item -LiteralPath "$root/project/gamelaucher_flutter/assets/icons/app_icon.png" -Destination "$stage/res/drawable-nodpi/launcher_icon.png"
 # Rust opens the KRKR C ABI by its absolute nativeLibraryDir path.
 $manifest.application.SetAttribute('extractNativeLibs',$ns,'true') | Out-Null
 $manifest.application.provider.SetAttribute('authorities',$ns,"$package.fileProvider")|Out-Null
-foreach($permission in 'REQUEST_INSTALL_PACKAGES','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE') {
+foreach($permission in 'REQUEST_INSTALL_PACKAGES','POST_NOTIFICATIONS','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE') {
     $entry=$doc.CreateElement('uses-permission')
     $entry.SetAttribute('name',$ns,"android.permission.$permission") | Out-Null
-    if ($permission -ne 'REQUEST_INSTALL_PACKAGES') { $entry.SetAttribute('maxSdkVersion',$ns,'29') | Out-Null }
+    if ($permission -in 'READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE') { $entry.SetAttribute('maxSdkVersion',$ns,'29') | Out-Null }
     $null=$manifest.InsertBefore($entry,$manifest.application)
 }
 $entry=$doc.CreateElement('intent')
@@ -132,7 +139,11 @@ if (!$ReuseDebugHost) {
 $baseApk=@(Get-ChildItem -LiteralPath "$agp/outputs/apk/release" -Filter '*-unsigned.apk' -File)
 if ($baseApk.Count -ne 1) { throw 'Expected one unsigned Android host.' }
 if ($ReuseDebugHost) {
-    $hostInputs = @($java) + @("$hostRoot/AndroidManifest.xml","$app/native/android/build.gradle")
+    $hostInputs = @($java) + @(
+        "$hostRoot/AndroidManifest.xml",
+        "$app/native/android/build.gradle",
+        "$app/native/android/res/values/styles.xml"
+    )
     if (Get-Item -LiteralPath $hostInputs | Where-Object LastWriteTimeUtc -GT $baseApk[0].LastWriteTimeUtc) {
         throw 'Android host resources changed. Build without -ReuseDebugHost.'
     }

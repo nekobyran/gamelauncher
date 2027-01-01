@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
-    [string]$Version = '1.3.7',
+    [string]$Version,
     [string]$ProjectName = 'gamelaucher_must_you',
     [string]$Platform = 'windows',
     [string]$BuildType = 'release',
@@ -15,6 +15,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $workspace = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (!$Version) {
+    $manifest = Join-Path $workspace 'project/gamelaucher_must_you/Cargo.toml'
+    $Version = (Select-String -LiteralPath $manifest -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+}
 if (-not $env:CODEXMAX_RELEASE_DIR) {
     $versionFolder = "v$Version"
     $forward = @(

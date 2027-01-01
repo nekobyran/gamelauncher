@@ -38,7 +38,7 @@ use rustui::{
             AppPageIconSlots, AppPagedProjectList, AppPagedProjectListViewOptions, GridPadding,
             resolve_adaptive_column_count, resolve_adaptive_item_width,
         },
-        settings_tiles::AppSettingsTile,
+        settings_tiles::{AppSettingsControl, AppSettingsRowLayout, SettingsLabel},
         theme::AppDesktopDensity,
     },
     material::{AppExpressiveButton, Theme, measure_styled},

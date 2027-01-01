@@ -176,8 +176,31 @@ impl KrkrRuntimeUi {
                 ] {
                     caption(key, text, x, y);
                 }
-            } else {
-                caption("label", &element.label, 0.5, 0.5);
+            }
+            if element.r#type == Kind::Joystick {
+                let size = (b.width.min(b.height) * 0.25).min(20.0);
+                let icon = crate::virtual_control_icons::surface_icon(element)
+                    .unwrap_or(MaterialIcon::SportsEsportsOutlined);
+                items.push(
+                    View::new(
+                        format!("{id}.icon"),
+                        Widget::Icon { icon, size, color: ColorRole::OnSurface },
+                    )
+                    .with_layout(Layout {
+                        width: Some(size),
+                        height: Some(size),
+                        absolute: Some(AbsolutePosition {
+                            left: (b.width - size) / 2.0,
+                            top: (b.height - size) / 2.0,
+                        }),
+                        ..Default::default()
+                    })
+                    .with_semantics_excluded(),
+                );
+            } else if element.r#type != Kind::Dpad {
+                items = crate::virtual_control_icons::preview_content(
+                    &id, element, b.width, b.height, ColorRole::OnSurface,
+                );
             }
             let mut surface = View::new(
                 id,

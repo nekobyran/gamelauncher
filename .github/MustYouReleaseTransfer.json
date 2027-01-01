@@ -1,4 +1,122 @@
 {
+  "1.3.28": {
+    "id": 506946245,
+    "target": "d0ab0cdfa42db198c7aa79a79f95556e6b2eefb2",
+    "files": [
+      {
+        "name": "MustYou-1.3.28-windows-x64.zip",
+        "size": 417870659,
+        "reused": [
+          [
+            12549488,
+            12484038,
+            "packaging-shell/krkr-android-shell-arm64-v8a.apk"
+          ],
+          [
+            25033604,
+            368467967,
+            "packaging-shell/wine-android-shell-arm64-v8a.apk"
+          ],
+          [
+            393501648,
+            2318466,
+            "packaging-shell/krkr/arm64-v8a/libc++_shared.so"
+          ],
+          [
+            395820198,
+            1709,
+            "packaging-shell/krkr/arm64-v8a/libengine_api_compat.so"
+          ],
+          [
+            395821984,
+            19442261,
+            "packaging-shell/krkr/arm64-v8a/libengine_api.so"
+          ],
+          [
+            415264315,
+            405461,
+            "packaging-shell/krkr/arm64-v8a/libomp.so"
+          ],
+          [
+            415669847,
+            2199610,
+            "packaging-shell/krkr/arm64-v8a/libSDL2.so"
+          ]
+        ],
+        "sha256": "1926a05222c604159e48778ef38f5c24ae01905c6f1308c0ea8493babad8fc58",
+        "parts": [
+          [
+            "MustYou-1.3.28-windows-x64.zip.transfer-1.xzpart",
+            "54c8f6f1c9eb00cd6d98ca819242d5c6235322255d141ccb8e8aa555713e7ba4"
+          ],
+          [
+            "MustYou-1.3.28-windows-x64.zip.transfer-2.xzpart",
+            "1e746aa2beb55ee4a5232c0c48f6e3f87a341a1f495088958564931e562056b4"
+          ]
+        ]
+      },
+      {
+        "name": "MustYou-1.3.28-android-arm64-v8a.apk",
+        "size": 480428670,
+        "reused": [
+          [
+            36323328,
+            9236352,
+            "lib/arm64-v8a/libc++_shared.so"
+          ],
+          [
+            45563904,
+            5280,
+            "lib/arm64-v8a/libengine_api_compat.so"
+          ],
+          [
+            45580288,
+            45239792,
+            "lib/arm64-v8a/libengine_api.so"
+          ],
+          [
+            90832896,
+            1233712,
+            "lib/arm64-v8a/libomp.so"
+          ],
+          [
+            92078080,
+            7312112,
+            "lib/arm64-v8a/libSDL2.so"
+          ],
+          [
+            99390284,
+            12484038,
+            "assets/packaging-shell/krkr-android-shell-arm64-v8a.apk"
+          ],
+          [
+            111874416,
+            368467967,
+            "assets/packaging-shell/wine-android-shell-arm64-v8a.apk"
+          ]
+        ],
+        "sha256": "a687cde2cdc55b718dacab26c3a9d0646685671150dfb759853dc9559c717d0a",
+        "parts": [
+          [
+            "MustYou-1.3.28-android-arm64-v8a.apk.transfer-1.xzpart",
+            "4edc6eb59c3163ba55c47988600f70c4f0875daf783db8b3019a56968b42b160"
+          ],
+          [
+            "MustYou-1.3.28-android-arm64-v8a.apk.transfer-2.xzpart",
+            "ccbe4af03b2e2c154ca31f781d98a120555fb21f1d3b600a9a872ae16d05efc4"
+          ],
+          [
+            "MustYou-1.3.28-android-arm64-v8a.apk.transfer-3.xzpart",
+            "38f7bff9f538b36e2c9e40cfe5a87afd037c4d50fc1cb635ea06e9c1726d6388"
+          ],
+          [
+            "MustYou-1.3.28-android-arm64-v8a.apk.transfer-4.xzpart",
+            "f830a0cf06cd02e2a44078b083cee6eaef9ce5a0c59fed1c34bcb76dc808aebb"
+          ]
+        ]
+      }
+    ]
+  },
   "1.3.27": {
     "id": 504151257,
     "target": "3ec578ade41c4e89fadc00a97f7c31bfc0b3cf81",

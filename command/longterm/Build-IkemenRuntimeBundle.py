@@ -64,7 +64,8 @@ def apply_runtime(compact, upstream, binary, dest):
         shutil.copy2(compact / "lib" / filename, dest / "lib")
     shutil.copy2(binary / "Ikemen_GO.exe", dest)
     if binary != upstream:
-        for filename in ("BEEP-LICENSE.txt", "IKEMEN-LICENCE.txt"):
+        for filename in ("BEEP-LICENSE.txt", "IKEMEN-LICENCE.txt", "SPRITE-PNG-LICENSES.txt",
+                         "GO-MP3-LICENSE.txt", "GOPHER-LUA-LICENSE.txt"):
             shutil.copy2(binary / filename, dest)
         subprocess.run([binary / "sff-index.exe", dest / "chars"], check=True)
     runpy.run_path(str(HERE / "Localize-IkemenSettings.py"))["localize"](dest)

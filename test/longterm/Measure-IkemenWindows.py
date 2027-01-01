@@ -20,7 +20,9 @@ evidence = Path(__file__).resolve().parents[2] / "test/longterm" / (
     "perf-" + args.label + "-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
 evidence.mkdir()
 print(evidence, flush=True)
-if not root.is_relative_to(Path("H:/vibecoding/gamelauchertarget/ikemen-r22").resolve()):
+comparison = Path(__file__).resolve().parents[1] / "shortterm/ikemen-compare"
+if not (root.is_relative_to(Path("H:/vibecoding/gamelauchertarget/ikemen-r22").resolve())
+        or root.parent == comparison):
     raise ValueError("The probe needs a private test stage")
 if args.exe:
     shutil.copyfile(args.exe, root / "Ikemen_GO.exe")
@@ -111,11 +113,22 @@ with (evidence / "stdout.log").open("wb") as stdout:
         time.sleep(0.4)
 elapsed = time.monotonic()-started
 times = (ctypes.c_uint64 * 4)()
-if not ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(proc._handle)),
+handle = ctypes.c_void_p(int(proc._handle))
+if not ctypes.windll.kernel32.GetProcessTimes(handle,
         *(ctypes.byref(times, 8*i) for i in range(4))):
     raise ctypes.WinError()
+io_counts = (ctypes.c_uint64 * 6)()
+if not ctypes.windll.kernel32.GetProcessIoCounters(handle, ctypes.byref(io_counts)):
+    raise ctypes.WinError()
 summary = (f'elapsed={elapsed:.3f} cpu={(times[2]+times[3])/1e7:.3f} '
-           f'exit={proc.returncode} min_commit_gib={minimum/1024**3:.3f}')
+           f'exit={proc.returncode} min_commit_gib={minimum/1024**3:.3f} '
+           f'read_operations={io_counts[0]} read_bytes={io_counts[3]}')
+if trace.exists() and trace.stat().st_mtime > stamp:
+    for row in trace.read_text(encoding="utf8").splitlines():
+        wall, event, _ = row.split(",", 2)
+        if event == "frame1":
+            summary += f' first_frame_s={dt.datetime.fromisoformat(wall).timestamp()-stamp:.3f}'
+            break
 print(summary,flush=True)
 (evidence / 'elapsed.txt').write_text(summary,encoding='utf8')
 if trace.exists() and trace.stat().st_mtime > stamp:

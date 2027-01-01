@@ -7,7 +7,8 @@ param(
     [string]$VersionName,
     [string]$ScopedDex,
     [string]$WorkDirectory,
-    [string]$OutputApk
+    [string]$OutputApk,
+    [switch]$EngineOnly
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot)
@@ -36,6 +37,20 @@ $env:GAMELAUCHER_PACKED_ANDROID_SIGNING_PROPERTIES='H:/vibecoding/gamelauchertar
 $work=if($WorkDirectory){$WorkDirectory}else{Join-Path (Split-Path $Compact) "native-arm64-r$VersionCode"}
 New-Item -ItemType Directory -Path $work | Out-Null
 $Python='D:/vibecoding/sdk/python312/python.exe'
+if($EngineOnly){
+    if(!$LibMainSo -or !$VersionName -or !$OutputApk){throw '需要引擎库、版本名和输出文件。'}
+    $notices=New-Item -ItemType Directory -Path "$work/notices"
+    foreach($name in 'SPRITE-PNG-LICENSES.txt','GOPHER-LUA-LICENSE.txt','GO-MP3-LICENSE.txt'){
+        Copy-Item -LiteralPath (Join-Path $Compact $name) -Destination $notices.FullName
+    }
+    $overlay="$work/platform.json"
+    ConvertTo-Json -InputObject @($notices.FullName) | Set-Content $overlay -Encoding utf8
+    & "$root/command/Build-IkemenNativeApk.ps1" -ReviseExisting -UpstreamApk $UpstreamApk `
+        -OverlayList $overlay -ApplicationId app.gamelauncher.touhu.go01 -LibMainSo $LibMainSo `
+        -VersionCode $VersionCode -VersionName $VersionName -OutputApk $OutputApk `
+        -WorkDirectory "$work/package" -AndroidBuildTools D:/vibecoding/sdk/android/build-tools/36.0.0 -Python $Python
+    return
+}
 $scopedDexPath=''
 if($PSBoundParameters.ContainsKey('ScopedDex')){
     if([string]::IsNullOrWhiteSpace($ScopedDex)){ throw 'ScopedDex 不得为空。' }

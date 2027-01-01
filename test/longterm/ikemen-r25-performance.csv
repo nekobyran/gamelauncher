@@ -1,0 +1,16 @@
+version,phase,metric,samples,frames_per_second,output_p95_ms,context
+Ikemen-native-r25,menu,SurfaceFlinger,127,60.02,24.957,after-resource-update
+Ikemen-native-r25,menu,SurfaceFlinger,127,59.89,24.954,fresh-reinstall
+Ikemen-native-r25,select,SurfaceFlinger,126,60.03,25.012,first-visit
+Ikemen-native-r25,select,SurfaceFlinger,127,60.02,24.995,after-right-left
+Ikemen-native-r25,open,SurfaceFlinger,126,113.67,16.669,CPU-opponent
+Ikemen-native-r25,open,SurfaceFlinger,126,115.46,8.384,second-match
+Ikemen-native-r25,action,SurfaceFlinger,126,115.38,8.438,after-input
+Ikemen-native-r25,resume,SurfaceFlinger,126,120.04,8.379,same-process
+Ikemen-native-r25,resume,SurfaceFlinger,126,120.06,8.387,same-process-after-Z
+Ikemen-Wine-r25,menu,game_submit,512,57.116,23.106771,ready
+Ikemen-Wine-r25,select,game_submit,512,46.983,28.468230,stable
+Ikemen-Wine-r25,open,game_submit,512,57.832,24.193229,match
+Ikemen-Wine-r25,action,game_submit,512,46.861,44.094271,after-input
+Ikemen-Wine-r25,resume,game_submit,512,59.923,23.691667,same-process
+Ikemen-Wine-r25,resume,SurfaceFlinger,127,116.40,8.361,same-process-display

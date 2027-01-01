@@ -2,14 +2,15 @@ param(
     [Parameter(Mandatory)][string]$Compact,
     [Parameter(Mandatory)][string]$BaseApk,
     [Parameter(Mandatory)][string]$Work,
-    [Parameter(Mandatory)][string]$BrandingApk,
-    [Parameter(Mandatory)][string]$PreviousApk,
-    [Parameter(Mandatory)][string]$StageTool,
+    [Parameter(Mandatory,ParameterSetName='Full')][string]$BrandingApk,
+    [Parameter(Mandatory,ParameterSetName='Full')][string]$PreviousApk,
+    [Parameter(Mandatory,ParameterSetName='Full')][string]$StageTool,
+    [Parameter(Mandatory,ParameterSetName='Revision')][switch]$EngineOnly,
     [string]$Ffmpeg='H:/vibecoding/sdk/ffmpeg/bin/ffmpeg.exe',
     [string]$Box64Executable='H:/vibecoding/gamelauchertarget/gamenative-box64-glibc/box64-pie-stripped',
     [string]$Box64SourceRevision,
-    [int]$VersionCode=128,
-    [int]$Revision=24,
+    [int]$VersionCode=129,
+    [int]$Revision=25,
     [switch]$ResumeSigning
 )
 $ErrorActionPreference='Stop'
@@ -32,6 +33,11 @@ $unsigned="$Work/unsigned.apk"
 $aligned="$Work/aligned.apk"
 $signed="$Work/signed.apk"
 if(!$ResumeSigning){
+if($EngineOnly){
+    New-Item -ItemType Directory $Work|Out-Null
+    & D:/vibecoding/sdk/python312/python.exe -X utf8 "$PSScriptRoot/Pack-IkemenWine.py" --engine-only $BaseApk $Compact $unsigned $versionName $VersionCode
+    if($LASTEXITCODE){throw 'Wine 引擎升级打包失败'}
+}else{
 if($Box64SourceRevision){
     $provenance=Get-GlibcBox64Authority -Box64Executable $Box64Executable
     if($provenance.record.result -ne 'pass' -or $provenance.record.sourceRevision -ne $Box64SourceRevision){
@@ -48,6 +54,7 @@ $stage="$Work/mobile.sff"
 if($LASTEXITCODE){throw 'Stage conversion failed'}
 & D:/vibecoding/sdk/python312/python.exe -X utf8 "$PSScriptRoot/Pack-IkemenWine.py" $BaseApk $Compact $unsigned $BrandingApk "$Work/libbox64.so" $runtimeEnv $PreviousApk $stage $Ffmpeg $versionName $VersionCode
 if($LASTEXITCODE){throw 'Wine payload failed'}
+}
 $align = Invoke-CapturedAndroidTool -FilePath $zipalign -Arguments @('-f', '-P', '16', '4', $unsigned, $aligned)
 if ($align.ExitCode -ne 0) { throw "APK 对齐失败。$($align.Lines -join ' ')" }
 }

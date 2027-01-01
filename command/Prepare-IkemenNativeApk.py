@@ -340,7 +340,8 @@ def windows_resources(root):
                 yield path
     for name in ('menu.lua', 'options.lua'):
         yield root / 'external/script' / name
-    for name in ('BEEP-LICENSE.txt', 'IKEMEN-LICENCE.txt'):
+    for name in ('BEEP-LICENSE.txt', 'IKEMEN-LICENCE.txt', 'SPRITE-PNG-LICENSES.txt',
+                 'GO-MP3-LICENSE.txt', 'GOPHER-LUA-LICENSE.txt'):
         if (root / name).is_file():
             yield root / name
 

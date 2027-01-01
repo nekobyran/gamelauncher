@@ -13,7 +13,6 @@ import zlib
 # ZIP32 offsets are unsigned. Keep ZIP64 disabled for Android.
 zipfile.ZIP64_LIMIT = 0xfffffffe
 
-base, root, output, branding, box64 = map(Path, sys.argv[1:6])
 tools = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'Prepare-DirectGameUncappedApk.py'))
 packed = tools['PACKED']
 old = 'app.gamelauncher.touhu.vore'
@@ -21,6 +20,45 @@ app = 'app.gamelauncher.touhu.wine'
 title = 'touhuvore'
 icons = {'res/' + name + '.png' for name in ('7G', 'E-', 'Eg', '6u', '-e', '11', 'Ji', 'Gp', 'pq', 'kM')}
 entry = 'Ikemen_GO.exe'
+
+
+def update_engine(previous, engine, output, version, code):
+    # Keep the installed runtime, mobile asset conversions and game identity.
+    with zipfile.ZipFile(previous) as src, zipfile.ZipFile(output, 'x', allowZip64=False) as dst:
+        prior = src.read(packed)
+        manifest = json.loads(prior)
+        if manifest['startFile'] != entry:
+            raise ValueError('Unexpected engine entry point')
+        prefix = 'assets/' + manifest['gameAssetRoot'] + '/'
+        records = {f['path']: f for f in manifest['files']}
+        changes = {}
+        for name in (entry, 'GO-MP3-LICENSE.txt', 'GOPHER-LUA-LICENSE.txt', 'SPRITE-PNG-LICENSES.txt'):
+            body = (engine / name).read_bytes()
+            changes[prefix + name] = body
+            # The installed format 3 extractor requires these fields on each changed entry.
+            records[name] = dict(path=name, sizeBytes=len(body), sha256=hashlib.sha256(body).hexdigest())
+        manifest['files'] = [records[name] for name in sorted(records)]
+        manifest['totalSizeBytes'] = sum(f['sizeBytes'] for f in manifest['files'])
+        changes['AndroidManifest.xml'] = bytes(tools['update_android_version'](
+            src.read('AndroidManifest.xml'), version, int(code)))
+        changes['assets/gamelaucher_packed_game/previous-manifest.json'] = prior
+        changes[packed] = json.dumps(manifest, ensure_ascii=False, separators=(',', ':')).encode()
+        for item in src.infolist():
+            name = item.filename
+            if re.fullmatch(r'META-INF/(?:[^/]+\.(?:RSA|DSA|EC|SF)|MANIFEST\.MF)', name, re.I):
+                continue
+            data = changes.pop(name) if name in changes else src.read(item)
+            dst.writestr(name, data, compress_type=item.compress_type, compresslevel=9)
+        for name, body in changes.items():
+            dst.writestr(name, body, compress_type=zipfile.ZIP_DEFLATED)
+        print(entry, len(records), manifest['totalSizeBytes'])
+
+
+if sys.argv[1] == '--engine-only':
+    update_engine(*map(Path, sys.argv[2:5]), *sys.argv[5:7])
+    sys.exit(0)
+
+base, root, output, branding, box64 = map(Path, sys.argv[1:6])
 if not (root / entry).is_file():
     raise FileNotFoundError(entry)
 
